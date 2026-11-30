@@ -2255,6 +2255,19 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int | FK | Kaydeden | Kullanıcı | H | E |  |
 
+### GanttPreset
+<sub>21. Veri modeli · Sistem</sub>
+
+- Sistem · versiyonsuz · Faz 1
+- Hazır Gantt ayarının System owner'ın düzenlediği hâli (K-208): ürünle gelen yapılandırma (8.2'de Kaynak doluluk ekranının sekme içerikleri) başına tek satır. Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz.
+
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|
+| Name | nvarchar(60) | PK | Hazır ayarın adı (ör. isi-haritasi) | Sistem | H | E |  |
+| Definition | nvarchar(max) |  | Gantt ayarı; JSON, sürümlü (docs/08 `view.gantt`) | Kullanıcı | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
+| UpdatedBy | int | FK | Kaydeden (System owner) | Kullanıcı | H | E |  |
+
 ### Flow
 <sub>21. Veri modeli · Sistem</sub>
 

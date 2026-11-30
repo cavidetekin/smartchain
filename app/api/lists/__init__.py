@@ -13,6 +13,7 @@ from .jobs import JOB_QUEUE, JOB_RUNS, SYSTEM_EVENTS
 from .master_data import MASTER_LISTS, TRANSACTION_LISTS
 from .materials import MATERIALS
 from .period_tables import PERIOD_TABLES
+from .plan_tables import PLAN_TABLES
 from .capacity import CAPACITY_LISTS
 from .model_constraints import MODEL_CONSTRAINT_LISTS
 from .supplier_limits import SUPPLIER_LIMIT_LISTS
@@ -28,6 +29,6 @@ LISTS: tuple[ListDefinition, ...] = (INTEGRATION_ENTITIES, MATERIALS, USERS, FIE
                                 VALIDATION_RULES, DATA_RULES, TRANSFER_HISTORY, *RECORDS_LISTS, RAW_COMPARE, RAW_COMPARE_CHANGES, *RAW_COMPARE_ROWS, FLOWS, FLOW_RUNS,
                                 *MASTER_LISTS, *TRANSACTION_LISTS, RECORD_HISTORY, RECORD_HISTORY_MANY,
                                 DATA_QUALITY_WARNINGS, DATA_QUALITY_IGNORED, DATA_QUALITY_DEMAND_CHAIN, SCENARIOS, *PERIOD_TABLES, *CAPACITY_LISTS, *MODEL_CONSTRAINT_LISTS, *SUPPLIER_LIMIT_LISTS,
-                                *MATERIAL_HOLD_LISTS, *PRIORITY_LISTS)
+                                *MATERIAL_HOLD_LISTS, *PRIORITY_LISTS, *PLAN_TABLES)
 # İşlem verisi'nin Satış siparişi ve Tahmin listeleri hesaplanan öncelik alanlarını taşır (K-195): aynı ad, senaryoya göre kurulan kaynak
 LISTS = tuple(TRANSACTION_WITH_PRIORITY.get(d.name, d) for d in LISTS)

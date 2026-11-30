@@ -2,8 +2,11 @@
 // kaydet, Varsayılan yap, Sil) ve hemen yanında "Sıralamayı temizle" ikonu (1.6 demosu). Kaydedilmemiş değişiklik "⋯" düğmesinin köşesinde indigo noktayla gösterilir.
 // Görünümler veritabanında; kullanıcı A-36 gereği şimdilik user_id ile. Açılışta kullanıcının varsayılanı uygulanır, yoksa Standart: şirket Standart'ı varsa o (K-162).
 // Standart'ı yalnız System owner ve Admin kaydeder ya da ürün hâline döndürür (sunucunun `can_edit_standard` bilgisi).
+// Kapsamlı görünümler (K-208, ör. Gantt ekranı): aynı listenin görünümleri ayrı anahtarda; Standart'ın Gantt'ı hazır ayardır.
 import { ArrowUpDown, Settings } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { GanttConfig } from "../ui/gantt/ganttModel";
 
 import { ApiError } from "../api/client";
 import { tr } from "../i18n/tr";
@@ -38,8 +41,8 @@ export interface Views {
 /** Görünümleri okur, açılışta varsayılanı uygular; seçim ve kayıt işlemleri tablo durumunu (apply) günceller. */
 export function useViews(list: string, userId: number, columns: ListColumn[] | null,
                          apply: (s: TableState) => void, related: ListColumn[] = [], onRelated?: (columns: ListColumn[]) => void,
-                         standardPivot?: unknown): Views {
-  const api = useMemo(() => listApi(list), [list]);
+                         standardPivot?: unknown, standardGantt?: GanttConfig | null, viewScope?: string): Views {
+  const api = useMemo(() => listApi(list, viewScope), [list, viewScope]);
   const [views, setViews] = useState<SavedView[]>([]);
   const [defaultId, setDefaultId] = useState<number | null>(null);
   const [currentId, setCurrentId] = useState<number | null>(null);
@@ -64,12 +67,12 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
     const company = standardRef.current;
     const known = mergeColumns(columns, relatedRef.current);
     // ürünün Standart'ı: dönem tablosunda liste tanımındaki pivotla (K-184)
-    const state = view ? fromDefinition(view.definition, known) : company ? fromDefinition(company.definition, known) : standardState(columns, standardPivot);
+    const state = view ? fromDefinition(view.definition, known) : company ? fromDefinition(company.definition, known) : standardState(columns, standardPivot, standardGantt);
     applyRef.current(state);
     setCurrentId(view?.id ?? null);
     setBaseline(toDefinition(state));
     setWarnings(view ? view.warnings : company?.warnings ?? []);
-  }, [columns, standardPivot]);
+  }, [columns, standardPivot, standardGantt]);
   const setCompany = (s: StandardView | null) => {
     standardRef.current = s;
     setStandard(s);
@@ -146,12 +149,14 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
 
 /** Şeridin sağ yarısı (K-173): görünüm seçici, Sıralamayı temizle, aradaki tablo düğmeleri (children: Grupla, Alanlar, Excel'e aktar) ve en sonda
  *  ⚙ Tablo ayarları (görünüm işleri; 9.3'te Grafik). Kaydedilmemiş değişiklikte ⚙'nin köşesinde nokta. */
-export function ViewBar({ views, state, onClearSort, children, multi, pivot }: {
+export function ViewBar({ views, state, onClearSort, children, multi, pivot, gantt }: {
   views: Views; state: TableState; onClearSort(): void; children?: ReactNode;
   /** ⚙ menüsünde "Çoklu seçim" (K-171): seçim kutusu kolonunu açar ya da kapatır. */
   multi?: { on: boolean; toggle(): void };
   /** ⚙ menüsünde "Pivot görünümü" (K-183); pivot açıkken "Pivot ayarları" paneli açar. */
   pivot?: { on: boolean; toggle(): void; openPanel(): void };
+  /** ⚙ menüsünde "Gantt görünümü" (K-208; pivottaki gibi); Gantt açıkken "Gantt ayarları" paneli açar. */
+  gantt?: { on: boolean; toggle(): void; openPanel(): void };
 }) {
   const [confirm, setConfirm] = useState<{ kind: "switch"; id: number | null } | { kind: "delete" } | { kind: "reset" } | null>(null);
   const [saveAs, setSaveAs] = useState(false);
@@ -242,6 +247,20 @@ export function ViewBar({ views, state, onClearSort, children, multi, pivot }: {
                 {pivot.on && (
                   <button type="button" role="menuitem" className="sc-popmenu-item" onClick={() => { setMenuOpen(false); pivot.openPanel(); }}>
                     {tr.pivot.settings}
+                  </button>
+                )}
+              </>
+            )}
+            {gantt && (
+              <>
+                <div role="separator" className="sc-popmenu-sep" />
+                <button type="button" role="menuitemcheckbox" aria-checked={gantt.on} className="sc-popmenu-item sc-popmenu-check"
+                        onClick={() => { setMenuOpen(false); gantt.toggle(); }}>
+                  <span>{tr.gantt.view}</span><span className="sc-popmenu-mark" aria-hidden="true">{gantt.on ? "✓" : ""}</span>
+                </button>
+                {gantt.on && (
+                  <button type="button" role="menuitem" className="sc-popmenu-item" onClick={() => { setMenuOpen(false); gantt.openPanel(); }}>
+                    {tr.gantt.settings}
                   </button>
                 )}
               </>

@@ -74,6 +74,9 @@ class ListDefinition:
     # Kaynağı istek başına kuran işlev (K-184; dönem tablosu): SourceContext → FromClause. O zaman `source` yalnız kolon bilgisi için
     # durağan iskelettir (aynı kolonlar, satırsız); sorgular istekte kurulan kaynağı okur.
     source_factory: Callable[[SourceContext], sa.FromClause] | None = None
+    # Plan listesi (K-208): seçili senaryonun en son biten plan hesabından okunur; ilişkili alanlar o plan hesabının veri versiyonuyla
+    # çözülür (K-202). `versioned=False` ile birlikte: satırların sürüm koşulu yok, yalnız ilişkiler versiyonludur.
+    plan: bool = False
     # Sıralamanın yapıldığı alan (K-184): alan → sıra alanı (ör. Dönem → Dönem başı). Tablo sıralaması, grupların sırası, filtre
     # değerleri, pivot başlıkları ve grafik ekseni bu alana göre sıralar; istemci metin sıralaması yapmaz.
     order_by: Mapping[str, str] = field(default_factory=dict)

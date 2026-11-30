@@ -27,3 +27,35 @@ export function Tooltip({ content, focusable = false, children }: {
     </span>
   );
 }
+
+/** Ekrana konumlanan ipucu (K-208): imleç ya da öğe konumuna (pencere koordinatı) asılır; içerik serbest (ör. `TipTable`). Tarayıcının kendi
+ *  ipucu yerine; pencerenin kenarına taşmaz. */
+export function FloatingTip({ x, y, children, label }: { x: number; y: number; children: ReactNode; label?: string }) {
+  const left = Math.min(Math.max(x, 8), window.innerWidth - 8);
+  const below = y + 220 < window.innerHeight;
+  return createPortal(
+    <div role="tooltip" aria-label={label} className="sc-tooltip sc-tooltip--table"
+         style={{ left, top: below ? y + GAP : undefined, bottom: below ? undefined : window.innerHeight - y + GAP }}>{children}</div>,
+    document.body);
+}
+
+export interface TipRow { key: string; label: string; value: string; numeric?: boolean }
+
+/** İpucu tablosu (K-208, docs/12): iki sütunlu küçük tablo; başlık satırı yok; solda alan adı (soluk), sağda değer (sayılar sağa yaslı, sayı yazı
+ *  tipiyle); satırlar ve sütunlar arasında ince çizgi, dışta ince kenarlık. Öteki ekranlar da kullanabilir. */
+export function TipTable({ rows, notes = [] }: { rows: readonly TipRow[]; notes?: readonly string[] }) {
+  return (
+    <>
+      {rows.length > 0 && (
+        <table className="sc-tip-table">
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}><th scope="row">{r.label}</th><td className={r.numeric ? "is-num sc-num" : undefined}>{r.value}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {notes.map((n) => <p key={n} className="sc-tip-note">{n}</p>)}
+    </>
+  );
+}

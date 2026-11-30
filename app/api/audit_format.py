@@ -48,6 +48,8 @@ FIELD_LABELS = {
     "list": "Liste", "title": "Liste", "rows": "Satır", "size": "Boyut (bayt)", "seconds": "Süre (sn)", "background": "Arka planda",
     "columns": "Kolonlar", "filters": "Filtreler", "sort": "Sıralama", "group_by": "Gruplama", "scope": "Kapsam", "data_version": "Veri versiyonu",
     "chart_image": "Grafik eklendi", "chart": "Grafik türü", "format": "Dosya biçimi", "pivot": "Pivot",
+    # Hazır Gantt ayarı (K-208)
+    "preset": "Hazır ayar",
     "field": "Alan", "dir": "Yön", "record": "Kayıt no",
     # Şablon indirme
     "entity_name": "Tablo", "version": "Sürüm", "field_count": "Alan sayısı",
@@ -81,13 +83,13 @@ VALUE_LABELS = {
     "access": {"read": "Okuma", "write": "Yazma"},
     "action": {"create": "Kullanıcı oluşturma", "role": "Rol değişikliği", "name": "Ad soyad değişikliği", "reset": "Şifre sıfırlama", "unlock": "Kilit açma", "close": "Kapatma", "reopen": "Geri açma"},
     "method": {"GET": "Görüntüleme", "POST": "Gönderme", "PUT": "Güncelleme", "PATCH": "Güncelleme", "DELETE": "Silme"},
-    "scope": {"all": "Tümü"},
+    "scope": {"all": "Tümü", "gantt": "Gantt"},
     "rows": {"filtered": "Ekrandaki filtrelerle", "all": "Tümü"},
     "columns": {"visible": "Görünen", "all": "Tümü"},
     "dir": {"asc": "Artan", "desc": "Azalan"},
     "filters": {"yok": "Yok"},
     "source": {"kurulum": "Kurulum"},
-    "Definition": {"değişti": "Değişti", "ilk kez kaydedildi": "İlk kez kaydedildi"},
+    "Definition": {"değişti": "Değişti", "ilk kez kaydedildi": "İlk kez kaydedildi", "ilk kez düzenlendi": "İlk kez düzenlendi"},
 }
 
 FIELD_NAME_KEYS = frozenset({"columns", "group_by", "field"})  # değeri listenin alan adı: listenin etiketiyle gösterilir

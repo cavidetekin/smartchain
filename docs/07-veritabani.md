@@ -142,7 +142,7 @@
 | `planning.PlanWarning` | Plan hesabının ürettiği uyarılar. | Plan |  | 14 |
 | `planning.PlanMetric` | Senaryo karşılaştırma metrikleri; senaryo silinse de özet kısa süre kalır. | Plan |  | 3 |
 
-## `adm` · Veri yönetimi ve sistem (SQL Server'da `sys` ayrılmış olduğu için `adm`) (39 tablo)
+## `adm` · Veri yönetimi ve sistem (SQL Server'da `sys` ayrılmış olduğu için `adm`) (40 tablo)
 
 | Tablo | Açıklama | Sınıf | Versiyonlu | Alan |
 |---|---|---|---|---|
@@ -181,6 +181,7 @@
 | `adm.TableView` | Kayıtlı tablo görünümü (K-89): kolon seti ve sırası, genişlikler, sabitleme, sıralama, filtreler, gruplama. | Sistem |  | 8 |
 | `adm.TableViewDefault` | Kullanıcının bir liste için varsayılan görünümü (K-89). Satır yoksa liste tanımındaki "Standart" görünüm açılır. | Sistem |  | 3 |
 | `adm.TableViewStandard` | Şirket Standart görünümü (K-162): System owner ya da Admin'in kaydettiği Standart, liste başına tek satır. Satır yoksa liste tanımındaki Standart geçerlidir. | Sistem |  | 5 |
+| `adm.GanttPreset` | Hazır Gantt ayarının System owner'ın düzenlediği hâli (K-208): ürünle gelen yapılandırma (8.2'de Kaynak doluluk ekranının sekme içerikleri) başına tek satır. Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz. | Sistem |  | 4 |
 | `adm.Flow` | Zamanlanmış iş (K-163, K-164): zaman, Veri çek kapsamı, aktarım türü, isteğe bağlı temizlik. Adımların sırası sabittir. | Sistem |  | 13 |
 | `adm.FlowRun` | Zamanlanmış işin her çalıştırması (K-163): zaman, adım, durum ve nedeni, işler, veri versiyonu. | Sistem |  | 16 |
 | `adm.FlowRunDismissal` | Kullanıcının kapattığı zamanlanmış iş bildirimi (K-163); kapatılan çip o kullanıcıda yeniden görünmez. | Sistem |  | 3 |

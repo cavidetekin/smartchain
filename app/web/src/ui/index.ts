@@ -6,6 +6,7 @@ export { Tooltip } from "./Tooltip";
 export { type DetailTab, firstFilledTab, MasterDetail, useMasterDetail } from "./MasterDetail";
 export { Card, KpiCard } from "./Card";
 export { Drawer } from "./Drawer";
+export { FieldSummary, type SummaryItem } from "./FieldSummary";
 export { ConfirmDialog, Dialog } from "./Dialog";
 export { type DayBox, DayBoxes } from "./DayBoxes";
 export { type SearchOption, SearchSelect } from "./SearchSelect";

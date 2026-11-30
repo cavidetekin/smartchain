@@ -5,6 +5,9 @@
 ürünün varsayılanına göre gelir (kaydedildiği andaki alan listesi `KnownFields`).
 Yalnız sahibi değiştirir ya da siler; paylaşılanı şimdilik herkes görür (rol kuralı 2.2). Kullanıcı A-36 gereği
 şimdilik user_id ile gelir.
+Kapsam (K-208): Gantt ekranının görünümleri satır tablosunun görünümleridir ama ayrı kapsamdadır (`?scope=gantt`; anahtar `<liste>#gantt`): tablonun
+kendi ekranındaki görünümler, Standart ve varsayılan seçimi Gantt ekranını etkilemez. Görünümün Gantt ayarı (`gantt`) kutu kaynaklarının alanlarıyla
+doğrulanır ve açılışta temizlenir (`services/gantt.py`).
 """
 import json
 from datetime import date, timezone
@@ -22,7 +25,7 @@ from ..lists.request import (AbovePane,
 )
 from ..repositories import audit, lists as list_repo, views as repo
 from ..permissions import ADMIN, SYSTEM_OWNER, Access
-from . import authz, lists as list_service
+from . import authz, gantt as gantt_service, lists as list_service
 from .auth import CurrentUser
 
 # Paylaşılan görünüm başkasını etkiler, iz bırakır; kişisel görünüm ve varsayılan seçimi bırakmaz (K-108).
@@ -34,6 +37,16 @@ STANDARD_CHANGED = "Standart görünüm değiştirildi"
 STANDARD_RESET = "Standart görünüm ürün hâline döndü"
 STANDARD_EDITORS = (SYSTEM_OWNER, ADMIN)
 STANDARD_FORBIDDEN = "Standart görünümü yalnız System owner ve Admin değiştirebilir."
+SCOPES = ("gantt",)
+
+
+def key_of(defn: ListDefinition, scope: str | None) -> str:
+    """Görünümlerin saklandığı anahtar: liste adı, kapsamlıysa `<liste>#<kapsam>` (K-208)."""
+    if scope is None:
+        return defn.name
+    if scope not in SCOPES or (scope == "gantt" and not gantt_service.has_gantt(defn.name)):
+        raise AppError("validation", "Girilen bilgiler geçersiz.", 422, [{"field": "scope", "problem": "Bu tablo için geçersiz görünüm kapsamı."}])
+    return f"{defn.name}#{scope}"
 
 
 
@@ -207,7 +220,7 @@ def _clean_chart(b: Builder, raw, gone, warnings: list[str]) -> dict | None:
     return data
 
 
-def _clean(b: Builder, raw: str) -> tuple[dict, list[str]]:
+def _clean(b: Builder, raw: str, session: Session | None = None) -> tuple[dict, list[str]]:
     """Kayıtlı içerik bugünkü liste tanımına uydurulur; atılan her parça için uyarı (K-89)."""
     data = json.loads(raw)
     warnings: list[str] = []
@@ -275,6 +288,10 @@ def _clean(b: Builder, raw: str) -> tuple[dict, list[str]]:
         pivot = _clean_pivot(b, data["pivot"], gone, warnings)
         if pivot is not None:
             definition["pivot"] = pivot
+    if data.get("gantt") and session is not None:  # Gantt görünüm kipi (K-208); anahtar yoksa Gantt kurulmamış
+        gantt = gantt_service.clean_definition(session, b, data["gantt"], warnings)
+        if gantt is not None:
+            definition["gantt"] = gantt
     if data.get("above"):  # tablonun üstündeki bölme (K-188); bozuksa atılır
         try:
             definition["above"] = AbovePane.model_validate(data["above"]).model_dump(mode="json")
@@ -287,8 +304,8 @@ def _dump(d: ViewDefinition) -> str:
     return json.dumps(d.model_dump(mode="json", by_alias=True, exclude_none=True), ensure_ascii=False)
 
 
-def _out(b: Builder, row: dict, user_id: int) -> dict:
-    definition, warnings = _clean(b, row["Definition"])
+def _out(b: Builder, row: dict, user_id: int, session: Session | None = None) -> dict:
+    definition, warnings = _clean(b, row["Definition"], session)
     return {
         "id": row["Id"], "name": row["Name"], "owner_user_id": row["OwnerUserId"], "owner_name": row["OwnerName"],
         "is_shared": bool(row["IsShared"]), "is_owner": row["OwnerUserId"] == user_id,
@@ -297,11 +314,11 @@ def _out(b: Builder, row: dict, user_id: int) -> dict:
     }
 
 
-def _standard_out(b: Builder, row: dict | None) -> dict | None:
+def _standard_out(b: Builder, row: dict | None, session: Session | None = None) -> dict | None:
     """Şirket Standart'ı bugünkü listeye uyarlanır: kalkan alan atılır (uyarı), sonradan eklenen alan ürünün varsayılanına göre sona eklenir."""
     if row is None:
         return None
-    definition, warnings = _clean(b, row["Definition"])
+    definition, warnings = _clean(b, row["Definition"], session)
     known = set(json.loads(row["KnownFields"] or "[]"))
     present = {c["field"] for c in definition["columns"]}
     definition["columns"] += [{"field": f, "width": None} for f, c in b.columns.items() if c["default_visible"] and f not in known and f not in present]
@@ -330,8 +347,10 @@ def _run(session: Session | None, user_id: int, work):
         raise AppError("database_unavailable", DB_UNAVAILABLE, 503) from exc
 
 
-def _validated(b: Builder, d: ViewDefinition) -> ViewDefinition:
+def _validated(b: Builder, d: ViewDefinition, session: Session | None = None) -> ViewDefinition:
     problems = _problems(b, d)
+    if d.gantt is not None and session is not None:  # Gantt ayarı (K-208): satır alanları ve kutu kaynaklarının alanları
+        problems += gantt_service.definition_problems(session, b, d.gantt, "definition.gantt.")
     if b.defn.related_table:  # ilişkili alan ve birleştirme sınırı (K-182)
         limit = relations.limit_problem(b.defn, _related(d))
         if limit:
@@ -341,9 +360,9 @@ def _validated(b: Builder, d: ViewDefinition) -> ViewDefinition:
     return d
 
 
-def _owned(session: Session, defn: ListDefinition, view_id: int, user: CurrentUser) -> dict:
+def _owned(session: Session, defn: ListDefinition, view_id: int, user: CurrentUser, key: str) -> dict:
     """Nesne bağlamı (K-100): görünümü yalnız sahibi değiştirir ve siler; diğerleri salt okunur görür."""
-    row = repo.get_view(session, defn.name, view_id)
+    row = repo.get_view(session, key, view_id)
     if row is None:
         raise AppError("view_not_found", "Görünüm bulunamadı.", 404)
     authz.ensure_owner(user, row["OwnerUserId"], defn.function, "view_not_owner", "Bu görünümü",
@@ -351,41 +370,46 @@ def _owned(session: Session, defn: ListDefinition, view_id: int, user: CurrentUs
     return row
 
 
-def list_views(session: Session | None, defn: ListDefinition, user_id: int, role: str | None = None) -> dict:
+def list_views(session: Session | None, defn: ListDefinition, user_id: int, role: str | None = None, scope: str | None = None) -> dict:
+    key = key_of(defn, scope)
+
     def work():
-        rows = repo.list_views(session, defn.name, user_id)
-        standard = repo.get_standard(session, defn.name)
+        rows = repo.list_views(session, key, user_id)
+        standard = repo.get_standard(session, key)
         b = _builder(session, defn, *(r["Definition"] for r in rows), standard["Definition"] if standard else None)
-        views = [_out(b, r, user_id) for r in rows]
-        default = repo.read_default(session, user_id, defn.name)
+        views = [_out(b, r, user_id, session) for r in rows]
+        default = repo.read_default(session, user_id, key)
         return {"views": views, "default_view_id": default if any(v["id"] == default for v in views) else None,
-                "standard": _standard_out(b, standard), "can_edit_standard": role in STANDARD_EDITORS,
+                "standard": _standard_out(b, standard, session), "can_edit_standard": role in STANDARD_EDITORS,
                 # Görünümlerin kullandığı ilişkili alanların kolon bilgisi (K-182): tablo açılırken ek istek gerekmez
                 "related_columns": [c for c in b.columns.values() if c.get("related")]}
     return _run(session, user_id, work)
 
 
-def create(session: Session | None, defn: ListDefinition, user_id: int, body: ViewCreate) -> dict:
+def create(session: Session | None, defn: ListDefinition, user_id: int, body: ViewCreate, scope: str | None = None) -> dict:
+    key = key_of(defn, scope)
+
     def work():
         b = _builder(session, defn, body.definition)
-        d = _validated(b, body.definition)
+        d = _validated(b, body.definition, session)
         now = repo.now(session)
         view_id = repo.insert_view(session, {
-            "ListName": defn.name, "OwnerUserId": user_id, "Name": body.name.strip(), "IsShared": body.is_shared,
+            "ListName": key, "OwnerUserId": user_id, "Name": body.name.strip(), "IsShared": body.is_shared,
             "Definition": _dump(d), "CreatedAt": now, "UpdatedAt": now})
         if body.is_shared:
-            audit.write_audit(session, SHARED_CREATED, user_id, VIEW_OBJECT, f"{defn.name} #{view_id}",
+            audit.write_audit(session, SHARED_CREATED, user_id, VIEW_OBJECT, f"{key} #{view_id}",
                               {"Name": body.name.strip(), "IsShared": True})
         session.commit()
-        return _out(b, repo.get_view(session, defn.name, view_id), user_id)
+        return _out(b, repo.get_view(session, key, view_id), user_id, session)
     return _run(session, user_id, work)
 
 
-def update(session: Session | None, defn: ListDefinition, user: CurrentUser, view_id: int, body: ViewUpdate) -> dict:
+def update(session: Session | None, defn: ListDefinition, user: CurrentUser, view_id: int, body: ViewUpdate, scope: str | None = None) -> dict:
     user_id = user.id
+    key = key_of(defn, scope)
 
     def work():
-        row = _owned(session, defn, view_id, user)
+        row = _owned(session, defn, view_id, user, key)
         b = _builder(session, defn, row["Definition"], body.definition)
         values = {"UpdatedAt": repo.now(session)}
         if body.name is not None:
@@ -393,64 +417,72 @@ def update(session: Session | None, defn: ListDefinition, user: CurrentUser, vie
         if body.is_shared is not None:
             values["IsShared"] = body.is_shared
         if body.definition is not None:
-            values["Definition"] = _dump(_validated(b, body.definition))
+            values["Definition"] = _dump(_validated(b, body.definition, session))
         repo.update_view(session, view_id, values)
         if row["IsShared"] or values.get("IsShared"):
             new = {k: v for k, v in values.items() if k in ("Name", "IsShared") and v != row[k]}
             if "Definition" in values and values["Definition"] != row["Definition"]:
                 new["Definition"] = "değişti"
             if new:
-                audit.write_audit(session, SHARED_CHANGED, user_id, VIEW_OBJECT, f"{defn.name} #{view_id}", new,
+                audit.write_audit(session, SHARED_CHANGED, user_id, VIEW_OBJECT, f"{key} #{view_id}", new,
                                   {k: row[k] for k in new if k != "Definition"})
         session.commit()
-        return _out(b, repo.get_view(session, defn.name, view_id), user_id)
+        return _out(b, repo.get_view(session, key, view_id), user_id, session)
     return _run(session, user_id, work)
 
 
-def delete(session: Session | None, defn: ListDefinition, user: CurrentUser, view_id: int) -> None:
+def delete(session: Session | None, defn: ListDefinition, user: CurrentUser, view_id: int, scope: str | None = None) -> None:
     user_id = user.id
+    key = key_of(defn, scope)
 
     def work():
-        row = _owned(session, defn, view_id, user)
+        row = _owned(session, defn, view_id, user, key)
         repo.delete_view(session, view_id)
         if row["IsShared"]:
-            audit.write_audit(session, SHARED_DELETED, user_id, VIEW_OBJECT, f"{defn.name} #{view_id}", None,
+            audit.write_audit(session, SHARED_DELETED, user_id, VIEW_OBJECT, f"{key} #{view_id}", None,
                               {"Name": row["Name"], "IsShared": True})
         session.commit()
     _run(session, user_id, work)
 
 
-def save_standard(session: Session | None, defn: ListDefinition, user: CurrentUser, body: StandardUpdate) -> dict:
+def save_standard(session: Session | None, defn: ListDefinition, user: CurrentUser, body: StandardUpdate, scope: str | None = None) -> dict:
     """Şirket Standart'ını yazar (K-162); yalnız System owner ve Admin. İz aynı işlemde."""
+    key = key_of(defn, scope)
+
     def work():
         _ensure_editor(user, defn)
         b = _builder(session, defn, body.definition)
-        d = _validated(b, body.definition)
-        had = repo.get_standard(session, defn.name) is not None
-        repo.save_standard(session, defn.name, _dump(d), json.dumps(list(b.columns), ensure_ascii=False), user.id, repo.now(session))
-        audit.write_audit(session, STANDARD_CHANGED, user.id, VIEW_OBJECT, f"{defn.name} · Standart", {"list": defn.name, "Definition": "değişti" if had else "ilk kez kaydedildi"})
+        d = _validated(b, body.definition, session)
+        had = repo.get_standard(session, key) is not None
+        repo.save_standard(session, key, _dump(d), json.dumps(list(b.columns), ensure_ascii=False), user.id, repo.now(session))
+        audit.write_audit(session, STANDARD_CHANGED, user.id, VIEW_OBJECT, f"{key} · Standart",
+                          {"list": defn.name, **({"scope": scope} if scope else {}), "Definition": "değişti" if had else "ilk kez kaydedildi"})
         session.commit()
-        return _standard_out(b, repo.get_standard(session, defn.name))
+        return _standard_out(b, repo.get_standard(session, key), session)
     return _run(session, user.id, work)
 
 
-def reset_standard(session: Session | None, defn: ListDefinition, user: CurrentUser) -> None:
+def reset_standard(session: Session | None, defn: ListDefinition, user: CurrentUser, scope: str | None = None) -> None:
     """Ürün Standart'ına döndür (K-162): şirket Standart'ı silinir."""
+    key = key_of(defn, scope)
+
     def work():
         _ensure_editor(user, defn)
-        if repo.delete_standard(session, defn.name):
-            audit.write_audit(session, STANDARD_RESET, user.id, VIEW_OBJECT, f"{defn.name} · Standart", {"list": defn.name})
+        if repo.delete_standard(session, key):
+            audit.write_audit(session, STANDARD_RESET, user.id, VIEW_OBJECT, f"{key} · Standart", {"list": defn.name, **({"scope": scope} if scope else {})})
         session.commit()
     _run(session, user.id, work)
 
 
-def set_default(session: Session | None, defn: ListDefinition, user_id: int, body: DefaultViewRequest) -> dict:
+def set_default(session: Session | None, defn: ListDefinition, user_id: int, body: DefaultViewRequest, scope: str | None = None) -> dict:
+    key = key_of(defn, scope)
+
     def work():
         if body.view_id is not None:
-            row = repo.get_view(session, defn.name, body.view_id)
+            row = repo.get_view(session, key, body.view_id)
             if row is None or not (row["IsShared"] or row["OwnerUserId"] == user_id):
                 raise AppError("view_not_found", "Görünüm bulunamadı.", 404)
-        repo.set_default(session, user_id, defn.name, body.view_id)
+        repo.set_default(session, user_id, key, body.view_id)
         session.commit()
         return {"default_view_id": body.view_id}
     return _run(session, user_id, work)

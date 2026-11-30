@@ -1,5 +1,6 @@
 // Tablo durumu ve kayıtlı görünüm içeriği (K-89, docs/08 "Görünümler"). Saf işlevler: dönüşüm, karşılaştırma, taşıma.
 import { type ChartConfig, fitChart, normalizeChart } from "../ui/chart/chartModel";
+import { type GanttConfig, ganttKey, type GanttViewConfig, normalizeGantt } from "../ui/gantt/ganttModel";
 import { fitPivot, normalizePivot, type PivotConfig } from "./pivotModel";
 import { type AbovePane, type AggSpec, clampAbove, type ColumnType, type FormatRule, type ListColumn, type ListFilter, type SortItem, type ViewDefinition } from "./types";
 
@@ -24,6 +25,8 @@ export interface TableState {
   pivot: PivotConfig | null;
   /** Tablonun üstündeki bölmenin yüksekliği ve yakınlaştırması (K-188); değiştirilmediyse yok (varsayılan). */
   above?: AbovePane | null;
+  /** Gantt görünüm kipi (K-208): ayarı, açık olması ve dönem süzgeci görünümün parçasıdır; yoksa null. Alan süzgeci tablonunkiyle ortaktır (filters). */
+  gantt?: GanttViewConfig | null;
 }
 
 /** Tipin varsayılan genişliği (rem; 13 px'te 180 / 120 / 140 / 100 px). */
@@ -37,11 +40,12 @@ export const MAX_GROUP_FIELDS = 4;
 export const clampWidth = (rem: number) => Math.min(MAX_WIDTH_REM, Math.max(MIN_WIDTH_REM, Math.round(rem * 100) / 100));
 
 /** "Standart" görünüm: liste tanımındaki varsayılan alanlar ve sunucunun varsayılan sıralaması (K-89). Dönem tablosunda ürünün Standart'ı
- *  pivottur (K-184): liste tanımındaki pivot açık gelir. */
-export function standardState(columns: ListColumn[], standardPivot?: unknown): TableState {
+ *  pivottur (K-184): liste tanımındaki pivot açık gelir. Gantt ekranında Standart'ın Gantt'ı hazır ayardır ve açık gelir (K-208). */
+export function standardState(columns: ListColumn[], standardPivot?: unknown, standardGantt?: GanttConfig | null): TableState {
   const pivot = standardPivot ? fitPivot(normalizePivot(standardPivot as Parameters<typeof normalizePivot>[0]), columns) : null;
   return { order: columns.filter((c) => c.default_visible).map((c) => c.field), widths: {}, pinned: 0, sort: [],
-           filters: [], groupBy: [], aggregates: {}, rules: [], chart: null, pivot };
+           filters: [], groupBy: [], aggregates: {}, rules: [], chart: null, pivot,
+           ...(standardGantt ? { gantt: normalizeGantt({ ...standardGantt, period: null }, true) } : {}) };
 }
 
 export function fromDefinition(def: ViewDefinition, columns: ListColumn[]): TableState {
@@ -60,6 +64,7 @@ export function fromDefinition(def: ViewDefinition, columns: ListColumn[]): Tabl
     chart: def.chart ? fitChart(normalizeChart(def.chart), columns) : null,
     pivot: fitPivot(normalizePivot(def.pivot), columns),
     above: def.above ? clampAbove(def.above) : null,
+    gantt: def.gantt ? normalizeGantt(def.gantt) : null,
   };
 }
 
@@ -76,6 +81,7 @@ export function toDefinition(s: TableState): ViewDefinition {
     ...(s.chart ? { chart: s.chart } : {}),
     ...(s.pivot ? { pivot: s.pivot } : {}),
     ...(s.above ? { above: s.above } : {}),
+    ...(s.gantt ? { gantt: s.gantt } : {}),
   };
 }
 
@@ -95,6 +101,7 @@ function normalize(def: ViewDefinition): string {
     chart: def.chart ? normalizeChart(def.chart) : null,
     pivot: normalizePivot(def.pivot),
     above: def.above ? [def.above.height, def.above.zoom] : null,
+    gantt: def.gantt ? ganttKey(def.gantt) : null,
   });
 }
 

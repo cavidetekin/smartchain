@@ -16,6 +16,7 @@ from ..lists.groups import build_tree
 from ..lists.request import ChartRequest, ChartSelection, GroupsRequest, IdsRequest, PivotRequest, PointsRequest, QueryRequest, ValuesRequest
 from app.params import scenarios as scenario_service, service as params
 from app.params.horizon import week_start_index
+from app.planning import runs
 from app.manual import manual_fields
 
 from ..repositories import data_versions, export as export_repo, lists as repo
@@ -73,10 +74,14 @@ def scenario_of(session: Session, user_id: int | None, req=None) -> int:
 def _builder(session: Session, defn: ListDefinition, role: str | None = None, user_id: int | None = None, req=None) -> Builder:
     """role, user_id: oturumdaki kullanıcı (row_scope); verilmezse en dar kapsam. req: isteğin gövdesi; içinde geçen ilişkili alanların
     ilişkileri kaynağa birleştirilir (K-182)."""
+    scenario = scenario_of(session, user_id, req) if defn.source_factory is not None or defn.plan else None
     if defn.source_factory is not None:  # dönem tablosu (K-184): kaynak, isteğin senaryosuna göre kurulur
-        defn = replace(defn, source=defn.source_factory(SourceContext(session, scenario_of(session, user_id, req), today())))
+        defn = replace(defn, source=defn.source_factory(SourceContext(session, scenario, today())))
     related = relations.scan(req.model_dump(mode="json")) if req is not None and defn.related_table else ()
     extra = {"related": related, "labels_of": labels_of(session)} if related else {}
+    if defn.plan:  # plan listesi (K-208): ilişkili alanlar plan hesabının veri versiyonundan (K-202); biten plan yoksa güncel kayıtlar
+        found = runs.latest(session, scenario)
+        return Builder(defn, repo.read_labels(session, defn.table_name), found[1] if found else None, today(), role, user_id, **extra)
     if not defn.versioned:
         return Builder(defn, repo.read_labels(session, defn.table_name), None, today(), role, user_id, **extra)
     current = data_versions.read_current(session)

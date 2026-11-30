@@ -1517,3 +1517,121 @@ tr.is-clickable { cursor: pointer; }
 .sc-pegging-list .sc-segment button { white-space: nowrap; }
 @container (max-width: 76rem) { .sc-pegging-lists { grid-template-columns: minmax(0, 1fr); } }   /* üç seçenekli yön ve ölçüt adı sığmıyorsa alt alta */
 .sc-pegging { container-type: inline-size; }
+
+/* Gantt (ui/gantt; docs/12 "Gantt standardı", K-208): yapışkan satır başlığı ve tek satır zaman ekseni, bölmeler, kutular, bugün çizgisi.
+   Kutunun yeri, ölçüsü ve rengi bileşenden gelir (satır içi, rem); renkler görünümün ayarıdır (grafik serileri gibi). */
+.sc-gantt { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; gap: var(--space-2); }
+.sc-gantt-legend { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; padding: 0 var(--space-1);
+  list-style: none; color: var(--text-muted); font-size: var(--fs-sm); }
+.sc-gantt-legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sc-gantt-legend .sc-rule-icon { width: 0.9231rem; height: 0.9231rem; color: var(--text); }
+.sc-gantt-swatch { display: inline-block; width: 0.9231rem; height: 0.9231rem; border: 1px solid var(--line); border-radius: 0.2308rem; }
+.sc-gantt-note { color: var(--text); }
+.sc-gantt-grid { position: relative; flex: 1 1 0; min-height: 0; overflow: auto; border: 1px solid var(--table-border); border-radius: var(--radius); background: var(--surface); }
+/* eksen tablo başlığıyla aynı renk ve stilde (K-85: başlık zemini, yazısı, çizgisi; yarı kalın) */
+.sc-gantt-axis { position: sticky; top: 0; z-index: 4; display: flex; background: var(--table-head-bg); color: var(--table-head-text); font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold); }
+.sc-gantt-tier { display: flex; }
+.sc-gantt-th { flex: none; box-sizing: border-box; height: var(--row-height); padding: 0 var(--space-1); overflow: hidden; border-right: 1px solid var(--table-head-border);
+  border-bottom: 1px solid var(--table-head-border); color: var(--table-head-text); line-height: var(--row-height); text-align: center; white-space: nowrap; }
+/* bugünün dönemi: indigo alt çizgi (başlık yazısı aynı renkte kalır) */
+.sc-gantt-th.is-today { box-shadow: inset 0 -2px 0 var(--indigo-500); }
+/* satır başlığı: solda sabit sütunlar (genişlik ayarda; kenarı sürüklenerek değişir), sütunda isteğe bağlı alt satır */
+.sc-gantt-rh { position: sticky; left: 0; z-index: 3; display: flex; flex: none; box-sizing: border-box; min-width: 0; border-right: 1px solid var(--line); background: var(--surface); }
+.sc-gantt-rh-cell { position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; min-width: 0; padding: 0 var(--space-3); }
+.sc-gantt-rh-cell + .sc-gantt-rh-cell { border-left: 1px solid var(--lead-100); }
+.sc-gantt-corner .sc-gantt-rh-cell { justify-content: center; }
+.sc-gantt-corner .sc-gantt-rh-cell + .sc-gantt-rh-cell { border-left-color: var(--table-head-border); }
+.sc-gantt-corner-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-gantt-col-resize { position: absolute; top: 0; right: -0.2308rem; bottom: 0; z-index: 1; width: 0.4615rem; cursor: col-resize; }
+.sc-gantt-col-resize:hover { background: var(--indigo-300); }
+/* uzun satırda ad kaydırırken eksenin altında görünür kalır */
+.sc-gantt-rh-text { position: sticky; top: var(--row-height); display: flex; flex-direction: column; min-width: 0; padding: 0.4615rem 0; }
+.sc-gantt-corner { z-index: 5; border-right-color: var(--table-head-border); border-bottom: 1px solid var(--table-head-border);
+  background: var(--table-head-bg); color: var(--table-head-text); }
+.sc-gantt-rh-title { overflow: hidden; font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.sc-gantt-rh-sub { overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.sc-gantt-body { position: relative; }
+.sc-gantt-row { position: absolute; top: 0; left: 0; display: flex; box-sizing: border-box; width: 100%; border-bottom: 1px solid var(--line); }
+.sc-gantt-track { position: relative; flex: none; }
+.sc-gantt-cell { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-right: 1px solid var(--lead-100); }
+.sc-gantt-band { position: absolute; border-top: 1px solid var(--lead-300); pointer-events: none; }
+.sc-gantt-sep { position: absolute; border-left: 1px solid var(--lead-300); pointer-events: none; }
+.sc-gantt-today { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; background: var(--indigo-500); opacity: 0.5; pointer-events: none; }
+.sc-gantt-box { position: absolute; z-index: 1; display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; min-width: 0; padding: 0 var(--space-1); overflow: hidden;
+  border: 0; border-radius: 0.3077rem; font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; cursor: pointer; }
+.sc-gantt-box:hover, .sc-gantt-box:focus-visible { outline: 2px solid var(--indigo-300); outline-offset: 0; }
+/* seçili kutu: kutuyla arasında ince boşluklu indigo halka; kutunun rengi değişmez (tek tık seçer; alt bölme açıksa içeriği bu kutudur) */
+.sc-gantt-box.is-picked { outline: 2px solid var(--indigo-500); outline-offset: 1px; z-index: 2; }
+.sc-gantt-box-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sc-gantt-box-icons { display: inline-flex; flex: none; gap: 0.1538rem; }
+.sc-gantt-box-icons .sc-rule-icon { width: 0.7692rem; height: 0.7692rem; color: inherit; }
+/* oransal dolgu: boş kısım çok açık nötr, ince kenarlıklı; dolu kısım görünümün renginde; yazı dolgunun üstünde nötr renkte */
+.sc-gantt-box.is-fill { padding: 0; background: var(--lead-50); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); }
+.sc-gantt-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 0.3077rem 0 0 0.3077rem; }
+.sc-gantt-box.is-fill .sc-gantt-box-text { position: relative; padding: 0 var(--space-2); font-weight: var(--fw-medium); }
+.sc-gantt-box.is-vertical .sc-gantt-fill { top: auto; right: 0; border-radius: 0 0 0.3077rem 0.3077rem; }
+.sc-gantt-box.is-vertical .sc-gantt-box-text { position: absolute; top: 0.1538rem; right: 0; left: 0; padding: 0; font-size: 0.8462rem; line-height: 1.0769rem; text-align: center; text-overflow: clip; }
+.sc-gantt-empty { padding: var(--space-4); }
+/* odak: ilgili kutular belirgin, ötekiler soluk (kaynağında odak alanı olmayan kutu etkilenmez) */
+.sc-gantt-box.is-dim { opacity: 0.25; }
+.sc-gantt-box.is-focus:not(.is-picked) { outline: 2px solid var(--indigo-300); outline-offset: 0; }
+/* sürükle-bırak: izinli kutu tutulabilir; sabitlenmiş ya da yetkisiz kutu taşınmaz; hedef dönem vurgulanır */
+.sc-gantt-box.is-draggable { cursor: grab; }
+.sc-gantt-box.is-draggable:active { cursor: grabbing; }
+.sc-gantt-box.is-locked { cursor: not-allowed; }
+.sc-gantt-drop { position: absolute; z-index: 0; box-sizing: border-box; border: 2px dashed var(--indigo-500); border-radius: 0.3077rem; background: var(--indigo-50); pointer-events: none; }
+/* pegging okları (İlişkili odağı): karşılayandan ihtiyacın sahibine; ince, yarı saydam indigo, küçük dolu uç, üstüne gelince vurgu yok */
+.sc-gantt-arrows { position: absolute; top: 0; left: 0; z-index: 2; overflow: visible; pointer-events: none; }   /* sabit satır başlığının (3) altında */
+.sc-gantt-arrows path { fill: none; stroke: var(--indigo-500); stroke-opacity: 0.55; stroke-width: 1.5; }
+.sc-gantt-arrows marker path { fill: var(--indigo-500); fill-opacity: 0.7; stroke: none; }
+.sc-gantt-focus-select { width: auto; min-width: 9.2308rem; }
+.sc-gantt-focus-select.is-on { border-color: var(--indigo-500); color: var(--indigo-700); }
+.sc-gantt-focus { display: flex; flex-direction: column; gap: var(--space-2); }
+.sc-gantt-tools { margin-left: var(--space-1); }
+.sc-gantt-values { margin: var(--space-2) var(--space-3); }
+/* tablonun yerinde çizilen görünüm kipi (DataTable `gantt` yuvası) */
+.sc-table-replace { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; }
+/* Gantt ve ayar paneli yan yana (pivot gibi); panel çizimin sağında, ayrı kaydırılır */
+.sc-gantt-wrap { position: relative; display: flex; flex: 1 1 0; gap: var(--space-2); min-width: 0; min-height: 0; }
+.sc-gantt-panel { flex: 0 0 23.0769rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.sc-gantt-chips { display: flex; flex-direction: column; gap: 0.1538rem; margin: 0 0 var(--space-1); padding: 0; list-style: none; }
+.sc-gantt-chips li { display: flex; align-items: center; gap: 0.1538rem; padding: 0.1538rem 0.1538rem 0.1538rem var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.sc-gantt-chip-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-gantt-chips .sc-tool-btn { width: 1.6923rem; height: 1.6923rem; }
+.sc-gantt-color .sc-segment { margin-bottom: var(--space-2); }
+/* koşullu renk kuralı: renk · koşul · yukarı · ✕ (pivot kural listesinin dört kolonlu hâli) */
+.sc-gantt-panel .sc-pivot-rule-list > li { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); }
+/* huni: dönem aralığı ve alan süzgeci (tablonun süzgeç penceresinin genişliğinde) */
+.sc-gantt-filter { width: 23.0769rem; max-height: min(36rem, 80vh); overflow-y: auto; padding: var(--space-3); }
+.sc-gantt-filter section + section { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.sc-gantt-filter-head { margin: 0 0 var(--space-2); font-size: var(--fs-base); font-weight: var(--fw-semibold); }
+.sc-gantt-filter-field { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-2); }
+.sc-gantt-filter-field .sc-gantt-filter-head { margin: 0; }
+.sc-gantt-chips .sc-segment button { min-height: 1.5385rem; padding: 0 0.4615rem; }
+/* alan seçici (ui/FieldSelect): alan kutusu ya da "+ Alan ekle"; altında formun üstüne binen açılır panel (pencerenin boyu değişmez) */
+.sc-field-select { width: 100%; text-align: left; cursor: pointer; }
+.sc-floating.sc-field-select-pop { z-index: 110; }
+.sc-field-select-pop { width: 23.0769rem; max-width: calc(100vw - 2rem); border-radius: var(--radius); box-shadow: var(--shadow-popover); }
+.sc-field-select-pop .sc-table-picker { width: auto; min-width: 0; }
+.sc-field-select-pop .sc-search-field { display: flex; align-self: stretch; }
+.sc-field-select-pop .sc-search-field input { flex: 1 1 auto; width: auto; }
+.sc-gantt-sub { display: flex; align-items: flex-end; gap: var(--space-1); }
+.sc-gantt-sub .sc-field { flex: 1 1 auto; min-width: 0; }
+
+/* Alan özeti (bilgi kartı; ui/FieldSummary): sıkı "Alan: değer", genişliğe göre sütunlar; kutu özeti tablo çerçevesiyle aynı kenarda */
+.sc-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.3846rem, 1fr)); gap: 0.3077rem var(--space-5); margin: 0; }
+.sc-summary-item { display: flex; gap: var(--space-1); min-width: 0; line-height: 1.5385rem; }
+.sc-summary-item dt { flex: none; margin: 0; color: var(--text-muted); }
+.sc-summary-item dd { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-summary-card { flex: 1 1 0; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); border: 1px solid var(--table-border); border-radius: var(--radius); background: var(--surface); }
+.sc-summary-empty { margin: 0; }
+
+/* İpucu tablosu (ui/Tooltip, TipTable; K-208): iki sütun, başlık yok; solda alan adı soluk, sağda değer (sayı sağa yaslı); ince çizgiler ve kenarlık */
+.sc-tooltip--table { padding: var(--space-1); }
+.sc-tip-table { border-collapse: collapse; border: 1px solid var(--line); font-size: var(--fs-sm); }
+.sc-tip-table th, .sc-tip-table td { padding: 0.1538rem var(--space-2); border: 1px solid var(--line); line-height: 1.3846rem; vertical-align: top; }
+.sc-tip-table th { color: var(--text-muted); font-weight: var(--fw-regular); text-align: left; white-space: nowrap; }
+.sc-tip-table td { color: var(--text); }
+.sc-tip-table td.is-num { text-align: right; white-space: nowrap; }
+.sc-tip-note { margin: var(--space-1) 0 0; color: var(--text); }

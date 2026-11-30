@@ -3,6 +3,7 @@
 Sabitlenenler: hücreler satır sorgusuyla tutar; ara toplam ve genel toplam kayıtlardan (ortalamaların ortalaması değil) ve yüklenen parçadan
 bağımsız; değere göre sıralama parçalar arasında doğru; satırlardan ortalama ile ağırlıklı ortalama aynı veride farklı sonuç verir.
 """
+import calendar
 import json
 from collections import defaultdict
 
@@ -249,7 +250,8 @@ def test_column_axis_two_fields_periods_and_limits(api, monkeypatch):
     months = [c["key"][0] for c in pivot(api, ORDERS, rows=[{"field": "CustomerCode"}], columns=[{"field": "RequestedDate", "bucket": "month"}], values=[QTY])["columns"]]
     assert len(months) >= 3
     gap = pivot(api, ORDERS, rows=[{"field": "CustomerCode"}], columns=[{"field": "RequestedDate", "bucket": "month"}], values=[QTY],
-                filters=[{"field": "RequestedDate", "op": "between", "from": months[0], "to": months[0][:8] + "28"}])
+                filters=[{"field": "RequestedDate", "op": "between", "from": months[0],
+                          "to": months[0][:8] + str(calendar.monthrange(int(months[0][:4]), int(months[0][5:7]))[1])}])   # ayın son günü (ay sonunda veri 29–31'e düşebilir)
     assert [c["key"][0] for c in gap["columns"]] == months[:1]
     days = pivot(api, ORDERS, rows=[{"field": "CustomerCode"}], columns=[{"field": "RequestedDate", "bucket": "day"}], values=[{"id": "n", "fn": "count"}])
     assert any(c.get("empty") for c in days["columns"]) and all(v is None for r in days["rows"] for i, v in enumerate(r["cells"][0]) if days["columns"][i].get("empty"))

@@ -429,6 +429,128 @@ class PivotDefinition(BaseModel):
     widths: PivotWidths = {}         # satır başlığı kolonlarının genişliği (K-186); yalnız gösterim
 
 
+# --- Gantt (K-208) -------------------------------------------------------------------------------------------
+GANTT_MAX_AXES = 4
+GANTT_MAX_FIELDS = 12     # kutu bilgisi ya da ipucunda
+GANTT_MAX_RULES = 12
+GANTT_MAX_ICONS = 6
+GANTT_MAX_PANES = 4
+
+
+class GanttRule(RuleSpec):
+    """Koşullu renk: alan + koşul (işleçler tablodaki koşullu biçimle aynı) + renk; sırayla, ilk tutan kazanır."""
+    color: str = Field(pattern=HEX_COLOR)
+
+
+class GanttIcon(RuleSpec):
+    icon: Literal["arrow_up", "arrow_down", "dot", "warning", "check", "cross", "flag", "star"]
+    color: str | None = Field(default=None, pattern=HEX_COLOR)   # paletten; boşsa ikonun kendi rengi
+
+
+class GanttColorSingle(BaseModel):
+    type: Literal["single"] = "single"
+    color: str = Field(pattern=HEX_COLOR)
+
+
+class GanttColorField(BaseModel):
+    """Alana göre: değer başına renk (haritada olmayan değer grafik serilerinin renklerini sırayla alır)."""
+    type: Literal["field"] = "field"
+    field: str
+    map: dict[str, Annotated[str, Field(pattern=HEX_COLOR)]] = {}
+
+
+class GanttColorRules(BaseModel):
+    """Koşullu: kurallar sırayla; hiçbiri tutmazsa "Diğerleri" rengi."""
+    type: Literal["rules"] = "rules"
+    color: str = Field(pattern=HEX_COLOR)
+    rules: list[GanttRule] = Field(default=[], max_length=GANTT_MAX_RULES)
+
+
+class GanttFill(BaseModel):
+    field: str
+    direction: Literal["horizontal", "vertical"] = "horizontal"
+
+
+GanttWeight = Literal["bold", "normal", "light"]
+
+
+class GanttAxis(BaseModel):
+    """Kutu ekseni: bir kaynağın kutuları. Kaynak, satır listesinin kutu kaynaklarından biridir (otomatik; `lists/gantt.py`)."""
+    source: str
+    start: str                                          # Başlangıç: kutunun ilk dönemi bu tarihin dönemi
+    end: str | None = None                              # Bitiş: kutu bu tarihin dönemine kadar uzanır; boşsa tek dönem
+    look: Literal["box", "fill"] = "box"                # dolgu: Tam (box) · Oransal (fill)
+    fill: GanttFill | None = None                       # oransal dolguda oran alanı ve yönü
+    height: int = Field(default=20, ge=12, le=80)       # standart yazı boyutunda px
+    stack: Literal["below", "beside"] = "below"         # aynı döneme düşen kutular
+    info: list[str] = Field(default=[], max_length=GANTT_MAX_FIELDS)   # kutu bilgisi
+    weights: dict[str, GanttWeight] = {}                # kutu bilgisindeki alanın yazı kalınlığı (yoksa Normal)
+    tip: list[str] = Field(default=[], max_length=GANTT_MAX_FIELDS)
+    color: Annotated[GanttColorSingle | GanttColorField | GanttColorRules, Field(discriminator="type")]
+    icons: list[GanttIcon] = Field(default=[], max_length=GANTT_MAX_ICONS)
+    drag: bool = False                                  # sürükle-bırak izni (olay 8.1 parça c'de, plana uygulanması 8.10'da)
+    pane: int = Field(default=1, ge=1, le=GANTT_MAX_PANES)
+    width: int = Field(default=2, ge=1, le=6)           # bölmenin genişlik payı
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        """Eski biçim (8.1b): `date` → `start`; eksen düzeyindeki `weight` kutu bilgisinin bütün alanlarına."""
+        if isinstance(data, dict):
+            data = dict(data)
+            if "start" not in data and "date" in data:
+                data["start"] = data["date"]
+            data.pop("date", None)
+            weight = data.pop("weight", None)
+            if weight and weight != "normal" and not data.get("weights"):
+                data["weights"] = {f: weight for f in data.get("info") or []}
+        return data
+
+
+GANTT_MAX_COLUMNS = 4
+
+
+class GanttRowColumn(BaseModel):
+    """Satır başlığının bir sütunu: alan, isteğe bağlı alt satır alanı, genişlik (rem)."""
+    field: str
+    sub: str | None = None
+    width: float = Field(default=12, ge=4, le=40)
+
+
+class GanttRowTitle(BaseModel):
+    columns: list[GanttRowColumn] = Field(min_length=1, max_length=GANTT_MAX_COLUMNS)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        """Eski biçim (8.1b): `{"title", "sub"}` → tek sütun."""
+        if isinstance(data, dict) and "columns" not in data and "title" in data:
+            return {"columns": [{"field": data["title"], "sub": data.get("sub"), "width": 15.5}]}
+        return data
+
+
+class GanttPeriodRange(BaseModel):
+    """Dönem süzgeci (yalnız Gantt'a): plan dönemlerinin sıra numaraları (1 = ilk dönem); ufuk bugünle kaydığı için tarih değil sıra saklanır."""
+    from_: int | None = Field(default=None, alias="from", ge=1)
+    to: int | None = Field(default=None, ge=1)
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class GanttDefinition(BaseModel):
+    """Görünümle saklanan Gantt ayarı (`view.gantt`, K-208); hazır ayar da bu biçimdedir (orada `open` ve `period` yok sayılır)."""
+    v: Literal[1] = 1
+    open: bool = True
+    row: GanttRowTitle
+    panes: Literal["stacked", "side"] = "stacked"
+    focus: list[Literal["material", "pegging", "customer", "order", "allocation"]] = []   # şeritte görünen odak seçenekleri
+    axes: list[GanttAxis] = Field(min_length=1, max_length=GANTT_MAX_AXES)
+    period: GanttPeriodRange | None = None
+
+
+class GanttPresetUpdate(BaseModel):
+    definition: GanttDefinition
+
+
 class ViewColumn(BaseModel):
     field: str
     width: float | None = Field(default=None, ge=MIN_WIDTH_REM, le=MAX_WIDTH_REM)  # rem; boşsa tipin varsayılanı
@@ -453,6 +575,7 @@ class ViewDefinition(BaseModel):
     chart: ChartDefinition | None = None  # tablonun grafiği (K-178); yoksa grafik kapalı
     pivot: PivotDefinition | None = None  # pivot görünümü (K-183); yoksa pivot kurulmamış
     above: AbovePane | None = None  # tablonun üstündeki bölme (K-188); yoksa varsayılan
+    gantt: "GanttDefinition | None" = None  # Gantt görünüm kipi (K-208); yoksa Gantt kurulmamış
 
 
 class ViewCreate(BaseModel):

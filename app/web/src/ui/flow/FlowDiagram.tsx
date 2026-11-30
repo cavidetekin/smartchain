@@ -6,7 +6,9 @@ import { type KeyboardEvent, type Ref, useCallback, useEffect, useImperativeHand
 
 import { badgeOf, FONT, type FlowLayout, type FlowModel, type FlowNode, type FlowSide, layoutFlow, linesOf, pathOf, type Placed, SIZE, type Toggle, U } from "./flowLayout";
 
-export const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2];
+import { ZOOM_STEPS } from "../zoom";
+
+export { ZOOM_STEPS };
 const ZOOM_MIN = ZOOM_STEPS[0];
 const ZOOM_MAX = ZOOM_STEPS[ZOOM_STEPS.length - 1];
 const FIT_MIN = 0.1;          // "Sığdır" çok büyük çizimde adımların altına inebilir

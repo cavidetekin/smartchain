@@ -64,7 +64,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 - **11 · Ürün bazlı planlama:** Ürün × dönem: talep, üretim, stok projeksiyonu, kümülatif eksik; üretim miktarı girilir.
 - **12 · Kaynak bazlı planlama:** Kaynak × dönem: yükü taşıma, alternatif kaynağa ya da fasona aktarma, kaynak parametrelerini geçici değiştirme.
 - **13 · Sipariş bazlı planlama:** Sipariş satırları, planlanan tarih, gecikme ve nedeni; öncelik, hedef tarih, koruma, manuel pegging.
-- **14 · Gantt (bucket bazlı):** Kaynak ya da sipariş satırlı; dönem sınırına oturan sürükle-bırak, bölme, sabitleme.
+- **14 · Gantt (bucket bazlı):** Kaynak ya da sipariş satırlı; dönem sınırına oturan sürükle-bırak, bölme, sabitleme. **Gantt altyapısı (K-208, geliştirme 8.1):** Gantt ayarlanabilir ortak bir altyapıdır (satır tablosu + senaryonun plan dönemleri + bir ya da birden çok kutu ekseni; docs/12 "Gantt standardı"). Bu ekran onun ilk kullananıdır: Standart görünümle açılır (Gantt'ı ısı haritası hazır ayarı); görünümler ve Gantt ayarı kullanıcının (ayar paneli, `view.gantt`; 8.1b); odak, pegging okları, sürükle-bırak olayı ve PNG 8.1c; "Isı haritası" ve "Kaynak grubu" 8.2'de Kaynak doluluk'un sekmeleri olur, "Sipariş" 8.4'te. Mockup'taki sabit iki görünüm (kaynak · sipariş) yerine görünümler ayardır. Sürükle-bırak, bölme ve sabitleme müdahaledir (8.10, 8.11).
 
 ### Ekran listesi
 <sub>24. Ekranlar ve fonksiyonlar · Ekran listesi · 3/4</sub>
@@ -451,6 +451,8 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 <sub>24. Ekranlar ve fonksiyonlar · Mockup · 14/25</sub>
 
 ![Gantt (bucket bazlı)](mockups/m24e-0323-gantt-bucket-bazli.png)
+
+- **Gantt altyapısı (K-208, geliştirme 8.1):** Gantt ayarlanabilir ortak bir altyapıdır (satır tablosu + senaryonun plan dönemleri + bir ya da birden çok kutu ekseni; docs/12 "Gantt standardı"). Bu ekran onun ilk kullananıdır: Standart görünümle açılır (Gantt'ı ısı haritası hazır ayarı); görünümler ve Gantt ayarı kullanıcının (ayar paneli, `view.gantt`; 8.1b); odak, pegging okları, sürükle-bırak olayı ve PNG 8.1c; "Isı haritası" ve "Kaynak grubu" 8.2'de Kaynak doluluk'un sekmeleri olur, "Sipariş" 8.4'te. Mockup'taki sabit iki görünüm (kaynak · sipariş) yerine görünümler ayardır. Sürükle-bırak, bölme ve sabitleme müdahaledir (8.10, 8.11).
 
 - **Bucket bazlı:** Çubuklar dönem sınırına oturur; saat düzeyinde çizelgeleme yok.
 - **Sürükle-bırak:** Çubuk başka haftaya ya da başka kaynağa bırakılır; etki hemen görünür.

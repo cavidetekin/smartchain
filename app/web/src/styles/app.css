@@ -69,9 +69,11 @@ svg { width: var(--icon); height: var(--icon); flex: none; }
   color: var(--sidebar-text); text-decoration: none; }
 .sc-flyout-item:hover { background: var(--sidebar-hover); }
 .sc-flyout-item:focus-visible { outline: 2px solid var(--sidebar-active-bg); outline-offset: -2px; }
-.sc-flyout-item.active { background: var(--sidebar-active-bg); color: var(--sidebar-active-text);
-  font-weight: var(--sidebar-active-weight); }
 .sc-flyout-item.is-sub { padding-left: calc(var(--sidebar-item-pad-x) + var(--sidebar-sub-indent)); color: var(--sidebar-sub-text); }
+/* seçili öğe: alt öğede de beyaz yazı (alt öğenin soluk yazısından sonra gelir) */
+.sc-flyout-item.active, .sc-flyout-item.active:hover { background: var(--sidebar-active-bg); color: var(--sidebar-active-text);
+  font-weight: var(--sidebar-active-weight); }
+.sc-flyout-item.active svg { color: var(--sidebar-active-text); }
 .sc-flyout-item.is-disabled, .sc-flyout-item.is-disabled svg { color: var(--sidebar-disabled); cursor: not-allowed; }
 .sc-flyout-item.is-disabled:hover { background: transparent; }
 

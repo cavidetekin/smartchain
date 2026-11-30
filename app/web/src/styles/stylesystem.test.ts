@@ -287,3 +287,14 @@ describe("ayar ekranı standardı (K-165)", () => {
     expect(body(".sc-toggle--md .sc-toggle-track")).toMatch(/width:\s*3\.3846rem;\s*height:\s*1\.8462rem/);  // ~44 × 24 px
   });
 });
+
+describe("kenar menü (8.1a demo bulgusu 1)", () => {
+  it("açılır paneldeki seçili öğenin yazısı beyaz: seçili kuralı alt öğenin soluk yazısından sonra gelir", () => {
+    const list = rules(sheets["app.css"]);
+    const active = list.findIndex((r) => r.selector.split(",").some((s) => s.trim() === ".sc-flyout-item.active") && /color: var\(--sidebar-active-text\)/.test(r.body));
+    const sub = list.findIndex((r) => r.selector === ".sc-flyout-item.is-sub");
+    expect(active).toBeGreaterThan(sub);
+    expect(sub).toBeGreaterThanOrEqual(0);
+    expect(token("sidebar-active-text")).toBe("#ffffff");
+  });
+});

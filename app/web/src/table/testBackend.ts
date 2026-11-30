@@ -250,7 +250,7 @@ export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 
 }
 
 /** jsdom ölçü vermez: sanal kaydırıcı kap boyunu offsetHeight'tan okur. */
-const SCROLLERS = ["table-scroll", "pivot-scroll"];  // sanal kaydırıcılar: tablo ve pivot ızgarası
+const SCROLLERS = ["table-scroll", "pivot-scroll", "gantt-grid"];  // sanal kaydırıcılar: tablo, pivot ızgarası ve Gantt
 
 export function useTableTestSetup() {
   const sizes = Object.getOwnPropertyDescriptors(HTMLElement.prototype);

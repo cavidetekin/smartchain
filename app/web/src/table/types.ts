@@ -1,6 +1,7 @@
 // Liste sorgu sözleşmesi (K-87, docs/08 "Liste sorgusu"): sunucuyla birebir.
 import { ensureOk, fileNameFrom, getJson, postJson, sendJson } from "../api/client";
 import type { ChartConfig, ChartData, ChartKind, ChartRequest, ChartSelection, PointsData, PointsRequest } from "../ui/chart/chartModel";
+import type { GanttViewConfig } from "../ui/gantt/ganttModel";
 import type { PivotConfig, PivotData, PivotRequest } from "./pivotModel";
 
 export type ColumnType = "text" | "integer" | "number" | "bool" | "date" | "datetime";
@@ -256,6 +257,8 @@ export interface ViewDefinition {
   pivot?: PivotConfig | null;
   /** Tablonun üstündeki bölme (ör. Geçerlilik zaman çubuğu, K-188): yükseklik oranı ve yakınlaştırma; yoksa varsayılan. */
   above?: AbovePane | null;
+  /** Gantt görünüm kipi (K-208): ayar, açık mı, dönem süzgeci; yoksa Gantt kurulmamış. */
+  gantt?: GanttViewConfig | null;
 }
 
 export interface SavedView {
@@ -302,8 +305,10 @@ export interface ValueCount {
   count: number;
 }
 
-export function listApi(list: string) {
+/** viewScope: görünümlerin kapsamı (K-208; ör. "gantt": Gantt ekranının görünümleri tablonun kendi ekranındakilerden ayrı). */
+export function listApi(list: string, viewScope?: string) {
   const base = `/api/${list}`;
+  const vq = viewScope ? `?scope=${encodeURIComponent(viewScope)}` : "";
   /** Dönem tablosunda isteğe senaryo eklenir; gövdede zaten varsa (haftalık dönem) o kalır. */
   const sc = <T extends object>(body: T): T => {
     const id = LIST_SCENARIO.get(list);
@@ -342,14 +347,14 @@ export function listApi(list: string) {
     /** Görsel (PNG) indirmesinin izi ve dosya adı (K-179): görsel tarayıcıda üretilir. */
     chartExportLog: (body: { kind: ChartKind }) => postJson<{ file_name: string }>(`${base}/chart/export-log`, body),
     // Kullanıcı oturumdan gelir (K-97).
-    views: (signal?: AbortSignal) => getJson<ViewsResponse>(`${base}/views`, signal),
+    views: (signal?: AbortSignal) => getJson<ViewsResponse>(`${base}/views${vq}`, signal),
     createView: (body: { name: string; is_shared: boolean; definition: ViewDefinition }) =>
-      sendJson<SavedView>("POST", `${base}/views`, body),
+      sendJson<SavedView>("POST", `${base}/views${vq}`, body),
     updateView: (id: number, body: { name?: string; is_shared?: boolean; definition?: ViewDefinition }) =>
-      sendJson<SavedView>("PUT", `${base}/views/${id}`, body),
-    deleteView: (id: number) => sendJson<void>("DELETE", `${base}/views/${id}`),
-    saveStandard: (definition: ViewDefinition) => sendJson<StandardView>("PUT", `${base}/views/standard`, { definition }),
-    resetStandard: () => sendJson<void>("DELETE", `${base}/views/standard`),
+      sendJson<SavedView>("PUT", `${base}/views/${id}${vq}`, body),
+    deleteView: (id: number) => sendJson<void>("DELETE", `${base}/views/${id}${vq}`),
+    saveStandard: (definition: ViewDefinition) => sendJson<StandardView>("PUT", `${base}/views/standard${vq}`, { definition }),
+    resetStandard: () => sendJson<void>("DELETE", `${base}/views/standard${vq}`),
     export: async (body: ExportRequest): Promise<ExportResult> => {
       const r = await ensureOk(await fetch(`${base}/export`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sc(body)),
@@ -358,6 +363,6 @@ export function listApi(list: string) {
       return { kind: "file", blob: await r.blob(), fileName: fileNameFrom(r.headers.get("Content-Disposition"), "smartchain.xlsx") };
     },
     setDefaultView: (viewId: number | null) =>
-      sendJson<{ default_view_id: number | null }>("PUT", `${base}/views/default`, { view_id: viewId }),
+      sendJson<{ default_view_id: number | null }>("PUT", `${base}/views/default${vq}`, { view_id: viewId }),
   };
 }

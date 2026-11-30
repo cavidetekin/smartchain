@@ -2,7 +2,7 @@
 // step: ekranın geleceği geliştirme adımı (GELISTIRME_ADIMLARI.md); description: docs/05'teki tek satır.
 import type { LucideIcon } from "lucide-react";
 import {
-  Activity, Boxes, CalendarClock, CalendarRange, ChartGantt, ClipboardList, Database, Factory, FileChartColumn, FlaskConical, Gauge,
+  Activity, Boxes, CalendarClock, CalendarRange, ChartGantt, ClipboardList, Database, Factory, FileChartColumn, Gauge,
   GitCompareArrows, HeartPulse, House, KeyRound, Lightbulb, ListChecks, ListOrdered, Moon, Network, Package, Plug, ScrollText, Send,
   Settings, ShieldCheck, SlidersHorizontal, SlidersVertical, Table2, TriangleAlert, Upload, Users, WandSparkles, Ruler,
 } from "lucide-react";
@@ -14,7 +14,7 @@ export interface Screen {
   name: string;
   path: string;
   group: GroupId | null;
-  /** Bir ekranın altında listelenir (ör. çalışmanın ekranları Çalışma'nın altında). */
+  /** Bir ekranın altında listelenir (menüde en çok iki seviye, K-82). */
   parent?: string;
   step: string;
   description: string;
@@ -44,35 +44,34 @@ export const GROUPS: Group[] = [
 ];
 
 // Çalışmanın ekranları Çalışma'yla (43) birlikte görünür.
-// K-207: çalışma katmanı kalktı; ekranlar kilitsizdir ve seçili senaryonun planını gösterir ("Çalışma" girişi 8.6'da menüden kalkar)
-const W = { group: "planlama" as const, parent: "09", fn: 43 };
+// K-207: çalışma katmanı kalktı; ekranlar kilitsizdir, seçili senaryonun planını gösterir ve doğrudan Planlama'nın altındadır
+const W = { group: "planlama" as const, fn: 43 };
 
 export const SCREENS: Screen[] = [
   { no: "01", fn: 82, name: "Ana sayfa", path: "/ana-sayfa", group: null, step: "9.1", icon: House,
     description: "Gece akışının özeti, kritik uyarılar, dünden bugüne veride ve planda ne değişti." },
 
   // 08 Senaryo karşılaştırma ayrı ekran değildir: Raporlar altında rapor olur (K-204, geliştirme 9.7)
-  { no: "09", fn: 43, name: "Çalışma", path: "/planlama/calisma", group: "planlama", step: "8.6", icon: FlaskConical,
-    description: "Bir senaryo üzerindeki çalışma alanı: özet metrikler, yapılan değişiklikler, yeniden hesap." },
-  { ...W, no: "10", name: "Kaynak doluluk", path: "/planlama/calisma/kaynak-doluluk", step: "8.2", icon: Gauge,
+  // 09 Çalışma menüde yok (K-207): Çalışma katmanı kalktı; planlama ekranları doğrudan Planlama'nın altında
+  { ...W, no: "10", name: "Kaynak doluluk", path: "/planlama/kaynak-doluluk", step: "8.2", icon: Gauge,
     description: "Kaynak × dönem doluluğu; dünden farkı; detaya iniş." },
-  { ...W, no: "11", name: "Ürün bazlı planlama", path: "/planlama/calisma/urun-bazli", step: "8.7", icon: Package,
+  { ...W, no: "11", name: "Ürün bazlı planlama", path: "/planlama/urun-bazli", step: "8.7", icon: Package,
     description: "Ürün × dönem: talep, üretim, stok projeksiyonu, kümülatif eksik." },
-  { ...W, no: "12", name: "Kaynak bazlı planlama", path: "/planlama/calisma/kaynak-bazli", step: "8.8", icon: Factory,
+  { ...W, no: "12", name: "Kaynak bazlı planlama", path: "/planlama/kaynak-bazli", step: "8.8", icon: Factory,
     description: "Kaynak × dönem: yükü taşıma, alternatif kaynağa ya da fasona aktarma." },
-  { ...W, no: "13", name: "Sipariş bazlı planlama", path: "/planlama/calisma/siparis-bazli", step: "8.4",
+  { ...W, no: "13", name: "Sipariş bazlı planlama", path: "/planlama/siparis-bazli", step: "8.4",
     icon: ClipboardList, description: "Sipariş satırları, planlanan tarih, gecikme ve nedeni; öncelik ve hedef tarih." },
-  { ...W, no: "14", name: "Gantt", path: "/planlama/calisma/gantt", step: "8.1", icon: ChartGantt,
-    description: "Kaynak ya da sipariş satırlı, dönem sınırına oturan sürükle-bırak." },
-  { ...W, no: "15", name: "Malzeme planı", path: "/planlama/calisma/malzeme-plani", step: "8.3", icon: Boxes,
+  { ...W, no: "14", name: "Gantt", path: "/planlama/gantt", step: "8.1", icon: ChartGantt, scenarioBound: true,
+    description: "Satır tablosu, plan dönemleri ve kutu eksenleri (Gantt altyapısı)." },
+  { ...W, no: "15", name: "Malzeme planı", path: "/planlama/malzeme-plani", step: "8.3", icon: Boxes,
     description: "Malzeme × dönem: brüt ihtiyaç, arz, stok projeksiyonu, eksik." },
-  { ...W, no: "16", name: "Öneriler", path: "/planlama/calisma/oneriler", step: "8.12", icon: Lightbulb,
+  { ...W, no: "16", name: "Öneriler", path: "/planlama/oneriler", step: "8.12", icon: Lightbulb,
     description: "Planlı siparişler ve mevcut arz için öneriler." },
-  { ...W, no: "17", name: "Pegging", path: "/planlama/calisma/pegging", step: "8.5", icon: Network,
+  { ...W, no: "17", name: "Pegging", path: "/planlama/pegging", step: "8.5", icon: Network,
     description: "Talepten aşağı, arzdan yukarı ağaç; eksikliğin nedeni." },
-  { ...W, no: "18", name: "Termin ve olaylar", path: "/planlama/calisma/termin-olaylar", step: "10.12",
+  { ...W, no: "18", name: "Termin ve olaylar", path: "/planlama/termin-olaylar", step: "10.12",
     icon: CalendarClock, description: "Ürün, miktar ve tarihle termin sorgusu; olay senaryolarıyla etki analizi." },
-  { ...W, no: "19", name: "Yayın", path: "/planlama/calisma/yayin", step: "8.13", icon: Send,
+  { ...W, no: "19", name: "Yayın", path: "/planlama/yayin", step: "8.13", icon: Send,
     description: "Onaylı plan yayını; eski veri ve çakışma uyarıları." },
 
   { no: "20", fn: 83, name: "Uyarılar", path: "/takip/uyarilar", group: "takip", step: "9.2", icon: TriangleAlert,

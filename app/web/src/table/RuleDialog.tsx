@@ -1,16 +1,19 @@
 // Kural penceresi (U-24, K-95, K-96): alan, koşul (tipe göre; sayı ve tarihte "Değer / Alan", sayı alanı
 // karşılaştırmasında "Boşları 0 say"), biçim (zemin, yazı rengi, kalın, ikon ve ikon rengi), önizleme. Yazı rengi
 // seçilmezse zemine göre okunur renk kendiliğinden (uyarı yok). Değer girişleri filtre menüsündekilerle aynı ortak alanlar.
+// Gantt kuralı (K-208, `only`): koşul aynı, biçim yalnız kutunun rengi ya da yalnız ikon (ikon rengi paletten). `fieldPicker` verilirse alan seçici
+// ortak açılır alan seçicidir (`ui/FieldSelect`): kaynağın bütün alanları ve ilişkili alanları, gruplu, aranabilir; pencerenin boyu değişmez.
 import { useMemo, useState } from "react";
 
 import { formatDate, formatNumber, formatPercent, percentInput, percentValue, toIsoDate } from "../format";
 import { tr } from "../i18n/tr";
 import { Checkbox, DateField, Dialog, NumberField, RadioGroup, Segment, SelectField, TextareaField, TextField } from "../ui";
 import { ColorPicker } from "../ui/ColorPicker";
+import { FieldSelect } from "../ui/FieldSelect";
 import { valueLabel } from "./filters";
 import { RuledValue, RuleIconView } from "./RuleIcon";
 import { canUseFieldRef, formatStyle, iconColor, RULE_OPS, refCandidates, ruleKind } from "./rules";
-import { type FormatRule, type ListColumn, RULE_ICONS, type RuleCondition, type RuleFormat, type RuleIcon, type RuleOp } from "./types";
+import { type FormatRule, type ListColumn, type RelatedCatalog, type RelationHeading, RULE_ICONS, type RuleCondition, type RuleFormat, type RuleIcon, type RuleOp } from "./types";
 
 const T = tr.table;
 
@@ -31,16 +34,22 @@ export function conditionReady(col: ListColumn, c: RuleCondition): boolean {
   return c.value !== undefined && c.value !== "";
 }
 
-export function RuleDialog({ rule, isNew, columns, plain, onClose, onSave }: {
+export function RuleDialog({ rule, isNew, columns: given, plain, only, fieldPicker, onClose, onSave }: {
   /** Düzenlenen kural ya da yeni kural taslağı (alanı seçili). */
   rule: FormatRule;
   isNew: boolean;
   columns: ListColumn[];
   /** Pivot değerinin kuralı (K-183): yalnız değerle karşılaştırma, ikon yok. */
   plain?: boolean;
+  /** Gantt kuralı (K-208): yalnız renk ("fill", kutunun rengi) ya da yalnız ikon. */
+  only?: "fill" | "icon";
+  /** Alan seçici Alanlar panelinin seçici kipi (ilişkili alanlar dahil); verilmezse açılır liste. */
+  fieldPicker?: { relations: RelationHeading[]; loadRelated(path: string): Promise<RelatedCatalog> };
   onClose(): void;
   onSave(rule: FormatRule): void;
 }) {
+  const [extra, setExtra] = useState<ListColumn[]>([]);
+  const columns = useMemo(() => [...given, ...extra.filter((c) => !given.some((g) => g.field === c.field))], [given, extra]);
   const byField = useMemo(() => new Map(columns.map((c) => [c.field, c])), [columns]);
   const [field, setField] = useState(rule.field);
   const col = byField.get(field) ?? columns[0];
@@ -52,8 +61,8 @@ export function RuleDialog({ rule, isNew, columns, plain, onClose, onSave }: {
   const byRef = !plain && cond.field_ref !== undefined && canUseFieldRef(col, op);
   const refs = refCandidates(col, columns);
 
-  const changeField = (f: string) => {
-    const next = byField.get(f)!;
+  const changeField = (f: string, picked?: ListColumn) => {
+    const next = picked ?? byField.get(f)!;
     setField(f);
     if (ruleKind(next) !== kind) setCond({ op: RULE_OPS[ruleKind(next)][0] });
     else if (cond.field_ref === f) setCond({ op: cond.op, field_ref: "" });
@@ -61,7 +70,7 @@ export function RuleDialog({ rule, isNew, columns, plain, onClose, onSave }: {
   const setOp = (o: RuleOp) => setCond(canUseFieldRef(col, o) && cond.field_ref !== undefined ? { op: o, field_ref: cond.field_ref }
     : { op: o, ...(o === "relative" ? { value: "this_week" } : {}) });
 
-  const hasFormat = Boolean(format.fill || format.color || format.bold || format.icon);
+  const hasFormat = only === "fill" ? Boolean(format.fill) : only === "icon" ? Boolean(format.icon) : Boolean(format.fill || format.color || format.bold || format.icon);
   const condition: RuleCondition = { ...cond, op };
   const ready = conditionReady(col, condition) && hasFormat;
 
@@ -154,8 +163,14 @@ export function RuleDialog({ rule, isNew, columns, plain, onClose, onSave }: {
     <Dialog wide title={isNew ? T.ruleTitleNew : T.ruleTitleEdit} onClose={onClose}
             onSubmit={save} submitLabel={T.ruleSave} submitDisabled={!ready}>
       <div className="sc-rule-grid">
-        <SelectField label={T.ruleField} value={field} onChange={changeField}
-                     options={columns.map((c) => ({ value: c.field, label: c.label }))} />
+        {fieldPicker ? (
+          <FieldSelect label={T.ruleField} value={col.label} columns={given.filter((c) => !c.related)} relations={fieldPicker.relations}
+                       loadRelated={fieldPicker.loadRelated}
+                       onPick={(c) => { if (c.related) setExtra((x) => [...x.filter((y) => y.field !== c.field), c]); changeField(c.field, c); }} />
+        ) : (
+          <SelectField label={T.ruleField} value={field} onChange={(f) => changeField(f)}
+                       options={columns.map((c) => ({ value: c.field, label: c.label }))} />
+        )}
         <SelectField label={T.ruleCondition} value={op} onChange={(v) => setOp(v as RuleOp)}
                      options={ops.map((o) => ({ value: o, label: opLabel(o) }))} />
       </div>
@@ -166,6 +181,18 @@ export function RuleDialog({ rule, isNew, columns, plain, onClose, onSave }: {
       )}
       {valueInputs()}
 
+      {only === "fill" && (
+        <ColorPicker label={tr.gantt.panel.color} value={format.fill} onChange={(fill) => setFormat({ fill })} />
+      )}
+      {only === "icon" && (
+        <>
+          <Segment<RuleIcon> label={T.ruleIcon} value={format.icon ?? RULE_ICONS[0]} onChange={(icon) => setFormat({ ...format, icon })}
+                             options={RULE_ICONS.map((i) => ({ value: i, label: <><RuleIconView name={i} color={format.icon_color ?? iconColor({ icon: i })} /><span className="sc-visually-hidden">{T.ruleIcons[i]}</span></> }))} />
+          <ColorPicker label={T.ruleIconColor} value={format.icon_color} emptyLabel={T.ruleIconDefault}
+                       emptyColor={iconColor({ icon: format.icon ?? RULE_ICONS[0] })} onChange={(icon_color) => setFormat({ ...format, icon_color })} />
+        </>
+      )}
+      {!only && (
       <fieldset className="sc-rule-format">
         <legend className="sc-field-label">{T.ruleFormat}</legend>
         <div className="sc-rule-grid">
@@ -184,6 +211,7 @@ export function RuleDialog({ rule, isNew, columns, plain, onClose, onSave }: {
                        emptyColor={iconColor({ icon: format.icon })} onChange={(icon_color) => setFormat({ ...format, icon_color })} />
         )}
       </fieldset>
+      )}
 
       <div className="sc-field">
         <span className="sc-field-label">{T.rulePreview}</span>

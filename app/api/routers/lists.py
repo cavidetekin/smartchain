@@ -9,10 +9,11 @@ from ..db import get_session
 from ..deps import require
 from ..permissions import Access
 from ..lists import LISTS, ListDefinition
+from ..lists import gantt as gantt_links
 from ..lists.request import (
-    ChartExportLogRequest, ChartExportRequest, ChartRequest, DefaultViewRequest, PivotExportRequest, PivotRequest, ExportRequest, PointsRequest, GroupsRequest, IdsRequest, QueryRequest, StandardUpdate, ValuesRequest, ViewCreate, ViewUpdate,
+    ChartExportLogRequest, ChartExportRequest, ChartRequest, DefaultViewRequest, GanttPresetUpdate, PivotExportRequest, PivotRequest, ExportRequest, PointsRequest, GroupsRequest, IdsRequest, QueryRequest, StandardUpdate, ValuesRequest, ViewCreate, ViewUpdate,
 )
-from ..services import export, lists as service, views
+from ..services import export, gantt, lists as service, views
 from ..services.auth import CurrentUser
 
 
@@ -41,6 +42,36 @@ def list_router(defn: ListDefinition) -> APIRouter:
     @router.post("/chart", summary=f"{defn.table}: tablonun grafiği için toplama (K-178)")
     def chart(body: ChartRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
         return service.chart(session, defn, body, user.role, user.id)
+
+    if defn.name in gantt_links.all_sources():
+        @router.post("/gantt", summary=f"{defn.name}: Gantt'ın kutuları, senaryonun plan dönemlerine oturtulmuş (K-208)")
+        def gantt_boxes(body: gantt.GanttRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+            return gantt.boxes(session, defn, body, user.role, user.id)
+
+    if defn.name in gantt_links.ROW_LISTS:
+        @router.get("/gantt", summary=f"{defn.name}: Gantt'ın kutu kaynakları, Standart ayarı ve hazır ayarı (K-208)")
+        def gantt_info(user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+            return gantt.describe(session, defn.name, user.role)
+
+        @router.post("/gantt/related", summary=f"{defn.name}: seçilen kaydın pegging ile bağlı olduğu kayıtlar (Gantt'ın İlişkili odağı; K-208)")
+        def gantt_related(body: gantt.GanttRelatedRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+            return gantt.related(session, defn.name, body, user.id)
+
+        @router.post("/gantt/export-log", summary=f"{defn.name}: Gantt görseli (PNG) indirmesinin izi ve dosya adı (K-208)")
+        def gantt_export_log(user: CurrentUser = Depends(export_access), session: Session = Depends(get_session)) -> dict:
+            return gantt.export_log(session, defn.name, user.id)
+
+        @router.put("/gantt/presets/{name}", summary=f"{defn.name}: hazır Gantt ayarını düzenle (yalnız System owner; K-208)")
+        def gantt_preset_save(name: str, body: GanttPresetUpdate, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+            return gantt.save_preset(session, defn, name, body, user)
+
+        @router.delete("/gantt/presets/{name}", summary=f"{defn.name}: hazır Gantt ayarını ürün varsayılanına döndür (yalnız System owner; K-208)")
+        def gantt_preset_reset(name: str, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+            return gantt.reset_preset(session, defn, name, user)
+
+        @router.post("/gantt/rows", summary=f"{defn.name}: Gantt'ın satırları, tablonun süzgeci ve sıralamasıyla (K-208)")
+        def gantt_rows(body: gantt.GanttRowsRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+            return gantt.rows(session, defn, body, user.role, user.id)
 
     @router.post("/pivot", summary=f"{defn.table}: pivot (satır × sütun × değer; satırlar parça parça; K-183)")
     def pivot(body: PivotRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
@@ -89,35 +120,35 @@ def list_router(defn: ListDefinition) -> APIRouter:
 
     # Kayıtlı görünümler (K-89).
     @router.get("/views", summary=f"{defn.name}: görünümler ve kullanıcının varsayılanı")
-    def list_views(user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
-        return views.list_views(session, defn, user.id, user.role)
+    def list_views(scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+        return views.list_views(session, defn, user.id, user.role, scope)
 
     @router.post("/views", status_code=201, summary=f"{defn.name}: yeni görünüm")
-    def create_view(body: ViewCreate, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
-        return views.create(session, defn, user.id, body)
+    def create_view(body: ViewCreate, scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+        return views.create(session, defn, user.id, body, scope)
 
     @router.put("/views/default", summary=f"{defn.name}: varsayılan görünümü seç (boşsa Standart)")
-    def default_view(body: DefaultViewRequest, user: CurrentUser = Depends(read),
+    def default_view(body: DefaultViewRequest, scope: str | None = None, user: CurrentUser = Depends(read),
                      session: Session = Depends(get_session)) -> dict:
-        return views.set_default(session, defn, user.id, body)
+        return views.set_default(session, defn, user.id, body, scope)
 
     @router.put("/views/standard", summary=f"{defn.name}: şirket Standart'ını kaydet (System owner, Admin; K-162)")
-    def save_standard(body: StandardUpdate, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
-        return views.save_standard(session, defn, user, body)
+    def save_standard(body: StandardUpdate, scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+        return views.save_standard(session, defn, user, body, scope)
 
     @router.delete("/views/standard", status_code=204, summary=f"{defn.name}: ürün Standart'ına döndür (System owner, Admin; K-162)")
-    def reset_standard(user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> Response:
-        views.reset_standard(session, defn, user)
+    def reset_standard(scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> Response:
+        views.reset_standard(session, defn, user, scope)
         return Response(status_code=204)
 
     @router.put("/views/{view_id}", summary=f"{defn.name}: görünümü değiştir (yalnız sahibi)")
-    def update_view(view_id: int, body: ViewUpdate, user: CurrentUser = Depends(read),
+    def update_view(view_id: int, body: ViewUpdate, scope: str | None = None, user: CurrentUser = Depends(read),
                     session: Session = Depends(get_session)) -> dict:
-        return views.update(session, defn, user, view_id, body)
+        return views.update(session, defn, user, view_id, body, scope)
 
     @router.delete("/views/{view_id}", status_code=204, summary=f"{defn.name}: görünümü sil (yalnız sahibi)")
-    def delete_view(view_id: int, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> Response:
-        views.delete(session, defn, user, view_id)
+    def delete_view(view_id: int, scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> Response:
+        views.delete(session, defn, user, view_id, scope)
         return Response(status_code=204)
 
     return router

@@ -44,11 +44,13 @@ import {
 import { RulesPanel } from "./RulesPanel";
 import {
   type AggSpec, type ExportInfo, type ExportScope, type FormatRule, listApi, type GroupNode, type ListColumn, type ListFilter,
-  ABOVE_DEFAULT, type AbovePane, type CalculatedValue, clampAbove, MAX_RULES, type RelatedCatalog, type RelationHeading, type Row, setListScenario,
+  ABOVE_DEFAULT, type AbovePane, type CalculatedValue, clampAbove, MAX_RULES, type RelatedCatalog, type RelationHeading, type Row, setListScenario, type SortItem,
 } from "./types";
 import { PivotGrid, reasonOf } from "./PivotGrid";
 import { emptyPivot, type PivotConfig, pivotExportRequest, pivotReady } from "./pivotModel";
 import { PivotPanel } from "./PivotPanel";
+import { type GanttConfig, type GanttPeriod, type GanttViewConfig, normalizeGantt, periodHeader } from "../ui/gantt/ganttModel";
+import { GanttFilter } from "../ui/gantt/GanttFilter";
 import { isRelatedField, mergeColumns, withDisplayLabels } from "./related";
 import { type DisplayItem, flatten, useGroupedQuery } from "./useGroupedQuery";
 import { type ListRequest, useListQuery } from "./useListQuery";
@@ -457,7 +459,37 @@ function RowMenuCell({ row, menu }: { row: Row | undefined; menu: RowMenuSpec })
   );
 }
 
-export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, toolbarLead, toolbarEnd, compact = false, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu }: {
+/** Gantt görünüm kipinin yuvası (K-208): ekran çizimi ve araçları verir, durum (ayar, açık mı, dönem süzgeci) tablonun görünümündedir. */
+export interface GanttSlot {
+  /** Standart'ın Gantt ayarı (hazır ayar); ⚙ menüsünde Gantt bununla açılır. */
+  standard: GanttConfig | null;
+  /** Dönem süzgecinin seçenekleri: yüklenen plan dönemleri. */
+  periods: readonly GanttPeriod[];
+  /** Gantt açıkken şeridin sağında, görünüm seçiminden önce (yakınlaştırma, odak); huni ardından gelir. Ayara bağlıysa işlev. */
+  actions?: ReactNode | ((gantt: GanttViewConfig) => ReactNode);
+  /** Gantt açıkken tablo düğmelerinde, Grafik'ten sonra (Detay, Açıklama). */
+  buttons?: ReactNode;
+  render(ctx: GanttContext): ReactNode;
+}
+
+export interface GanttContext {
+  gantt: GanttViewConfig;
+  /** Tablonun süzgeci (huni ile ortak) ve sıralaması. */
+  filters: ListFilter[];
+  sort: SortItem[];
+  setGantt(next: GanttViewConfig): void;
+  /** "Gantt ayarları" paneli açık mı (görünüme girmez). */
+  panel: boolean;
+  closePanel(): void;
+  /** Seçili görünüm Standart mı (hazır ayar düğmeleri yalnız orada). */
+  isStandard: boolean;
+  /** Satır tablosunun bilinen kolonları: kendi kolonları ve tanınan ilişkili alanlar (satır sütunlarının adları için). */
+  columns: ListColumn[];
+  /** Seçilen ilişkili alan tabloda tanınsın. */
+  addRelated(column: ListColumn): void;
+}
+
+export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, toolbarLead, toolbarEnd, compact = false, gantt: ganttSlot, viewScope, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu }: {
   list: string;
   /** Alana göre hücre içeriği (ör. rozet); Excel düz metin kalır. */
   cellRender?: CellRender;
@@ -506,6 +538,12 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   reveal?: { id: number | string; n: number } | null;
   /** Alçak şerit (detay kartı, K-173). */
   compact?: boolean;
+  /** Gantt görünüm kipi (K-208, docs/12 "Gantt standardı"): ⚙ menüsünde "Gantt görünümü" ve "Gantt ayarları" (pivottaki gibi); açıkken tablonun
+   *  yerinde Gantt çizilir (şerit, süzgeç etiketleri ve görünüm aynı kalır), yakınlaştırmanın yanında huni (alan süzgeci tablonunkiyle ortak, dönem
+   *  süzgeci yalnız Gantt'a). Ayar görünümle saklanır (`view.gantt`). */
+  gantt?: GanttSlot;
+  /** Görünümlerin kapsamı (K-208; ör. "gantt": aynı listenin görünümleri, Standart'ı ve varsayılan seçimi tablonun kendi ekranındakilerden ayrı). */
+  viewScope?: string;
 }) {
   const { fontSize, userId, trackExport, scenario } = useShell();
   // Tablonun kendi kolonları; bilinen kolonlar (columns) = bunlar + tanınan ilişkili kolonlar (K-182)
@@ -539,7 +577,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const orderKey = (state?.order ?? []).join(" ");
   const columns = useMemo(() => (baseColumns ? withDisplayLabels(mergeColumns(baseColumns, relatedColumns), state?.order ?? []) : null),
     [baseColumns, relatedColumns, orderKey]);
-  const [panel, setPanel] = useState<"fields" | "group" | "rules" | null>(null);
+  const [panel, setPanel] = useState<"fields" | "group" | "rules" | "filter" | null>(null);
   /** Kural penceresi; from: liste panelinden açıldıysa kapanınca panel geri açılır. */
   const [editing, setEditing] = useState<{ rule: FormatRule; isNew: boolean; from: "panel" | "menu" } | null>(null);
   /** Kural listesi kolon menüsünden açılır: o kolonun "⋯" düğmesinin yanında; "Kural ekle" o kolonla başlar. */
@@ -553,6 +591,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const popRef = useRef<HTMLDivElement>(null);
   const groupBtnRef = useRef<HTMLButtonElement>(null);
   const fieldsBtnRef = useRef<HTMLButtonElement>(null);
+  const filterBtnRef = useRef<HTMLButtonElement>(null);
   const panelPopRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   // Çoklu seçim (K-171): kimlikler; kolon ⚙ menüsünden, kullanıcı ve tablo başına
@@ -586,9 +625,9 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     return () => ctrl.abort();
   }, [list, columnsAttempt]);
 
-  const views = useViews(list, userId, baseColumns, setState, relatedColumns, addRelated, period.standardPivot);
+  const views = useViews(list, userId, baseColumns, setState, relatedColumns, addRelated, period.standardPivot, ganttSlot?.standard ?? null, viewScope);
   const update = useCallback((fn: (s: TableState) => TableState) => setState((s) => (s ? fn(s) : s)), []);
-  const s = state ?? standardState(columns ?? [], period.standardPivot);
+  const s = state ?? standardState(columns ?? [], period.standardPivot, ganttSlot?.standard ?? null);
   const byField = useMemo(() => new Map((columns ?? []).map((c) => [c.field, c])), [columns]);
   /** Kolonun varsayılan genişliği (rem): ipucu ya da tipin varsayılanı; fitHeaders'ta başlık (sıralama ve filtre düğmeleriyle) kesilmesin. */
   const baseWidth = (f: string): number => {
@@ -683,8 +722,26 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     return () => observer.disconnect();
   }, [pivotOn]);
   const setPivot = useCallback((pivot: PivotConfig | null) => update((st) => ({ ...st, pivot })), [update]);
+  // Gantt (K-208): ⚙ menüsünden açılır; ayar, açık olması ve dönem süzgeci görünümle saklanır, panelin açık olması saklanmaz. Pivotla birlikte açılmaz.
+  const ganttOn = Boolean(ganttSlot && s.gantt?.open) && !pivotOn;
+  const [ganttPanel, setGanttPanel] = useState(false);
+  const setGantt = useCallback((next: GanttViewConfig | null) => update((st) => ({ ...st, gantt: next })), [update]);
+  const toggleGantt = () => {
+    setPanel(null);
+    if (ganttOn) {
+      setGantt(s.gantt ? { ...s.gantt, open: false } : null);
+      setGanttPanel(false);
+      return;
+    }
+    if (pivotOn) setPivot(s.pivot ? { ...s.pivot, open: false } : null);
+    setGantt(s.gantt ? { ...s.gantt, open: true } : ganttSlot?.standard ? normalizeGantt({ ...ganttSlot.standard, period: null }, true) : null);
+  };
   const togglePivot = () => {
     setPanel(null);
+    if (!pivotOn && ganttOn) {
+      setGantt(s.gantt ? { ...s.gantt, open: false } : null);
+      setGanttPanel(false);
+    }
     if (pivotOn) {
       const kept = views.baseline?.pivot || (s.pivot && (s.pivot.rows.length || s.pivot.values.length));
       setPivot(kept && s.pivot ? { ...s.pivot, open: false } : null);
@@ -1042,7 +1099,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     setPop((p) => (p?.kind === kind && p.field === field ? null : { kind, field, anchor }));
   // Bütün açılır öğeler ortak yerleşimle görünür alana sığar (docs/12, ui/popover).
   useFloating(popRef, pop?.anchor ?? null, pop !== null);
-  useFloating(panelPopRef, panel === "group" ? groupBtnRef : panel === "rules" ? rulesFrom?.anchor ?? null : fieldsBtnRef, panel !== null);
+  useFloating(panelPopRef, panel === "group" ? groupBtnRef : panel === "rules" ? rulesFrom?.anchor ?? null : panel === "filter" ? filterBtnRef : fieldsBtnRef, panel !== null);
 
   const openRule = (field: string, from: "panel" | "menu") => {
     const col = byField.get(field) ?? columns?.[0];
@@ -1190,7 +1247,16 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   if (!columns || !state) return <>{bareStrip}<p className="sc-muted">{T.loading}</p></>;
 
   const paddingTop = items[0]?.start ?? 0;
-  const aboveOn = Boolean(above) && !grouped && !pivotOn && !chartOpen;
+  const replaced = ganttOn;
+  // Dönem süzgecinin çipi (yalnız Gantt'ta): "Dönem: H49 · 30.11 – Oca 2027"
+  const ganttRange = ganttOn ? s.gantt?.period ?? null : null;
+  const periodName = (no: number | null, end: "from" | "to") => {
+    const all = ganttSlot?.periods ?? [];
+    if (no === null) return all.length ? periodHeader(end === "from" ? all[0] : all[all.length - 1]) : "…";
+    const p = all.find((x) => x.no === no);
+    return p ? periodHeader(p) : String(no);
+  };
+  const aboveOn = Boolean(above) && !grouped && !pivotOn && !chartOpen && !replaced;
   const abovePane = s.above ?? ABOVE_DEFAULT;
   const extraCols = (rowMenu ? 1 : 0) + (selRem ? 1 : 0);
   /** Başlıktaki kutu: yüklü satırların hepsi (parça parça yüklenir; filtrelenmiş liste kaydırdıkça gelir). */
@@ -1347,12 +1413,22 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
         <div className="sc-table-toolbar-main">{toolbarLead}</div>
         <div className="sc-table-tools" ref={panelRef}>
           {toolbarActions}
+          {ganttOn && s.gantt && (typeof ganttSlot?.actions === "function" ? ganttSlot.actions(s.gantt) : ganttSlot?.actions)}
+          {ganttOn && (
+            <button type="button" className={`sc-tool-btn${s.filters.length || ganttRange ? " has-mark" : ""}`} ref={filterBtnRef} aria-expanded={panel === "filter"}
+                    aria-haspopup="dialog" aria-label={tr.gantt.filter.button} title={tr.gantt.filter.button}
+                    onClick={() => setPanel((p) => (p === "filter" ? null : "filter"))}><Funnel aria-hidden="true" /></button>
+          )}
           <ViewBar views={views} state={s} onClearSort={() => update((st) => ({ ...st, sort: [] }))}
                    pivot={{ on: pivotOn, toggle: togglePivot, openPanel: () => setPivotPanel(true) }}
+                   gantt={ganttSlot && (ganttSlot.standard || s.gantt) ? { on: ganttOn, toggle: toggleGantt, openPanel: () => setGanttPanel(true) } : undefined}
                    multi={fit ? undefined : { on: multiOn, toggle: () => { const next = !multiOn; setMultiOn(next); userPrefs(userId).setMultiSelect(list, next); } }}>
-            <button type="button" className={`sc-tool-btn${s.groupBy.length ? " has-mark" : ""}`} ref={groupBtnRef} aria-expanded={panel === "group"}
-                    aria-label={T.group(s.groupBy.length)} title={pivotOn ? `${T.group(s.groupBy.length)} · ${tr.pivot.notInPivot}` : T.group(s.groupBy.length)}
-                    disabled={pivotOn} onClick={() => setPanel((p) => (p === "group" ? null : "group"))}><Rows3 aria-hidden="true" /></button>
+            {/* Gantt'ta Grupla ve Alanlar yok (K-208 demo 4); tablo ve pivotta var */}
+            {!ganttOn && (
+              <button type="button" className={`sc-tool-btn${s.groupBy.length ? " has-mark" : ""}`} ref={groupBtnRef} aria-expanded={panel === "group"}
+                      aria-label={T.group(s.groupBy.length)} title={pivotOn ? `${T.group(s.groupBy.length)} · ${tr.pivot.notInPivot}` : T.group(s.groupBy.length)}
+                      disabled={pivotOn} onClick={() => setPanel((p) => (p === "group" ? null : "group"))}><Rows3 aria-hidden="true" /></button>
+            )}
             {grouped && (
               <div className="sc-btn-group" role="group" aria-label={T.groupToggles}>
                 <button type="button" className="sc-tool-btn" aria-label={T.collapseAll} title={T.collapseAll}
@@ -1365,10 +1441,12 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                 )}
               </div>
             )}
-            <button type="button" className="sc-tool-btn" ref={fieldsBtnRef} aria-expanded={panel === "fields"}
-                    aria-label={T.fields(visible.length, baseColumns!.length)}
-                    title={pivotOn ? `${T.fields(visible.length, baseColumns!.length)} · ${tr.pivot.notInPivot}` : T.fields(visible.length, baseColumns!.length)}
-                    disabled={pivotOn} onClick={() => setPanel((p) => (p === "fields" ? null : "fields"))}><Columns3 aria-hidden="true" /></button>
+            {!ganttOn && (
+              <button type="button" className="sc-tool-btn" ref={fieldsBtnRef} aria-expanded={panel === "fields"}
+                      aria-label={T.fields(visible.length, baseColumns!.length)}
+                      title={pivotOn ? `${T.fields(visible.length, baseColumns!.length)} · ${tr.pivot.notInPivot}` : T.fields(visible.length, baseColumns!.length)}
+                      disabled={pivotOn} onClick={() => setPanel((p) => (p === "fields" ? null : "fields"))}><Columns3 aria-hidden="true" /></button>
+            )}
             {exportInfo && (
               <button type="button" className="sc-tool-btn" aria-label={T.exportButton} title={T.exportButton}
                       disabled={pivotOn && (pivotExporting || !s.pivot || !pivotReady(s.pivot))}
@@ -1376,8 +1454,18 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
             )}
             <button type="button" className={`sc-tool-btn${chartOpen ? " is-on" : ""}`} aria-label={tr.chart.chart} title={chartOpen ? tr.chart.close : tr.chart.chart}
                     aria-pressed={chartOpen} disabled={!chartOpen && !chartPossible} onClick={toggleChart}><ChartColumn aria-hidden="true" /></button>
+            {ganttOn && ganttSlot?.buttons}
           </ViewBar>
           {toolbarEnd}
+          {panel === "filter" && ganttOn && (
+            <GanttFilter ref={panelPopRef} list={list} periods={ganttSlot?.periods ?? []} range={ganttRange}
+                         onRange={(period) => update((st) => (st.gantt ? { ...st, gantt: { ...st.gantt, period } } : st))}
+                         columns={baseColumns!} relations={relations} loadRelated={loadRelated}
+                         used={[...new Set(s.filters.map((f) => f.field))].filter(isRelatedField)}
+                         onRelated={(col) => addRelated([col])} filterOf={filterOf}
+                         others={(field) => [...fixed, ...s.filters.filter((f) => f.field !== field)]}
+                         onFilter={(field, f) => { update((st) => ({ ...st, filters: withFilter(st.filters, field, f) })); setPanel(null); }} />
+          )}
           {panel === "group" && (
             <GroupPanel ref={panelPopRef} columns={columns} groupBy={s.groupBy}
                         onChange={(groupBy) => update((st) => ({ ...st, groupBy }))} />
@@ -1401,8 +1489,15 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
         </div>
       </div>
 
-      {(s.filters.length > 0 || grouped || pickChip) && (
+      {(s.filters.length > 0 || grouped || pickChip || ganttRange) && (
         <div className="sc-table-status">
+          {ganttRange && (
+            <span className="sc-chip-filter" data-testid="gantt-period-chip">
+              <span className="sc-chip-filter-text">{tr.gantt.filter.chip(periodName(ganttRange.from, "from"), periodName(ganttRange.to, "to"))}</span>
+              <button type="button" className="sc-chip-filter-x" aria-label={tr.gantt.filter.clearPeriod} title={tr.gantt.filter.clearPeriod}
+                      onClick={() => update((st) => (st.gantt ? { ...st, gantt: { ...st.gantt, period: null } } : st))}><X aria-hidden="true" /></button>
+            </span>
+          )}
           <FilterChips filters={s.filters} byField={byField} onRemove={(f) => setFilter(f, null)}
                        onEdit={(f, el) => openPop("filter", f, el)} />
           {pickChip && (
@@ -1470,8 +1565,14 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
           )}
         </div>
       )}
+      {replaced && s.gantt && ganttSlot && (
+        <div className="sc-table-replace" style={chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` }) : undefined}>
+          {ganttSlot.render({ gantt: s.gantt, filters: chartFilters, sort: s.sort, setGantt: (next) => setGantt(next), panel: ganttPanel,
+                              closePanel: () => setGanttPanel(false), isStandard: views.currentId === null, columns, addRelated: (c) => addRelated([c]) })}
+        </div>
+      )}
       <div className="sc-table-scroll" ref={scrollRef} data-testid="table-scroll" tabIndex={-1}
-           style={pivotOn ? { display: "none" } : chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` })
+           style={pivotOn || replaced ? { display: "none" } : chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` })
              : aboveOn ? { flex: `${1 - abovePane.height} 1 0` } : undefined}
            onKeyDown={(e) => { if (!onSelectKey(e) && !onCopyKey(e) && gridOn) onGridKey(e); }} onPaste={gridOn ? onGridPaste : undefined}>
         <table className={`sc-table-grid${fit ? " sc-table-grid--fit" : ""}`} aria-rowcount={count + 1} aria-colcount={visible.length + extraCols}

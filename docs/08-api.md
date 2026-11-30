@@ -418,6 +418,27 @@ Dönem tablosu bir listedir (`/api/<liste>/…` uçlarının tamamı); kaynağı
 - **Tek hesap:** hesap işlevi kendi modülündedir (kapasite: `app/capacity/compute.py`) ve `app/periods`'a kaydolur; önbellek onunla kurulur, motor aynı işlevi doğrudan çağırır (`app.periods.values(...)`, docs/09).
 - **Performans hedefi:** 2.000 kaynak × 400 gün × 10 senaryoda: önbellekten okuma pivotun ilk parçasında ortanca 500 ms, tablonun ilk parçasında 300 ms, tek gruba süzülmüş istekte 150 ms; tek kaynağın yenilenmesi 100 ms; ilk kurulum ve tablo boyutu ölçülür (hedefsiz). Ölçüm `tests/test_capacity_perf.py` (-m perf).
 
+### Gantt (K-208)
+
+Gantt'ın sunucu tarafı satır ve kutu uçları, pegging bağları, PNG izi ve hazır ayar uçlarıdır; yetki, satır kapsamı ve süzgeç liste sorgusuyla aynıdır. Kutu kaynakları otomatiktir (`app/api/lists/gantt.py`, `links`): satır tablosuna doğrudan bağı (hedefi satır tablosu olan ilişki alanı) ve en az bir tarih alanı olan her liste; elle kayıtlı çiftler (`SPECIAL_LINKS`) yalnız doğrudan bağı olmayan özel ilişkiler için. Satır listeleri `ROW_LISTS`.
+
+| Adres | Ne |
+|---|---|
+| `GET /api/<satır listesi>/gantt` | `{"sources": [{"list", "title", "link", "dates": [{"field", "label"}], "focus": {seçenek: alan}, "pegging", "pegging_label", "fixed"}], "standard": <ayar> \| null, "preset": {"name", "title", "config", "edited", "updated_by_name", "updated_at", "warnings"} \| null, "can_edit_preset"}`: satıra bağlanabilen kutu kaynakları, Standart'ın hazır ayarı (geçerli hâli: System owner'ın düzenlediği ya da ürün varsayılanı; Kaynak grubu satırında ısı haritası) ve düzenleme hakkı (yalnız System owner). Hazır ayarlar (`PRESETS`) 8.2'de Kaynak doluluk sekmelerinin içeriğidir |
+| `PUT /api/<satır listesi>/gantt/presets/{ad}` | `{"definition": <ayar>}` → hazır ayarın geçerli hâli: yalnız System owner, öteki rollere 403 `gantt_preset_forbidden` (yetkisiz istek izi); ad satır listesinin hazır ayarı değilse 404. Ayar `view.gantt` gibi doğrulanır; `open` ve `period` saklanmaz (`adm.GanttPreset`). İz "Hazır Gantt ayarı değiştirildi" |
+| `DELETE /api/<satır listesi>/gantt/presets/{ad}` | Ürün varsayılanına dön: düzenlenmiş hâl silinir; yalnız System owner. İz "Hazır Gantt ayarı ürün hâline döndü". Dönüş: ürün varsayılanı |
+| `POST /api/<satır listesi>/gantt/rows` | `{"scenario_id", "fields", "sort", "filters"}` → `{"rows": [{"Id", …}], "truncated"}`: Gantt'ın satırları, tablonun süzgeci ve sıralamasıyla, tek istekte (en çok 5.000) |
+| `POST /api/<kutu kaynağı>/gantt` | `{"scenario_id", "row_list", "start_field", "end_field", "fields", "rows", "filters"}` → `{"boxes": [{"id", "row", "period", "end", "dates": {"start", "end"}, "values"}], "periods", "today", "outside", "truncated", "no_plan", "related_columns"}` (istenen ilişkili alanların kolon bilgisi) |
+| `POST /api/<satır listesi>/gantt/related` | `{"scenario_id", "source", "id"}` → `{"related": [{"source", "id", "direction": "up" \| "down"}]}`: seçilen kaydın pegging ile doğrudan bağlı olduğu kayıtlar (Pegging tablosu, en son biten plan): `up` ihtiyacın sahibi, `down` ihtiyacı karşılayan. Yalnız pegging bağı kurulabilen kaynaklarda (`PEGGING_KEYS`; bugün Kapasite yükleri), başkasında boş |
+| `POST /api/<satır listesi>/gantt/export-log` | PNG indirmesinin izi ve dosya adı (Excel'e aktarma yetkisi, fonksiyon 86); görsel tarayıcıda çizilir; iz yazılamazsa 503, dosya inmez |
+
+- **Kutu ucu:** `row_list` satır listesidir; bağ alanını sunucu bilir (kaynak değilse 422). `start_field` (zorunlu) ve `end_field` (isteğe bağlı) kaynağın tarih alanlarıdır (tarih ya da tarih-saat; ilişkili alan olabilir). `fields` kutu bilgisi, ipucu, renk ve ikon alanlarıdır (ilişkili alanlar dahil, en çok 40). `rows` verilirse yalnız o satırların kutuları döner (satır tablosu süzülmüşse; en çok 5.000).
+- **Dönem ataması sunucudadır:** kutu Başlangıç'ın dönemi (`period`) ile Bitiş'in dönemi (`end`) arasında uzanır (dönem başları); Bitiş boşsa ya da Başlangıç'ın döneminde bitiyorsa `end` = `period`. Plan başlangıcından önceki tarih ilk döneme oturur, ufuktan sonra başlayan kutu dönmez (`outside` sayısı), ufkun dışına taşan kutunun `end`'i son dönem; `dates` gerçek tarihlerdir. `periods` senaryonun plan dönemleridir (`no`, `type`, `label`, `start`, `end`, `month`, `days`); `today` sunucunun günü.
+- **Sınır:** eksen başına 20.000 kutu (`truncated`).
+- **Plan listeleri (`plan-resource-group-period`, `plan-capacity-load`):** seçili senaryonun en son biten plan hesabından okunur (`app/planning/runs.py`; K-177 b); ilişkili alanlar o plan hesabının veri versiyonuyla çözülür (K-202). Biten plan yoksa liste boştur (`no_plan`). Liste tanımında `plan=True`.
+- **Ayarın biçimi (`view.gantt`, görünümle saklanır; hazır ayar aynı biçimde):** `{"v": 1, "open", "row": {"columns": [{"field", "sub", "width"}]} (1–4 sütun; genişlik rem), "panes": "stacked" | "side", "focus": ["material" | "pegging" | "customer" | "order" | "allocation"], "axes": [{"source", "start", "end", "look": "box" | "fill", "fill": {"field", "direction": "horizontal" | "vertical"} | null, "height" (12–80), "stack": "below" | "beside", "info": [], "weights": {alan: "bold" | "light"}, "tip": [], "color", "icons": [{"icon", "field", "condition", "color"}], "drag", "pane" (1–4), "width" (1–6)}] (1–4 eksen), "period": {"from", "to"} | null}`. `color`: `{"type": "single", "color"}` · `{"type": "field", "field", "map": {değer: renk}}` · `{"type": "rules", "color", "rules": [{"field", "condition", "color"}]}`. `condition` koşullu biçim kuralının koşuludur (`op`, `value`…). `open`: Gantt kipi açık mı. Eski biçim okunur ve çevrilir: `row: {"title", "sub"}` → tek sütun; `date` → `start`; eksen düzeyindeki `weight` → kutu bilgisinin alanlarına. `period`: dönem süzgeci, plan dönemlerinin sıra numaraları (1 = ilk dönem; ufuk bugünle kaydığı için tarih değil). Alan süzgeci (huni) tablonun `filters`'ıdır.
+- **Doğrulama ve temizlik:** kaydederken satır alanları satır listesinde, eksenin kaynağı kayıtlı çiftlerde, eksenin alanları ve koşulları kaynakta (ilişkili alanlar dahil) aranır; tarih alanı tarih, dolgu alanı sayı olmalı; `period.from` ≤ `period.to`. Hatalar `definition.gantt.…` yoluyla 422. Açılışta kalkmış alanlar temizlenir: kutu bilgisi ve ipucundan, kural ve ikondan atılır; dolgu alanı giderse düz kutu, renk alanı giderse tek renk; kaynağı ya da tarihi kalkan eksen düşer; satır başlığı ya da bütün eksenler giderse `gantt` atılır; `warnings`'te yazar.
+
 ### Görünümler (K-89)
 
 Kullanıcı oturumdan gelir (K-97).
@@ -431,6 +452,8 @@ Kullanıcı oturumdan gelir (K-97).
 | `PUT /api/<liste>/views/default` | `{"view_id": 4}` ya da `{"view_id": null}` (Standart) |
 | `PUT /api/<liste>/views/standard` | Şirket Standart'ı: `{"definition"}`; yalnız System owner ve Admin, öteki rollere 403 `view_standard_forbidden`. İz "Standart görünüm değiştirildi" (K-162) |
 | `DELETE /api/<liste>/views/standard` | Ürün Standart'ına döndür: şirket Standart'ı silinir; yalnız System owner ve Admin. İz "Standart görünüm ürün hâline döndü" |
+
+**Kapsam (K-208):** bütün görünüm uçları `?scope=gantt` alır (yalnız Gantt'ı olan listede; başka listede ya da bilinmeyen kapsamda 422): görünümler, varsayılan seçimi ve şirket Standart'ı `<liste>#gantt` anahtarında saklanır, tablonun kendi ekranındakilerden ayrıdır. Kapsamsız istek kapsamlı görünümü bulmaz (404).
 
 `GET /api/<liste>/views` cevabında `standard`: şirket Standart'ı (`definition`, `updated_at`, `updated_by_name`, `warnings`) ya da `null`; `can_edit_standard`. Kaydedildikten sonra listeye eklenen alan ürünün varsayılanına göre eklenir (`KnownFields`).
 
@@ -543,6 +566,9 @@ Dosya: veri sayfası (başlık dondurulur, otomatik filtre; kolon genişlikleri 
 | `POST /api/<liste>/chart` · görünümde `chart` | Tablonun grafiği için toplama; grafik ayarları görünümle saklanır (K-178) | uygulandı (7.4a) |
 | `POST /api/<liste>/chart/points` | Dağılım grafiğinin noktaları; en çok 2.000, aşımda eşit aralıklı örnekleme (K-179) | uygulandı (7.4c) |
 | `POST /api/<liste>/chart/export` · `chart/export-log` | Grafiğin verisi Excel'e (Veri, Bilgi, Grafik sayfaları); görsel (PNG) indirmesinin izi ve dosya adı (K-179) | uygulandı (7.4c) |
+| `GET /api/<satır listesi>/gantt` · `POST …/gantt/rows` · `POST /api/<kutu kaynağı>/gantt` | Gantt'ın Standart ayarı ve kutu kaynakları, satırları ve kutuları; plan listeleri seçili senaryonun en son biten planından (K-208) | uygulandı (8.1a) |
+| `PUT` · `DELETE /api/<satır listesi>/gantt/presets/{ad}` · `…/views?scope=gantt` · `view.gantt` | Hazır ayarı System owner'ın düzenlemesi ve ürün varsayılanına dönmesi; Gantt ekranının görünüm kapsamı; görünümle saklanan Gantt ayarı (K-208) | uygulandı (8.1b) |
+| `POST /api/<satır listesi>/gantt/related` · `…/gantt/export-log` · `plan-overtime` · `plan-warning` | Pegging bağları (İlişkili odağı), PNG izi; Ek mesai planı ve Plan uyarıları listeleri; otomatik kutu kaynakları, Başlangıç ve Bitiş (K-208) | uygulandı (8.1c) |
 | `POST /api/materials/export` · `GET /api/exports/{job_id}/file` | Excel'e aktarım: anlık ya da arka planda (K-91, K-93) | uygulandı (1.5) |
 | `query`'de `rules` | Koşullu biçim kuralları: satır başına tutan kurallar (K-95) | uygulandı (1.6) |
 | `WS /api/ws` | Anlık bildirim kanalı (fonksiyon 48). Oturumla açılır; oturum yoksa el sıkışma reddedilir (403). | uygulandı (0.4; oturum 2.1) |

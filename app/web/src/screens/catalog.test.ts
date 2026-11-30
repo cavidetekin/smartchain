@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import { childrenOf, GROUPS, SCREENS } from "./catalog";
 
 describe("ekran kataloğu", () => {
-  it("32 ekranın 08 dışındakileri birer kez içerir", () => {
-    // 08 Senaryo karşılaştırma ayrı ekran değildir: Raporlar altında rapor olur (K-204)
+  it("32 ekranın 08 ve 09 dışındakileri birer kez içerir", () => {
+    // 08 Senaryo karşılaştırma ayrı ekran değildir: Raporlar altında rapor olur (K-204); 09 Çalışma kalktı (K-207)
     const nos = SCREENS.map((s) => s.no).sort();
-    expect(nos).toEqual(Array.from({ length: 32 }, (_, i) => String(i + 1).padStart(2, "0")).filter((n) => n !== "08"));
-    expect(new Set(SCREENS.map((s) => s.path)).size).toBe(31);
+    expect(nos).toEqual(Array.from({ length: 32 }, (_, i) => String(i + 1).padStart(2, "0")).filter((n) => n !== "08" && n !== "09"));
+    expect(new Set(SCREENS.map((s) => s.path)).size).toBe(30);
   });
 
   it("grup sırası K-82'deki gibi", () => {
@@ -16,10 +16,11 @@ describe("ekran kataloğu", () => {
     expect(SCREENS[0]).toMatchObject({ no: "01", name: "Ana sayfa", group: null });
   });
 
-  it("planlama ekranları (10–19) Çalışma'nın altında ve kilitsiz (K-207)", () => {
-    const kids = childrenOf("09");
-    expect(kids.map((s) => s.no)).toEqual(["10", "11", "12", "13", "14", "15", "16", "17", "18", "19"]);
-    expect(kids.every((s) => !s.requiresWorkspace && s.group === "planlama")).toBe(true);     // çalışma katmanı kalktı: kilit yok
+  it("planlama ekranları (10–19) doğrudan Planlama'nın altında, kilitsiz; adreslerinde \"calisma\" yok (K-207)", () => {
+    const planning = SCREENS.filter((s) => s.group === "planlama");
+    expect(planning.map((s) => s.no)).toEqual(["10", "11", "12", "13", "14", "15", "16", "17", "18", "19"]);
+    expect(planning.every((s) => !s.parent && !s.requiresWorkspace && /^\/planlama\/[a-z-]+$/.test(s.path))).toBe(true);
+    expect(SCREENS.find((s) => s.no === "14")?.path).toBe("/planlama/gantt");
   });
 
   it("en çok iki seviye: alt ekranın altında ekran yok", () => {

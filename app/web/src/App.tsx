@@ -1,6 +1,6 @@
 // Yönlendirme: giriş sayfası, oturum kapısı, kabuk ve her ekranın sayfası (docs/12; oturum K-97).
 import { Fragment, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import type { Me } from "./auth/authApi";
 import { AuditLog } from "./screens/AuditLog";
@@ -9,6 +9,7 @@ import { ModelConstraints } from "./screens/ModelConstraints";
 import { PriorityManagement } from "./screens/PriorityManagement";
 import { DataLoad } from "./screens/DataLoad";
 import { DataQuality } from "./screens/DataQuality";
+import { GanttScreen } from "./screens/Gantt";
 import { Parameters } from "./screens/Parameters";
 import { Scenarios } from "./screens/Scenarios";
 import { DataRules } from "./screens/DataRules";
@@ -32,7 +33,14 @@ import { Shell } from "./shell/Shell";
 import { useShell } from "./shell/ShellContext";
 
 /** Yazılmış ekranlar; öteki ekranlar boş sayfasını gösterir. */
-const PAGES: Record<string, ReactNode> = { "02": <DataLoad />, "03": <MasterData />, "29": <TransactionData />, "28": <RawCompare />, "04": <DataRules />, "05": <DataQuality />, "06": <Parameters />, "30": <CapacityManagement />, "31": <ModelConstraints />, "32": <PriorityManagement />, "07": <Scenarios />, "22": <Users />, "23": <Integration />, "24": <SystemHealth />, "25": <SystemOwner />, "26": <AuditLog />, "27": <ValidationRules /> };
+const PAGES: Record<string, ReactNode> = { "02": <DataLoad />, "03": <MasterData />, "29": <TransactionData />, "28": <RawCompare />, "04": <DataRules />, "05": <DataQuality />, "06": <Parameters />, "30": <CapacityManagement />, "31": <ModelConstraints />, "32": <PriorityManagement />, "07": <Scenarios />, "14": <GanttScreen />, "22": <Users />, "23": <Integration />, "24": <SystemHealth />, "25": <SystemOwner />, "26": <AuditLog />, "27": <ValidationRules /> };
+
+/** Planlama ekranlarının eski adresi (K-207: "calisma" kalktı): /planlama/calisma/gantt → /planlama/gantt; "Çalışma"nın kendisi ana sayfaya. */
+function OldPlanningPath() {
+  const { pathname, search } = useLocation();
+  const rest = pathname.replace(/^\/planlama\/calisma\/?/, "");
+  return <Navigate to={rest ? `/planlama/${rest}${search}` : HOME.path} replace />;
+}
 
 /** Senaryoya bağlı ekran (K-177): seçili senaryo yüklenince çizilir, senaryo değişince baştan yüklenir (taslak ve durum sıfırlanır). */
 function ScenarioBound({ children }: { children: ReactNode }) {
@@ -52,6 +60,7 @@ export function App({ initialMe }: { initialMe?: Me | null }) {
             {SCREENS.map((s) => (
               <Route key={s.no} path={s.path} element={<ScreenGate fn={s.fn} orFn={s.orFn}>{s.scenarioBound ? <ScenarioBound>{PAGES[s.no]}</ScenarioBound> : PAGES[s.no] ?? <Placeholder screen={s} />}</ScreenGate>} />
             ))}
+            <Route path="/planlama/calisma/*" element={<OldPlanningPath />} />
             {/* Ekran 25'in eski adresi (K-104) */}
             <Route path="/yonetim/system-owner" element={<Navigate to="/yonetim/sistem-ayarlari" replace />} />
             {/* Stil örnekleri (K-85): ekran değildir, menüde yoktur */}

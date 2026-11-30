@@ -87,7 +87,8 @@ describe("daraltılmış menü", () => {
     expect(within(menu()).queryByRole("menu")).toBeNull();  // yalnız basınca açılır
     await user.click(within(menu()).getByRole("button", { name: "Planlama" }));
     const panel = within(menu()).getByRole("menu", { name: "Planlama" });
-    expect(within(panel).getByRole("menuitem", { name: "Çalışma" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("menuitem", { name: "Çalışma" })).toBeNull();                   // Çalışma başlığı kalktı (K-207)
+    expect(within(panel).getByRole("menuitem", { name: "Kaynak doluluk" })).not.toHaveClass("is-sub"); // ekranlar doğrudan Planlama'nın altında
     expect(within(panel).queryByRole("menuitem", { name: "Senaryo karşılaştırma" })).toBeNull();     // Raporlar'a taşındı (K-204)
     expect(within(panel).getByRole("menuitem", { name: "Yayın" })).not.toHaveAttribute("aria-disabled");   // kilit yok (K-207)
     expect(within(panel).queryAllByTestId("lock")).toHaveLength(0);
@@ -177,8 +178,8 @@ describe("daraltılmış menü", () => {
     within(menu()).getByRole("button", { name: "Planlama" }).focus();
     await user.keyboard("{Enter}");
     const panel = within(menu()).getByRole("menu", { name: "Planlama" });
-    expect(within(panel).getByRole("menuitem", { name: "Çalışma" })).toHaveFocus();
-    expect(panel.querySelectorAll("a[role=menuitem]")).toHaveLength(11);  // Çalışma ve 10–19; kilit yok (K-207)
+    expect(within(panel).getByRole("menuitem", { name: "Kaynak doluluk" })).toHaveFocus();
+    expect(panel.querySelectorAll("a[role=menuitem]")).toHaveLength(10);  // 10–19, doğrudan Planlama'nın altında; kilit yok (K-207)
     await user.click(within(panel).getByRole("menuitem", { name: "Yayın" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Yayın");
   });

@@ -278,7 +278,8 @@ def test_first_and_last_period_value(api, db_engine, world, clean):
     pv = post(api, "/pivot", rows=[{"field": "ResourceGroupCode"}], columns=[{"field": "Month"}, {"field": "Period"}], values=values,
               totals={"rows": True, "columns": True, "subtotals": True}, limit=100)
     cols = pv["columns"]
-    month = found[0].month
+    # birden çok haftası olan ilk ay (ay sonunda ufkun ilk ayında tek hafta kalabilir: 30.11 Pazartesi)
+    month = next(m for m in dict.fromkeys(p.month for p in found) if sum(1 for p in found if p.month == m) > 1)
     inside = [i for i, c in enumerate(cols) if not c["total"] and c["key"][0] == month]
     sub = next(i for i, c in enumerate(cols) if c["total"] and c["key"] == [month])
     total = next(i for i, c in enumerate(cols) if c["total"] and c["key"] == [])
