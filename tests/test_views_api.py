@@ -148,6 +148,16 @@ def test_aggregate_choice_is_saved_with_view(api, users):
     assert got["definition"]["aggregates"] == agg
 
 
+def test_totals_row_is_saved_only_when_on(api, users, db_engine):
+    """Toplam satırı (K-210): açıkken görünümle saklanır ve geri gelir; kapalıyken anahtar yazılmaz."""
+    on = create(api, users[0], "pytest Toplam açık", {**DEFINITION, "totals": True})
+    off = create(api, users[0], "pytest Toplam kapalı", {**DEFINITION, "totals": False})
+    assert on["definition"]["totals"] is True and "totals" not in off["definition"]
+    with db_engine.connect() as c:
+        stored = dict(c.execute(text("SELECT Id, Definition FROM adm.TableView WHERE Id IN (:a, :b)"), {"a": on["id"], "b": off["id"]}).all())
+    assert json.loads(stored[on["id"]])["totals"] is True and "totals" not in json.loads(stored[off["id"]])
+
+
 def test_views_are_per_list(api, users):
     v = create(api, users[0], "pytest Liste")
     assert api.put(f"/api/othername/views/{v['id']}", headers=auth(users[0]), json={"name": "x"}).status_code == 404

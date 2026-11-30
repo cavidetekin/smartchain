@@ -1356,6 +1356,9 @@ export const tr = {
     collapseAll: "Tümünü daralt",
     expandAll: "Tümünü aç",
     groupRows: (n: string) => `${n} satır`,
+    totalsRow: "Toplam satırı göster",
+    totalsLabel: (n: string) => `Toplam · ${n} satır`,
+    totalsName: "Toplam satırı",
     mixedUnits: "Birimler farklı; toplam yok",
     aggregate: "Ara toplam",
     aggFns: {

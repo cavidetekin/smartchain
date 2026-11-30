@@ -11,7 +11,7 @@ from ..permissions import Access
 from ..lists import LISTS, ListDefinition
 from ..lists import gantt as gantt_links
 from ..lists.request import (
-    ChartExportLogRequest, ChartExportRequest, ChartRequest, DefaultViewRequest, GanttPresetUpdate, PivotExportRequest, PivotRequest, ExportRequest, PointsRequest, GroupsRequest, IdsRequest, QueryRequest, StandardUpdate, ValuesRequest, ViewCreate, ViewUpdate,
+    ChartExportLogRequest, ChartExportRequest, ChartRequest, DefaultViewRequest, GanttPresetUpdate, PivotExportRequest, PivotRequest, ExportRequest, PointsRequest, GroupsRequest, IdsRequest, QueryRequest, StandardUpdate, TotalsRequest, ValuesRequest, ViewCreate, ViewUpdate,
 )
 from ..services import export, gantt, lists as service, views
 from ..services.auth import CurrentUser
@@ -38,6 +38,10 @@ def list_router(defn: ListDefinition) -> APIRouter:
     @router.post("/groups", summary=f"{defn.table}: gruplar, satır sayıları ve ara toplamlar (K-90)")
     def groups(body: GroupsRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
         return service.groups(session, defn, body, user.role, user.id)
+
+    @router.post("/totals", summary=f"{defn.table}: toplam satırı, süzgeçten geçen bütün satırların ara toplamları (K-210)")
+    def totals(body: TotalsRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+        return service.totals(session, defn, body, user.role, user.id)
 
     @router.post("/chart", summary=f"{defn.table}: tablonun grafiği için toplama (K-178)")
     def chart(body: ChartRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:

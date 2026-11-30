@@ -125,6 +125,8 @@ export interface ExportRequest {
   chart_selection?: ChartSelection;
   /** "Grafiği ekle" (K-179): grafiğin görseli (PNG, base64); dosyaya "Grafik" sayfası eklenir. */
   chart_image?: string;
+  /** Toplam satırı (K-210): son veri satırından sonra kalın "Toplam". */
+  totals?: boolean;
 }
 
 /** Anlık: dosya gövdede (200). Arka plan: iş (202), bitince bildirim. */
@@ -223,9 +225,19 @@ export interface GroupNode {
   children?: GroupNode[];
 }
 
+/** Toplam satırı (K-210): süzgeçten geçen bütün satırların ara toplamları. */
+export interface TotalsResponse {
+  count: number;
+  aggregates: Record<string, number | null>;
+  mixed_units: string[];
+  unit_decimals: Record<string, number>;
+}
+
 export interface GroupsResponse {
   groups: GroupNode[];
   aggregates: Record<string, number | null>;
+  mixed_units?: string[];
+  unit_decimals?: Record<string, number>;
   leaf_groups: number;
   filtered: number;
   total: number;
@@ -259,6 +271,8 @@ export interface ViewDefinition {
   above?: AbovePane | null;
   /** Gantt görünüm kipi (K-208): ayar, açık mı, dönem süzgeci; yoksa Gantt kurulmamış. */
   gantt?: GanttViewConfig | null;
+  /** Toplam satırı (K-210): açıksa true; kapalıyken anahtar yok. */
+  totals?: boolean;
 }
 
 export interface SavedView {
@@ -327,6 +341,9 @@ export function listApi(list: string, viewScope?: string) {
     groups: (body: { group_by: string[]; fields: string[]; aggregates: Record<string, AggSpec>; filters: ListFilter[];
                      sort: SortItem[]; chart_selection?: ChartSelection }, signal?: AbortSignal) =>
       postJson<GroupsResponse>(`${base}/groups`, sc(body), signal),
+    /** Toplam satırı (K-210): gruplamanın isteği, gruplama alanı ve sıralama olmadan. */
+    totals: (body: { fields: string[]; aggregates: Record<string, AggSpec>; filters: ListFilter[]; chart_selection?: ChartSelection }, signal?: AbortSignal) =>
+      postJson<TotalsResponse>(`${base}/totals`, sc(body), signal),
     /** Tablonun grafiği için toplama (K-178): listeyle aynı filtre ve yetki. */
     chart: (body: ChartRequest, signal?: AbortSignal) => postJson<ChartData>(`${base}/chart`, sc(body), signal),
     /** Pivot Excel'e, ekrandaki şekille (K-183). */

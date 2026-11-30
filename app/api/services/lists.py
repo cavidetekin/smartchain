@@ -13,7 +13,9 @@ from ..lists.query import DEFAULT_UNIT_DECIMALS, FIELD_DECIMALS, SELECTION_MAX, 
 from ..lists import chart as chart_query
 from ..lists import pivot as pivot_query
 from ..lists.groups import build_tree
-from ..lists.request import ChartRequest, ChartSelection, GroupsRequest, IdsRequest, PivotRequest, PointsRequest, QueryRequest, ValuesRequest
+from ..lists.request import (
+    ChartRequest, ChartSelection, GroupsRequest, IdsRequest, PivotRequest, PointsRequest, QueryRequest, TotalsRequest, ValuesRequest,
+)
 from app.params import scenarios as scenario_service, service as params
 from app.params.horizon import week_start_index
 from app.planning import runs
@@ -24,6 +26,7 @@ from . import manual_values
 
 
 RULES = "_rules"  # satırda tutan kurallar (K-95, docs/08)
+TOTALS_UNIT_ROWS = 10_000  # toplam sorgusunda birim başına bir satır; birim sayısı bunun çok altında
 
 
 def today() -> date:
@@ -208,6 +211,24 @@ def groups(session: Session | None, defn: ListDefinition, req: GroupsRequest, ro
         tree["total"] = repo.fetch_count(session, b.total_query())  # "120 / 840" sayacı (U-12)
         tree["filtered"] = sum(g["count"] for g in tree["groups"])
         return tree
+    return _run(session, work)
+
+
+def totals(session: Session | None, defn: ListDefinition, req: TotalsRequest, role: str | None = None,
+           user_id: int | None = None) -> dict:
+    """Toplam satırı (K-210): süzgeçten geçen bütün satırların ara toplamları; gruplamanın sorgusu, gruplama alanı olmadan
+    (birim karışıklığı birim gizli düzey yapılarak bulunur; satır sayısı birim sayısı kadardır)."""
+    def work():
+        b = _builder(session, defn, role, user_id, req)
+        apply_selection(session, b, req.chart_selection, user_id)
+        specs = b.aggregate_specs(req.fields, req.aggregates)
+        q, _ = b.groups_query([], req.filters, [], specs, TOTALS_UNIT_ROWS)
+        leaves = repo.fetch_rows(session, q)
+        units = repo.read_unit_decimals(session) if defn.unit_field or b.related_units else {}
+        unit_relevant = {f for f, spec in specs.items() if b.unit_relevant(f, spec)}
+        tree = build_tree(leaves, 0, {f: s.fn for f, s in specs.items()}, unit_relevant, _json, units)
+        return {"count": sum(int(r["n"]) for r in leaves), "aggregates": tree["aggregates"], "mixed_units": tree["mixed_units"],
+                "unit_decimals": tree["unit_decimals"], "aggregate_specs": {f: s.model_dump(exclude_none=True) for f, s in specs.items()}}
     return _run(session, work)
 
 

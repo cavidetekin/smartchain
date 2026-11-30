@@ -54,6 +54,7 @@ import { GanttFilter } from "../ui/gantt/GanttFilter";
 import { isRelatedField, mergeColumns, withDisplayLabels } from "./related";
 import { type DisplayItem, flatten, useGroupedQuery } from "./useGroupedQuery";
 import { type ListRequest, useListQuery } from "./useListQuery";
+import { useTotals } from "./useTotals";
 import { useViews, ViewBar } from "./ViewBar";
 import {
   aggregateOf, clampWidth, DEFAULT_WIDTH_REM, dropField, MAX_WIDTH_REM, MIN_WIDTH_REM, moveField, requestAggregates,
@@ -818,6 +819,12 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const aggKey = JSON.stringify(requestAggregates(columns ?? [], s));
   const aggregates = useMemo(() => JSON.parse(aggKey) as Record<string, AggSpec>, [aggKey]);
   const g = useGroupedQuery(list, grouped ? request : null, s.groupBy, chunkSize, aggregates);
+  // Toplam satırı (K-210): düz görünümde ayrı istekle, gruplu görünümde gruplu cevabın kökünden; pivot ve Gantt açıkken tablo gizli
+  const totalsOn = Boolean(s.totals) && !s.pivot?.open && !(ganttSlot && s.gantt?.open);
+  const flatTotals = useTotals(list, totalsOn && !grouped ? request : null, aggregates, reloadKey);
+  const totalsNode = !totalsOn ? null : grouped
+    ? (g.tree ? { count: g.tree.filtered, aggregates: g.tree.aggregates, mixed_units: g.tree.mixed_units ?? [], unit_decimals: g.tree.unit_decimals ?? {} } : null)
+    : flatTotals;
   const shownReload = useRef(reloadKey);
   const reload = grouped ? g.retry : flat.refresh;
   useEffect(() => {
@@ -1206,6 +1213,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       rules: active,
       ...(chartSel ? { chart_selection: chartSel } : {}),  // "ekrandaki filtrelerle" kapsamında grafik seçimi de (K-179)
       ...(chartPng ? { chart_image: chartPng } : {}),
+      ...(s.totals ? { totals: true } : {}),   // toplam satırı (K-210)
     });
     if (result.kind === "file") saveBlob(result.blob, result.fileName);
     else trackExport({ jobId: result.job_id, title: exportInfo?.title ?? list, fileName: result.file_name, rows: result.rows });
@@ -1353,7 +1361,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   // Grup adı, ara toplamı olmayan baştaki kolonları kaplar (kesilmesin); sabit kolon varsa sabit bölgeyi aşmaz.
   const firstAgg = visible.findIndex((c) => aggregateOf(c, s).fn !== "none");
   const leading = Math.max(1, firstAgg === -1 ? visible.length : firstAgg);
-  const aggCell = (c: ListColumn, node: GroupNode) => {
+  const aggCell = (c: ListColumn, node: Pick<GroupNode, "aggregates" | "mixed_units" | "unit_decimals">) => {
     const spec = aggregateOf(c, s);
     if (spec.fn === "none") return "";
     if (node.mixed_units.includes(c.field)) {
@@ -1364,6 +1372,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     return value && <span title={label}><span className="sc-agg-fn">{T.aggShort[spec.fn]}</span>{value}</span>;
   };
   const labelSpan = pinnedCount > 0 ? Math.min(leading, pinnedCount) : leading;
+  const showTotals = Boolean(totalsNode && totalsNode.count > 0 && status === "ready");   // satır yokken gizli (K-210)
   const renderGroup = (key: string | number | bigint, index: number, it: DisplayItem & { kind: "group" }) => {
     const open = !collapsed.has(it.id);
     const field = s.groupBy[it.depth];
@@ -1422,7 +1431,8 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
           <ViewBar views={views} state={s} onClearSort={() => update((st) => ({ ...st, sort: [] }))}
                    pivot={{ on: pivotOn, toggle: togglePivot, openPanel: () => setPivotPanel(true) }}
                    gantt={ganttSlot && (ganttSlot.standard || s.gantt) ? { on: ganttOn, toggle: toggleGantt, openPanel: () => setGanttPanel(true) } : undefined}
-                   multi={fit ? undefined : { on: multiOn, toggle: () => { const next = !multiOn; setMultiOn(next); userPrefs(userId).setMultiSelect(list, next); } }}>
+                   multi={fit ? undefined : { on: multiOn, toggle: () => { const next = !multiOn; setMultiOn(next); userPrefs(userId).setMultiSelect(list, next); } }}
+                   totals={pivotOn || ganttOn ? undefined : { on: Boolean(s.totals), toggle: () => update((st) => ({ ...st, totals: !st.totals })) }}>
             {/* Gantt'ta Grupla ve Alanlar yok (K-208 demo 4); tablo ve pivotta var */}
             {!ganttOn && (
               <button type="button" className={`sc-tool-btn${s.groupBy.length ? " has-mark" : ""}`} ref={groupBtnRef} aria-expanded={panel === "group"}
@@ -1575,7 +1585,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
            style={pivotOn || replaced ? { display: "none" } : chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` })
              : aboveOn ? { flex: `${1 - abovePane.height} 1 0` } : undefined}
            onKeyDown={(e) => { if (!onSelectKey(e) && !onCopyKey(e) && gridOn) onGridKey(e); }} onPaste={gridOn ? onGridPaste : undefined}>
-        <table className={`sc-table-grid${fit ? " sc-table-grid--fit" : ""}`} aria-rowcount={count + 1} aria-colcount={visible.length + extraCols}
+        <table className={`sc-table-grid${fit ? " sc-table-grid--fit" : ""}`} aria-rowcount={count + (showTotals ? 2 : 1)} aria-colcount={visible.length + extraCols}
                style={fit ? undefined : { width: `${visible.reduce((sum, c) => sum + width(c.field), (rowMenu ? ROW_MENU_REM : 0) + selRem)}rem` }}>
           {!fit && (
             <colgroup>
@@ -1666,6 +1676,21 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
             })}
             {status !== "loading" && paddingBottom > 0 && <tr aria-hidden="true" className="sc-table-spacer" style={{ height: paddingBottom }} />}
           </tbody>
+          {showTotals && totalsNode && (
+            <tfoot>
+              <tr className="sc-table-total" aria-rowindex={count + 2} aria-label={T.totalsName}>
+                {selRem > 0 && <td className="sc-table-check is-pinned" style={{ left: 0 }} />}
+                <td colSpan={labelSpan} className={labelSpan === pinnedCount ? "is-pinned is-pinned-last" : pinnedCell(0).className || undefined}
+                    style={pinnedCell(0).style}>
+                  <span className="sc-ttotal-head sc-num">{T.totalsLabel(formatNumber(totalsNode.count))}</span>
+                </td>
+                {visible.slice(labelSpan).map((c, j) => (
+                  <td key={c.field} className={colClass(c, j + labelSpan)} style={pinnedCell(j + labelSpan).style}>{aggCell(c, totalsNode)}</td>
+                ))}
+                {rowMenu && <td className="sc-table-rowmenu" />}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 

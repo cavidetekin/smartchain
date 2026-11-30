@@ -121,6 +121,15 @@ class GroupsRequest(BaseModel):
     chart_selection: "ChartSelection | None" = None  # grafik seçimi (K-179)
 
 
+class TotalsRequest(BaseModel):
+    """Toplam satırı (K-210): süzgeçten geçen bütün satırların ara toplamları; gruplamanın isteği, gruplama alanı ve sıralama olmadan."""
+    scenario_id: int | None = None  # dönem tablosunda dönemler bu senaryonun ufkundan (K-184); verilmezse kullanıcının seçili senaryosu
+    fields: list[str] | None = None  # görünen kolonlar: varsayılan ara toplamlar yalnız bunlar için
+    aggregates: dict[str, AggSpec] | None = None  # verilirse tam bu türler (görünen kolonlar için istemci gönderir)
+    filters: list[FilterItem] = []
+    chart_selection: "ChartSelection | None" = None  # grafik seçimi (K-179)
+
+
 class IdsRequest(BaseModel):
     scenario_id: int | None = None  # dönem tablosunda dönemler bu senaryonun ufkundan (K-184); verilmezse kullanıcının seçili senaryosu
     filters: list[FilterItem] = []
@@ -576,6 +585,7 @@ class ViewDefinition(BaseModel):
     pivot: PivotDefinition | None = None  # pivot görünümü (K-183); yoksa pivot kurulmamış
     above: AbovePane | None = None  # tablonun üstündeki bölme (K-188); yoksa varsayılan
     gantt: "GanttDefinition | None" = None  # Gantt görünüm kipi (K-208); yoksa Gantt kurulmamış
+    totals: bool | None = None  # toplam satırı açık mı (K-210); kapalıyken saklanmaz
 
 
 class ViewCreate(BaseModel):
@@ -620,7 +630,8 @@ class ExportRequest(BaseModel):
     scope: ExportScope = ExportScope()
     chart_selection: ChartSelection | None = None      # "ekrandaki filtrelerle" kapsamında grafik seçimi de uygulanır (K-179)
     chart_image: str | None = Field(default=None, max_length=CHART_IMAGE_MAX_CHARS)  # "Grafiği ekle": PNG (base64), "Grafik" sayfası
+    totals: bool = False                               # toplam satırı (K-210): son veri satırından sonra kalın "Toplam"
 
 
-for _model in (QueryRequest, GroupsRequest, IdsRequest):  # ChartSelection dosyada sonra tanımlı
+for _model in (QueryRequest, GroupsRequest, TotalsRequest, IdsRequest):  # ChartSelection dosyada sonra tanımlı
     _model.model_rebuild()

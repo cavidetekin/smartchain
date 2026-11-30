@@ -128,7 +128,7 @@ def _plan(session: Session, defn: ListDefinition, user_id: int, req: ExportReque
         fields += [f for f, c in b.columns.items() if f not in fields and not c.get("related")]  # ilişkili alan yalnız açıksa (K-182)
     filters = req.filters if req.scope.rows == "filtered" else []
     group_by = req.group_by
-    specs = b.aggregate_specs(fields, req.aggregates) if group_by else {}
+    specs = b.aggregate_specs(fields, req.aggregates) if group_by or req.totals else {}  # toplam satırı da ara toplam türleriyle (K-210)
     rules = [r for r in req.rules if r.enabled and r.field in fields]  # pasifler ve aktarılmayan kolonlar yok (K-95)
     if req.scope.rows == "filtered":  # grafik seçimi de "ekrandaki filtrelerle" kapsamındadır (K-179)
         list_service.apply_selection(session, b, req.chart_selection, user_id)
@@ -155,6 +155,7 @@ def _plan(session: Session, defn: ListDefinition, user_id: int, req: ExportReque
         ("Sıralama", describe.describe_sort([s.model_dump() for s in req.sort], labels) or "liste varsayılanı"),
         ("Gruplama", " › ".join(labels.get(g, g) for g in group_by) or "yok"),
         ("Ara toplamlar", describe.describe_aggregates({f: s.model_dump(exclude_none=True) for f, s in specs.items()}, labels) or "yok"),
+        *([("Toplam satırı", "Evet")] if req.totals else []),
         ("Koşullu biçim", "; ".join(describe.describe_rule(r.model_dump(mode="json", by_alias=True, exclude_none=True),
                                                            labels.get(r.field, r.field), labels,
                                                            b.columns.get(r.field, {}).get("decimals"),
@@ -201,10 +202,13 @@ def write(session: Session, plan: Plan, req: ExportRequest, target, progress: Ca
     units = list_repo.read_unit_decimals(session) if plan.defn.unit_field or b.related_units else {}
 
     nodes: dict[tuple, dict] = {}
-    if plan.group_by:
+    tree = None
+    if plan.group_by or req.totals:  # toplam satırı (K-210) gruplu dosyada ağacın kökünden, düz dosyada gruplama alanı olmadan
         q, _ = b.groups_query(plan.group_by, plan.filters, req.sort, plan.specs, 10**7)
-        tree = build_tree(list_repo.fetch_rows(session, q), len(plan.group_by), {f: s.fn for f, s in plan.specs.items()},
+        leaves = list_repo.fetch_rows(session, q)
+        tree = build_tree(leaves, len(plan.group_by), {f: s.fn for f, s in plan.specs.items()},
                           {f for f, s in plan.specs.items() if b.unit_relevant(f, s)}, list_service._json, units)
+        tree["count"] = sum(int(r["n"]) for r in leaves)
 
         def walk(items: list[dict]):
             for n in items:
@@ -220,6 +224,9 @@ def write(session: Session, plan: Plan, req: ExportRequest, target, progress: Ca
         written = _write_rows(result, plan, writer, nodes, fns, group_cols, units, progress)
     finally:
         result.close()  # hata ya da yarıda kesilme olsa da imleç kapanır, bağlantı serbest kalır (docs/08)
+    if req.totals and tree is not None and tree["count"]:  # hiç satır yokken toplam satırı yok (K-210)
+        writer.total_row(tree["count"], {f: v for f, v in tree["aggregates"].items() if f not in tree["mixed_units"]}, fns,
+                         tree["unit_decimals"], f"{describe.tr_number(tree['count'], 0)} satır")
     writer.info_sheet(plan.info)  # her dosyada (K-91)
     writer.image = plan.image     # "Grafiği ekle" (K-179): "Grafik" sayfası
     writer.save()

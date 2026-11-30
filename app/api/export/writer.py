@@ -258,6 +258,7 @@ class XlsxWriter:
         self.rows = 0
         self.info: list[tuple[str, str]] | None = None
         self.image: bytes | None = None  # "Grafiği ekle" (K-179): "Grafik" sayfası
+        self.filter_end: int | None = None  # toplam satırı (K-210) otomatik filtrenin dışında
         # 1.6 (U-24): satır ve değere göre ek biçim; 1.5'te yok
         self.cell_format = cell_format
         # Kolon başına sabit veri biçimi (birim ondalığına bağlı olanlar satırda seçilir)
@@ -337,6 +338,13 @@ class XlsxWriter:
             self._write(r, i, v, self.formats.get(fmt, nf))
         self.rows += 1
 
+    def total_row(self, count: int, aggregates: Mapping[str, float | None], fns: Mapping[str, str], unit_decimals: Mapping[str, int],
+                  count_text: str) -> None:
+        """Toplam satırı (K-210): son veri satırından sonra, 1. düzey grup satırının biçiminde (kalın); otomatik filtrenin dışında kalır
+        (sıralamada yer değiştirmez)."""
+        self.filter_end = self.rows - 1
+        self.group_row("Toplam", 0, count, aggregates, fns, unit_decimals, count_text)
+
     def info_sheet(self, pairs: list[tuple[str, str]]) -> None:
         """Bilgi sayfası kaydederken yazılır (sabit bellek kipinde sayfalar sırayla yazılır)."""
         self.info = pairs
@@ -345,7 +353,8 @@ class XlsxWriter:
 
     def save(self) -> None:
         if self.columns:
-            self.ws.autofilter(0, 0, max(0, self.rows - 1), len(self.columns) - 1)
+            end = self.filter_end if self.filter_end is not None else self.rows - 1
+            self.ws.autofilter(0, 0, max(0, end), len(self.columns) - 1)
         if self.info is not None:
             write_info(self.wb, self.formats, self.info)
         if self.image is not None:

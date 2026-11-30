@@ -27,6 +27,8 @@ export interface TableState {
   above?: AbovePane | null;
   /** Gantt görünüm kipi (K-208): ayarı, açık olması ve dönem süzgeci görünümün parçasıdır; yoksa null. Alan süzgeci tablonunkiyle ortaktır (filters). */
   gantt?: GanttViewConfig | null;
+  /** Toplam satırı (K-210): açıksa true; görünümle saklanır. */
+  totals?: boolean;
 }
 
 /** Tipin varsayılan genişliği (rem; 13 px'te 180 / 120 / 140 / 100 px). */
@@ -65,6 +67,7 @@ export function fromDefinition(def: ViewDefinition, columns: ListColumn[]): Tabl
     pivot: fitPivot(normalizePivot(def.pivot), columns),
     above: def.above ? clampAbove(def.above) : null,
     gantt: def.gantt ? normalizeGantt(def.gantt) : null,
+    ...(def.totals ? { totals: true } : {}),
   };
 }
 
@@ -82,6 +85,7 @@ export function toDefinition(s: TableState): ViewDefinition {
     ...(s.pivot ? { pivot: s.pivot } : {}),
     ...(s.above ? { above: s.above } : {}),
     ...(s.gantt ? { gantt: s.gantt } : {}),
+    ...(s.totals ? { totals: true } : {}),
   };
 }
 
@@ -102,6 +106,7 @@ function normalize(def: ViewDefinition): string {
     pivot: normalizePivot(def.pivot),
     above: def.above ? [def.above.height, def.above.zoom] : null,
     gantt: def.gantt ? ganttKey(def.gantt) : null,
+    totals: Boolean(def.totals),
   });
 }
 

@@ -142,6 +142,27 @@ def test_grouped_export_follows_group_tree(api, user):
     assert sum(leaf_expected) == 202
 
 
+@pytest.mark.parametrize("group_by", [[], ["MaterialLevel"]])
+def test_totals_row_after_data_and_in_info(api, user, group_by):
+    """Toplam satırı (K-210): son veri satırından sonra kalın "Toplam · N satır" (ekrandaki türlerle); otomatik filtrenin dışında; Bilgi'de "Evet"."""
+    body = {"filters": [{"field": "MaterialLevel", "op": "in", "values": ["Hammadde", "Yarı mamul"]}], "group_by": group_by,
+            "aggregates": {"SafetyStock": {"fn": "sum"}, "StockCoverageDays": {"fn": "avg"}}}
+    r = export(api, user, fields=["Code", "SafetyStock", "StockCoverageDays"], totals=True, **body)
+    assert r.status_code == 200, r.text
+    wb, rows = sheet(r.content)
+    t = api.post("/api/materials/totals", json={k: v for k, v in body.items() if k != "group_by"}).json()
+    last = rows[-1]
+    assert last[0] == f"Toplam · {t['count']} satır"
+    assert last[1] == pytest.approx(t["aggregates"]["SafetyStock"]) and last[2] == pytest.approx(t["aggregates"]["StockCoverageDays"])
+    ws = wb["Veri"]
+    assert ws.cell(row=len(rows), column=1).font.b
+    assert ws.auto_filter.ref.endswith(str(len(rows) - 1))                 # toplam satırı süzgeç ve sıralamaya girmez
+    assert dict(wb["Bilgi"].iter_rows(values_only=True))["Toplam satırı"] == "Evet"
+    plain = export(api, user, fields=["Code", "SafetyStock"], **body)
+    wb2, rows2 = sheet(plain.content)
+    assert not str(rows2[-1][0]).startswith("Toplam") and "Toplam satırı" not in dict(wb2["Bilgi"].iter_rows(values_only=True))
+
+
 def test_trace_failure_gives_no_file(api, user, monkeypatch):
     def broken(*a, **k):
         raise DBAPIError("INSERT", {}, Exception("AuditLog yazılamadı"))

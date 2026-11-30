@@ -387,6 +387,73 @@ describe("gruplama ve ara toplam (U-11, K-90)", () => {
   });
 });
 
+describe("toplam satırı (K-210)", () => {
+  const totals = { aggregates: { SafetyStock: 1234.5 }, unit_decimals: { SafetyStock: 3 } };
+  const footer = () => document.querySelector<HTMLElement>("tfoot tr.sc-table-total");
+  const dirty = () => screen.queryByRole("img", { name: "Kaydedilmemiş değişiklik" });
+  const toggle = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(within(await viewMenu(user)).getByRole("menuitemcheckbox", { name: "Toplam satırı göster" }));
+
+  it("⚙ › Toplam satırı göster: altta satır, süzgeçten geçen bütün satırlar sunucudan; türü kolonunki; değişti; Kaydet görünüme yazar", async () => {
+    const user = userEvent.setup();
+    await openTable({ totals });
+    expect(footer()).toBeNull();
+    expect(calls.totals).toHaveLength(0);
+    expect(within(await viewMenu(user)).getByRole("menuitemcheckbox", { name: "Toplam satırı göster" })).toHaveAttribute("aria-checked", "false");
+    await user.keyboard("{Escape}");
+    await toggle(user);
+    await waitFor(() => expect(footer()).not.toBeNull());
+    expect(calls.totals[0]).toEqual({ fields: STANDARD_FIELDS, aggregates: { SafetyStock: { fn: "sum" } }, filters: [] });
+    const cells = [...footer()!.querySelectorAll("td")];
+    expect(cells[0]).toHaveTextContent("Toplam · 1.234 satır");
+    expect(cells[0]).toHaveAttribute("colspan", "5");                                   // baştaki toplamsız kolonlar
+    expect(within(footer()!).getByTitle("Toplam")).toHaveTextContent(/^Σ1\.234,500$/);  // KG: 3 ondalık, tür öneki
+    expect(dirty()).toBeInTheDocument();
+    expect(within(await viewMenu(user)).getByRole("menuitemcheckbox", { name: "Toplam satırı göster" })).toHaveAttribute("aria-checked", "true");
+    await user.keyboard("{Escape}");
+    await saveAs(user, "Toplamlı");
+    await waitFor(() => expect(lastViewCall("POST")?.body).toMatchObject({ definition: { totals: true } }));
+    await toggle(user);
+    await waitFor(() => expect(footer()).toBeNull());
+  });
+
+  it("süzgeç değişince yeniden istenir, sıralama değişince istenmez; birimleri farklı miktarda —; satır yokken gizli", async () => {
+    const user = userEvent.setup();
+    const view = savedView(5, "Toplam", { columns: STANDARD_FIELDS.map((field) => ({ field })), totals: true });
+    await openTable({ totals: { aggregates: { SafetyStock: null }, mixed_units: ["SafetyStock"] }, views: { views: [view], default_view_id: 5 } });
+    await waitFor(() => expect(footer()).not.toBeNull());
+    expect(within(footer()!).getByLabelText("Birimler farklı; toplam yok")).toHaveTextContent("—");
+    const before = calls.totals.length;
+    await user.click(sortButton("Malzeme kodu"));
+    await waitFor(() => expect(lastQuery().sort).toEqual([{ field: "Code", dir: "asc" }]));
+    expect(calls.totals).toHaveLength(before);
+    await user.click(screen.getByRole("button", { name: "Malzeme adı filtresi" }));
+    await user.type(within(screen.getByRole("dialog", { name: "Malzeme adı filtresi" })).getByLabelText("Değer"), "mil{Enter}");
+    await waitFor(() => expect(calls.totals.length).toBe(before + 1));
+    expect(calls.totals.at(-1)!.filters).toHaveLength(1);
+  });
+
+  it("satır yokken toplam satırı görünmez", async () => {
+    const view = savedView(5, "Toplam", { columns: STANDARD_FIELDS.map((field) => ({ field })), totals: true });
+    await openTable({ filtered: 0, totals, views: { views: [view], default_view_id: 5 } });
+    await waitFor(() => expect(calls.totals.length).toBeGreaterThan(0));
+    await screen.findByText("Eşleşen kayıt yok", { exact: false });
+    expect(footer()).toBeNull();
+  });
+
+  it("gruplu görünümde de var: değerler gruplu cevabın kökünden, ayrı istek yok; Excel isteği toplam satırını taşır", async () => {
+    const user = userEvent.setup();
+    const view = savedView(6, "Gruplu", { columns: STANDARD_FIELDS.map((field) => ({ field })), group_by: ["MaterialLevel"], totals: true });
+    await openTable({ groups: [group(["Hammadde"], 2), group(["Yarı mamul"], 3)], totals, views: { views: [view], default_view_id: 6 } });
+    await waitFor(() => expect(footer()).toHaveTextContent("Toplam · 5 satır"));
+    expect(within(footer()!).getByTitle("Toplam")).toHaveTextContent("1.234,500");
+    expect(calls.totals).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Excel'e aktar" }));
+    await user.click(within(await screen.findByRole("dialog", { name: /^Excel'e aktar/ })).getByRole("button", { name: "İndir" }));
+    await waitFor(() => expect(calls.exports.at(-1)?.body.totals).toBe(true));
+  });
+});
+
 describe("aktif filtre etiketleri (U-12)", () => {
   it("etiket metni her filtre tipinde", () => {
     const c = columnByField;

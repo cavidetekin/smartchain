@@ -149,10 +149,12 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
 
 /** Şeridin sağ yarısı (K-173): görünüm seçici, Sıralamayı temizle, aradaki tablo düğmeleri (children: Grupla, Alanlar, Excel'e aktar) ve en sonda
  *  ⚙ Tablo ayarları (görünüm işleri; 9.3'te Grafik). Kaydedilmemiş değişiklikte ⚙'nin köşesinde nokta. */
-export function ViewBar({ views, state, onClearSort, children, multi, pivot, gantt }: {
+export function ViewBar({ views, state, onClearSort, children, multi, totals, pivot, gantt }: {
   views: Views; state: TableState; onClearSort(): void; children?: ReactNode;
   /** ⚙ menüsünde "Çoklu seçim" (K-171): seçim kutusu kolonunu açar ya da kapatır. */
   multi?: { on: boolean; toggle(): void };
+  /** ⚙ menüsünde "Toplam satırı göster" (K-210): görünümle saklanır. */
+  totals?: { on: boolean; toggle(): void };
   /** ⚙ menüsünde "Pivot görünümü" (K-183); pivot açıkken "Pivot ayarları" paneli açar. */
   pivot?: { on: boolean; toggle(): void; openPanel(): void };
   /** ⚙ menüsünde "Gantt görünümü" (K-208; pivottaki gibi); Gantt açıkken "Gantt ayarları" paneli açar. */
@@ -234,6 +236,15 @@ export function ViewBar({ views, state, onClearSort, children, multi, pivot, gan
                 <button type="button" role="menuitemcheckbox" aria-checked={multi.on} className="sc-popmenu-item sc-popmenu-check"
                         onClick={() => { setMenuOpen(false); multi.toggle(); }}>
                   <span>{T.multiSelect}</span><span className="sc-popmenu-mark" aria-hidden="true">{multi.on ? "✓" : ""}</span>
+                </button>
+              </>
+            )}
+            {totals && (
+              <>
+                {!multi && <div role="separator" className="sc-popmenu-sep" />}
+                <button type="button" role="menuitemcheckbox" aria-checked={totals.on} className="sc-popmenu-item sc-popmenu-check"
+                        onClick={() => { setMenuOpen(false); totals.toggle(); }}>
+                  <span>{T.totalsRow}</span><span className="sc-popmenu-mark" aria-hidden="true">{totals.on ? "✓" : ""}</span>
                 </button>
               </>
             )}

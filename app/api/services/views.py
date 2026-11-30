@@ -292,6 +292,8 @@ def _clean(b: Builder, raw: str, session: Session | None = None) -> tuple[dict, 
         gantt = gantt_service.clean_definition(session, b, data["gantt"], warnings)
         if gantt is not None:
             definition["gantt"] = gantt
+    if data.get("totals") is True:  # toplam satırı (K-210); kapalıyken anahtar yok
+        definition["totals"] = True
     if data.get("above"):  # tablonun üstündeki bölme (K-188); bozuksa atılır
         try:
             definition["above"] = AbovePane.model_validate(data["above"]).model_dump(mode="json")
@@ -301,7 +303,10 @@ def _clean(b: Builder, raw: str, session: Session | None = None) -> tuple[dict, 
 
 
 def _dump(d: ViewDefinition) -> str:
-    return json.dumps(d.model_dump(mode="json", by_alias=True, exclude_none=True), ensure_ascii=False)
+    data = d.model_dump(mode="json", by_alias=True, exclude_none=True)
+    if not data.get("totals"):  # toplam satırı yalnız açıksa saklanır (K-210)
+        data.pop("totals", None)
+    return json.dumps(data, ensure_ascii=False)
 
 
 def _out(b: Builder, row: dict, user_id: int, session: Session | None = None) -> dict:

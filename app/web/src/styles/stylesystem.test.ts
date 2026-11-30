@@ -216,6 +216,15 @@ describe("tek kaynak ve ölçek (K-85, U-23)", () => {
     expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi)).toBeNull();
   });
 
+  it("components.css'te aynı kural iki kez yazılmaz (K-210'da 345 satırlık kopya blok temizlendi)", () => {
+    const seen = new Map<string, number>();
+    for (const r of rules(sheets["components.css"])) {
+      const key = `${r.selector}{${r.body}}`;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    expect([...seen].filter(([, n]) => n > 1).map(([k]) => k.slice(0, 80))).toEqual([]);
+  });
+
   it("app.css (kabuk) ile components.css aynı sınıfı tanımlamaz", () => {
     // Tanımlanan sınıf, seçicinin ilk sınıfıdır (".sc-popover .sc-segment" sc-popover'ı tanımlar, segmenti yalnız ayarlar).
     const defined = (css: string) => new Set(rules(css).flatMap((r) => r.selector.split(","))

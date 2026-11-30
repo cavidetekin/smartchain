@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect } from "vitest";
 import { mockApi, mockSocket, renderApp, type Reply } from "../test/helpers";
 import type { ChartData, ChartRequest, PointsData, PointsRequest } from "../ui/chart/chartModel";
 import type {
-  ExportInfo, ExportRequest, GroupNode, GroupsResponse, ListColumn, QueryRequest, RuleSpec, SavedView, ViewDefinition,
+  ExportInfo, ExportRequest, GroupNode, GroupsResponse, ListColumn, QueryRequest, RuleSpec, SavedView, TotalsResponse, ViewDefinition,
   ViewsResponse,
 } from "./types";
 
@@ -45,8 +45,10 @@ export interface Calls {
   points: PointsRequest[];
   chartExports: Record<string, unknown>[];
   chartLogs: Record<string, unknown>[];
+  /** Toplam satırı istekleri (K-210). */
+  totals: { fields: string[]; aggregates: Record<string, { fn: string; weight?: string }>; filters: unknown[]; chart_selection?: unknown }[];
 }
-export const calls: Calls = { queries: [], values: [], groups: [], views: [], exports: [], downloads: [], ids: [], charts: [], points: [], chartExports: [], chartLogs: [] };
+export const calls: Calls = { queries: [], values: [], groups: [], views: [], exports: [], downloads: [], ids: [], charts: [], points: [], chartExports: [], chartLogs: [], totals: [] };
 export const CHART_FILE = "smartchain_malzeme_grafik_veri-v35_2026-11-17_1706";
 
 /** Sahte dağılım cevabı (K-179): üç nokta; renk kırılımı varsa iki değer. */
@@ -135,9 +137,11 @@ export interface BackendOptions {
   chart?: (req: ChartRequest) => Reply | Promise<Reply>;
   /** Dağılım cevabı (varsayılan: pointsData). */
   points?: (req: PointsRequest) => Reply | Promise<Reply>;
+  /** Toplam satırının değerleri (K-210); gruplu cevabın kökü de bunlar. Sayı verilmezse filtered. */
+  totals?: Partial<TotalsResponse>;
 }
 
-export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 100, views, groups = [], exportReply, chart, points }:
+export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 100, views, groups = [], exportReply, chart, points, totals }:
                         BackendOptions = {}) {
   for (const list of Object.values(calls)) list.length = 0;  // yerinde: testler diziyi önceden tutabilir
   ruleGate.hold = false;
@@ -212,7 +216,13 @@ export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 
     "/api/materials/groups": (_url, init): Reply => {
       calls.groups.push(JSON.parse(String(init?.body)));
       const sum = groups.reduce((a, g) => a + g.count, 0);
-      const body: GroupsResponse = { groups, aggregates: {}, leaf_groups: groups.length, filtered: sum, total };
+      const body: GroupsResponse = { groups, aggregates: totals?.aggregates ?? {}, mixed_units: totals?.mixed_units ?? [], unit_decimals: totals?.unit_decimals ?? {},
+                                     leaf_groups: groups.length, filtered: sum, total };
+      return { body };
+    },
+    "/api/materials/totals": (_url, init): Reply => {
+      calls.totals.push(JSON.parse(String(init?.body)));
+      const body: TotalsResponse = { count: filtered, aggregates: {}, mixed_units: [], unit_decimals: {}, ...totals };
       return { body };
     },
     "/api/materials/views": (url, init): Reply => {

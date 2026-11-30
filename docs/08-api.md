@@ -271,6 +271,14 @@ Cevap: `{"rows": [{"Id": 7, "Code": "…", …, "_unit_decimals": 3}], "offset":
 - Arayüzde ortalamalar kolonun ondalığından bir fazla ondalıkla, sayı ondalıksız yazılır.
 - Yaprak grup sayısı `ListMaxGroups`'u (SystemSetting, 1.000) aşarsa 422 `too_many_groups`.
 - **Performans:** gruplama sorgusu SQL Server'a paralel plan tercihini bildirir (`OPTION (USE HINT('ENABLE_PARALLEL_PLAN_PREFERENCE'))`); 50.000 satırda iki alanla gruplama ortanca ~110 ms (hedef 300 ms). Birim karışıklığı, birim gizli son grup düzeyi yapılarak bulunur; ara toplam yalnız görünen kolonlar (`fields`) için hesaplanır.
+### Toplam satırı · `POST /api/<liste>/totals` (K-210)
+
+İstek: `{"fields": [...], "aggregates": {...}, "filters": [...], "chart_selection": {...}}` (gruplamanın isteği, `group_by` ve `sort` olmadan). Cevap: `{"count": 1234, "aggregates": {"SafetyStock": 120.0}, "mixed_units": [], "unit_decimals": {"SafetyStock": 0}, "aggregate_specs": {...}}`.
+
+- Süzgeçten geçen bütün satırların toplamı; türler, birim kuralı ve 422 kuralları gruplamayla aynıdır (`aggregates` verilmezse görünen kolonlarda liste tanımının varsayılanı; İlk · Son dönem değeri boş). Sorgu gruplamanın sorgusudur, gruplama alanı olmadan; birim karışıklığı birim gizli düzey yapılarak bulunur.
+- Satır kapsamı, dönem tablosu senaryosu, plan listesi ve ilişkili alanlar `query` ile aynı; `scenario_id` dönem tablosunda.
+- Gruplu görünümde istemci bu ucu çağırmaz: gruplama cevabının en dıştaki `aggregates`, `mixed_units` ve `unit_decimals` alanları aynı değerlerdir.
+
 - **Grubun satırları:** `query` isteğine `"group_key": [{"field": "MaterialLevel", "value": "Hammadde"}, …]` eklenir (değer `null` ise boş); parça kuralı aynıdır (K-87).
 - Kolonlar cevabında her kolon varsayılan türü taşır: `aggregate: "sum" | "avg" | … | null`.
 
@@ -466,6 +474,7 @@ Kullanıcı oturumdan gelir (K-97).
 ```
 
 - `columns` görünen alanlar, görünen sırada; `width` rem (boşsa tipin varsayılanı). `pinned` soldan sabit kolon sayısı. `aggregates` kullanıcının varsayılandan farklı seçtiği ara toplam türleri (K-90).
+- `totals` (isteğe bağlı, K-210): `true` ise toplam satırı açık; kapalıyken anahtar yazılmaz.
 - Göreli tarih filtresi göreli saklanır; görünüm açıldığı günün haftasına göre çalışır.
 - `chart` (isteğe bağlı, K-178): tablonun grafiği. Anahtar yoksa grafik kapalıdır (eski görünümler değişmeden çalışır; geçiş yok).
   `{"v": 1, "open": true, "kind": "xy" | "pie" | "donut" | "scatter", "layout": "split" | "full", "height": 0.45, "x": {"field", "bucket"}, "split": null, "order": "value" | "name",
@@ -527,7 +536,7 @@ Liste filtresinin seçenekleri: `{"field": "MaterialGroup", "search": "döv", "f
 ```
 
 - `chart_image` (isteğe bağlı, K-179 "Grafiği ekle"): grafiğin görseli (PNG, base64; en çok 1,5 MB); dosyaya "Grafik" sayfası eklenir. Arka planda hazırlanan dosyada görsel işin içinde taşınır. İzde `chart_image: true`.
-- `scope.rows`: `filtered` (ekrandaki filtrelerle) ya da `all` (filtresiz); `scope.columns`: `visible` (`fields`, ekrandaki sırayla) ya da `all` (listenin bütün alanları: önce görünenler, sonra diğerleri). Gruplama ve ara toplamlar istekteki gibi (ekrandaki gibi) her zaman yazılır; Bilgi sayfası her dosyada vardır (K-91).
+- `scope.rows`: `filtered` (ekrandaki filtrelerle) ya da `all` (filtresiz); `scope.columns`: `visible` (`fields`, ekrandaki sırayla) ya da `all` (listenin bütün alanları: önce görünenler, sonra diğerleri). Gruplama ve ara toplamlar istekteki gibi (ekrandaki gibi) her zaman yazılır; Bilgi sayfası her dosyada vardır (K-91). `totals: true` (K-210): son veri satırından sonra kalın "Toplam" satırı (ara toplam türleri ekrandaki gibi, satır sayısı ilk kolonda); Bilgi sayfasında "Toplam satırı: Evet".
 - Satır sayısı `ExportSyncMaxRows` (10.000) ve altıysa **200**: dosya gövdede (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), adı `Content-Disposition`'da.
 - Üstüyse **202** `{"job_id": 81, "file_name": "…", "rows": 142000}`: iş "Excel" kanalında (K-93, K-129). İlerleme ve bitiş WebSocket iş mesajlarıyla gelir; iş sonucu `{"file_name", "size", "rows"}`.
 - `ExportMaxRows`'u (500.000) aşarsa 422 `export_too_large` ("filtreyi daraltın").
@@ -569,6 +578,7 @@ Dosya: veri sayfası (başlık dondurulur, otomatik filtre; kolon genişlikleri 
 | `GET /api/<satır listesi>/gantt` · `POST …/gantt/rows` · `POST /api/<kutu kaynağı>/gantt` | Gantt'ın Standart ayarı ve kutu kaynakları, satırları ve kutuları; plan listeleri seçili senaryonun en son biten planından (K-208) | uygulandı (8.1a) |
 | `PUT` · `DELETE /api/<satır listesi>/gantt/presets/{ad}` · `…/views?scope=gantt` · `view.gantt` | Hazır ayarı System owner'ın düzenlemesi ve ürün varsayılanına dönmesi; Gantt ekranının görünüm kapsamı; görünümle saklanan Gantt ayarı (K-208) | uygulandı (8.1b) |
 | `POST /api/<satır listesi>/gantt/related` · `…/gantt/export-log` · `plan-overtime` · `plan-warning` | Pegging bağları (İlişkili odağı), PNG izi; Ek mesai planı ve Plan uyarıları listeleri; otomatik kutu kaynakları, Başlangıç ve Bitiş (K-208) | uygulandı (8.1c) |
+| `POST /api/<liste>/totals` · `view.totals` | Toplam satırı: süzgeçten geçen bütün satırların ara toplamları; görünümle saklanır; Excel'de "Toplam" satırı (K-210) | uygulandı (ara iş) |
 | `POST /api/materials/export` · `GET /api/exports/{job_id}/file` | Excel'e aktarım: anlık ya da arka planda (K-91, K-93) | uygulandı (1.5) |
 | `query`'de `rules` | Koşullu biçim kuralları: satır başına tutan kurallar (K-95) | uygulandı (1.6) |
 | `WS /api/ws` | Anlık bildirim kanalı (fonksiyon 48). Oturumla açılır; oturum yoksa el sıkışma reddedilir (403). | uygulandı (0.4; oturum 2.1) |
