@@ -2,7 +2,8 @@
 
 `planning.MaterialTransaction` ve `planning.Pegging` bu adları saklar; Parametreler › Pegging'in ölçütleri (`app/params/pegging.py`) tür adlarını
 buradan alır. Talep türleri Hedefler'le aynı kaynaktandır (`catalog.DEMAND_TYPES`); ikinci bir liste yazılmaz. docs/02'deki değer listeleri bu
-tanımla birebirdir (test).
+tanımla birebirdir (test). Tür adı tek başına tekil değildir (K-212): Üretim siparişi ve Üretim planı hem Üretim (+) hem Üretim ihtiyacı (−)
+altındadır; tekil olan (ana hareket, tür) çiftidir, giriş ile ihtiyaç ana hareketten ve yönden ayrılır.
 """
 from app.params import catalog as cat
 
@@ -11,7 +12,7 @@ PLUS, MINUS = "+", "-"
 STOCK, QUALITY_STOCK = "Stok", "Kalitedeki stok"
 PURCHASE_ORDER, PURCHASE_PLAN = "Satın alma siparişi", "Satın alma planı"
 PRODUCTION_ORDER, PRODUCTION_PLAN = "Üretim siparişi", "Üretim planı"
-PRODUCTION_ORDER_NEED, PRODUCTION_PLAN_NEED = "Üretim siparişi ihtiyacı", "Üretim planı ihtiyacı"
+PRODUCTION_ORDER_NEED, PRODUCTION_PLAN_NEED = PRODUCTION_ORDER, PRODUCTION_PLAN   # ihtiyaç tarafında aynı ad (K-212); ana hareket ayırır
 ALLOCATION_TRANSFER = "Alokasyon transferi"
 
 MAIN_STOCK, MAIN_PURCHASE, MAIN_PRODUCTION, MAIN_DEMAND, MAIN_PRODUCTION_NEED, MAIN_TRANSFER = "Stok", "Satın alma", "Üretim", "Talep", "Üretim ihtiyacı", "Transfer"
@@ -25,11 +26,11 @@ MAIN: dict[str, tuple[str, ...]] = {
     MAIN_PRODUCTION_NEED: (PRODUCTION_ORDER_NEED, PRODUCTION_PLAN_NEED),
     MAIN_TRANSFER: (ALLOCATION_TRANSFER,),
 }
-TYPES: tuple[str, ...] = tuple(t for types in MAIN.values() for t in types)
-MAIN_OF: dict[str, str] = {t: main for main, types in MAIN.items() for t in types}
-assert len(MAIN_OF) == len(TYPES), "hareket türü yinelendi"
+PAIRS: tuple[tuple[str, str], ...] = tuple((main, t) for main, types in MAIN.items() for t in types)
+assert len(set(PAIRS)) == len(PAIRS), "hareket türü bir ana harekette yinelendi"
+TYPES: tuple[str, ...] = tuple(dict.fromkeys(t for _, t in PAIRS))   # değer listesi: her ad bir kez, ilk göründüğü sırada
 
-# yön: arz + , ihtiyaç − ; transfer iki satırdır (genelden −, özele +)
+# yön: tedarik + , ihtiyaç − ; transfer iki satırdır (genelden −, özele +)
 SUPPLY_MAIN = (MAIN_STOCK, MAIN_PURCHASE, MAIN_PRODUCTION)
 NEED_MAIN = (MAIN_DEMAND, MAIN_PRODUCTION_NEED)
 SUPPLY_TYPES: tuple[str, ...] = tuple(t for m in SUPPLY_MAIN for t in MAIN[m])

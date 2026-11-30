@@ -1,6 +1,6 @@
 # Ara iş (8.1'den sonra) · Toplam satırı · Koşullu biçimde Hücre / Rozet · Arz → Tedarik · Kısa hareket türleri
 
-> **Durum:** plan onaylandı, açık noktalar cevaplandı (Cavide, 30.11.2026). 8.1 demo 4 düzeltmelerinden sonra uygulanır.
+> **Durum:** kapandı (30.11.2026; sürüm 0.69.0, geçiş 0088). Plan onaylandı, açık noktalar cevaplandı (Cavide, 30.11.2026); tek demoda 16/16 onaylandı.
 > Numaralar: K-210 Toplam satırı, K-211 Hücre / Rozet, K-212 ad düzeltmeleri (Arz → Tedarik, kısa hareket türleri). Geçiş 0088 (yalnız 3 ve 4).
 > Sürüm 0.69.0. Dört parça tek demoda; commit parça başına, her commit öncesi tam zincir. Kapanış ("uygulandı") demo onayından sonra.
 

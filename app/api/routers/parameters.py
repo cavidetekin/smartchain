@@ -99,7 +99,7 @@ def update(body: Changes, scenario_id: int | None = None, user: CurrentUser = De
     return service.update(session, user, body.changes, scenario_id)
 
 
-@router.get("/parameters/pegging", summary="Pegging: yöntem ve iki ölçüt listesi (İhtiyaç sırası, Arz sırası; 22 okuma)")
+@router.get("/parameters/pegging", summary="Pegging: yöntem ve iki ölçüt listesi (İhtiyaç sırası, Tedarik sırası; 22 okuma)")
 def pegging(scenario_id: int | None = None, user: CurrentUser = Depends(read22), session: Session = Depends(get_session)) -> dict:
     return service.pegging(session, user, scenario_id)
 

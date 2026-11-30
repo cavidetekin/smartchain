@@ -3,7 +3,7 @@
 `problems(session, plan_run_id)` boş liste dönerse plan tutarlıdır. Denetimler:
 - Bakiye: malzeme × lokasyon × alokasyon anahtarı için dönem dönem birikimli bakiye hiçbir dönemde eksiye düşmez (transfer genelden özele taşır).
 - Talep: talep başına karşılama toplamı ≤ talep miktarı; plana dahil talepte özet alanları kırılımla aynı; her karşılama satırının bir − Talep hareketi var.
-- Arz: plana dahil tedarik planı kaydı başına bir + hareketi, miktarı Miktar (satın almada Yuvarlanmış miktar).
+- Tedarik: plana dahil tedarik planı kaydı başına bir + hareketi, miktarı Miktar (satın almada Yuvarlanmış miktar).
 - Yük: Kapasite kullanımı = Üretim adedi × Birim kullanım; ek mesai ≤ ek mesai limiti; aşım olan her grup × dönemde CAP_OVERLOAD uyarısı.
 - Pegging: iki taraf aynı malzeme ve lokasyon; hareket başına bağlanan toplam ≤ hareket miktarı; transfer hareketi yok; Genelden = Evet ise arzın
   anahtarı boş, ihtiyacınki dolu; üst bağın seviyesi bir eksik; kök talep alanları talepten.
@@ -67,7 +67,7 @@ def problems(session: Session, plan_run_id: int, today: date | None = None, limi
             SELECT s.Id, s.SupplyNo FROM planning.PlannedSupply s WHERE s.PlanRunId = :run AND s.IsIncluded = 1 AND s.Quantity > 0 AND
             (SELECT COUNT(*) FROM planning.MaterialTransaction t WHERE t.PlannedSupplyId = s.Id AND t.Direction = N'{mv.PLUS}'
              AND ABS(t.Quantity - CASE WHEN s.SupplyType = N'{mv.SUPPLY_PURCHASE}' THEN COALESCE(s.RoundedQuantity, s.Quantity) ELSE s.Quantity END) < 0.001) <> 1""", run):
-        add("Arz", f"tedarik planı {no}: + hareketi yok ya da miktarı farklı")
+        add("Tedarik", f"tedarik planı {no}: + hareketi yok ya da miktarı farklı")
 
     # yük ve ek mesai
     for (lid,) in _rows(session, "SELECT Id FROM planning.CapacityLoad WHERE PlanRunId = :run AND ABS(CapacityUsage - ProductionQuantity * ISNULL(UnitUsage, 0)) > 0.01", run):
@@ -90,7 +90,7 @@ def problems(session: Session, plan_run_id: int, today: date | None = None, limi
                 WHEN a.MaterialId <> g.MaterialId OR b.MaterialId <> g.MaterialId OR a.LocationId <> b.LocationId THEN N'malzeme ya da lokasyon farklı'
                 WHEN a.Direction <> N'{mv.PLUS}' OR b.Direction <> N'{mv.MINUS}' THEN N'yön yanlış'
                 WHEN a.MainMovement = N'{mv.MAIN_TRANSFER}' OR b.MainMovement = N'{mv.MAIN_TRANSFER}' THEN N'transfer hareketi bağlanmış'
-                WHEN g.IsFromGeneral = 1 AND (a.AllocationKey IS NOT NULL OR b.AllocationKey IS NULL) THEN N'Genelden: arz genel, ihtiyaç anahtarlı olmalı'
+                WHEN g.IsFromGeneral = 1 AND (a.AllocationKey IS NOT NULL OR b.AllocationKey IS NULL) THEN N'Genelden: tedarik genel, ihtiyaç anahtarlı olmalı'
                 WHEN g.ParentPeggingId IS NOT NULL AND (u.[Level] IS NULL OR g.[Level] <> u.[Level] + 1) THEN N'seviye üst bağla uyuşmuyor'
                 WHEN g.PlannedDemandId IS NOT NULL AND (ISNULL(g.RootDemandType, N'') <> d.DemandType OR ISNULL(g.RootOrderNo, N'') <> ISNULL(d.OrderNo, N''))
                     THEN N'kök talep alanları farklı'

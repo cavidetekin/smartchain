@@ -491,7 +491,7 @@ class _Generator:
                     continue
                 if rec["Source"] == PLAN_SRC:
                     needs = rec["_v"] and w.explode(rec["_v"], rec["Quantity"]) or {}
-                    kind = "Üretim planı ihtiyacı"
+                    kind = "Üretim planı"   # ana hareket Üretim ihtiyacı (K-212); eşleme yönle
                 else:
                     needs = defaultdict(float)
                     for c in self.ds.rows("WorkOrderComponent"):
@@ -501,7 +501,7 @@ class _Generator:
                                 remaining = float(c.get("RequiredQuantity") or 0) - float(c.get("IssuedQuantity") or 0)
                             if remaining > 0:
                                 needs[c["MaterialId"]] += float(remaining) * rec["_share"]
-                    kind = "Üretim siparişi ihtiyacı"
+                    kind = "Üretim siparişi"
                 for c, q in needs.items():
                     if q <= EPS:
                         continue
@@ -990,11 +990,11 @@ def summary(session, today: date | None = None) -> str:
         "SELECT m.Code, t.PeriodStart, t.AllocationLevel, t.AllocationKey, t.Quantity FROM planning.PlannedAllocationTransfer t "
         "JOIN core.Material m ON m.Id = t.MaterialId AND m.VersionTo IS NULL WHERE t.PlanRunId = :r ORDER BY m.Code, t.PeriodStart"),
         ["Malzeme", "Dönem", "Seviye", "Anahtar", "Miktar"])
-    section("   Pegging'de genelden karşılanan (arz gerçek genel arz)", q(
+    section("   Pegging'de genelden karşılanan (tedarik gerçek genel tedarik)", q(
         "SELECT TOP 5 m.Code, g.SupplyMovementType, g.SupplyAllocationKey, g.DemandMovementType, g.DemandAllocationKey, g.Quantity, g.IsFromGeneral "
         "FROM planning.Pegging g JOIN core.Material m ON m.Id = g.MaterialId AND m.VersionTo IS NULL WHERE g.PlanRunId = :r AND g.IsFromGeneral = 1 ORDER BY g.Id"),
-        ["Malzeme", "Arz türü", "Arz anahtarı", "İhtiyaç türü", "İhtiyaç anahtarı", "Miktar", "Genelden"])
-    section("5 · Kullanılmayan ayrılmış arz (sahibi kapanmış ya da yok)", q(
+        ["Malzeme", "Tedarik türü", "Tedarik anahtarı", "İhtiyaç türü", "İhtiyaç anahtarı", "Miktar", "Genelden"])
+    section("5 · Kullanılmayan ayrılmış tedarik (sahibi kapanmış ya da yok)", q(
         "SELECT m.Code, t.MovementType, t.AllocationKey, t.Quantity, (SELECT ISNULL(SUM(g.Quantity), 0) FROM planning.Pegging g WHERE g.SupplyTransactionId = t.Id) "
         "FROM planning.MaterialTransaction t JOIN core.Material m ON m.Id = t.MaterialId AND m.VersionTo IS NULL WHERE t.PlanRunId = :r AND t.Direction = N'+' "
         "AND (t.AllocationKey IN (:c, :p) OR t.AllocationKey LIKE :o)", c=d.MISSING_CUSTOMER, p=d.MISSING_PROJECT, o=f"{d.MISSING_ORDER}%"),
@@ -1039,6 +1039,6 @@ def summary(session, today: date | None = None) -> str:
     out += ["", "Tutarlılık denetimleri"]
     for rid, (name, _) in named.items():
         found = checks.problems(session, rid, today)
-        out.append(f"    {name}: " + ("geçti (bakiye, talep, arz, yük ve ek mesai, pegging, uyarı)" if not found else
+        out.append(f"    {name}: " + ("geçti (bakiye, talep, tedarik, yük ve ek mesai, pegging, uyarı)" if not found else
                                       f"{len(found)} sorun: " + "; ".join(f"{p['check']}: {p['detail']}" for p in found[:5])))
     return "\n".join(out)

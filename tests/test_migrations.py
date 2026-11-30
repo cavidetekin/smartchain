@@ -161,6 +161,52 @@ def test_0082_renames_the_saved_pegging_criterion(scratch):
         engine.dispose()
 
 
+def test_0088_renames_supply_side_and_short_movement_types(scratch):
+    """K-212 (geçiş 0088): kayıtlı pegging sıralarında liste "Arz" → "Tedarik", ölçüt "Arz tarihi" → "Tedarik tarihi", İhtiyaç sırasındaki üretim
+    türleri kısa adla; plan çıktılarında tür yalnız ana hareketi "Üretim ihtiyacı" olan satırda kısalır (Üretim'in "Üretim planı"na dokunulmaz);
+    Pegging'in etiketleri sözlükte yenilenir; geri alışta hepsi eski hâline döner."""
+    assert _alembic(scratch, "upgrade", "0087").returncode == 0
+    engine = sa.create_engine(scratch)
+    crit = "SELECT Side, Seq, Criterion FROM param.PeggingCriterion ORDER BY Side, Seq"
+    moves = "SELECT MainMovement, MovementType FROM planning.MaterialTransaction ORDER BY Id"
+    peg = "SELECT SupplyMovementType, DemandMovementType FROM planning.Pegging"
+    try:
+        with engine.begin() as c:
+            sid = c.execute(sa.text("SELECT Id FROM param.ScenarioDefinition WHERE IsBase = 1")).scalar_one()
+            for side, seq, name in (("Arz", 1, "Arz tarihi"), ("Arz", 2, "Üretim planı"), ("İhtiyaç", 1, "Üretim planı ihtiyacı"), ("İhtiyaç", 2, "Üretim siparişi ihtiyacı")):
+                c.execute(sa.text("INSERT INTO param.PeggingCriterion (ScenarioDefinitionId, Side, Seq, Criterion) VALUES (:s, :side, :seq, :n)"),
+                          {"s": sid, "side": side, "seq": seq, "n": name})
+            for table in ("planning.MaterialTransaction", "planning.Pegging"):
+                c.execute(sa.text(f"ALTER TABLE {table} NOCHECK CONSTRAINT ALL"))   # deneme veritabanı: plan hesabı ve malzeme kurulmaz
+            ids = []
+            for main, kind, direction in (("Üretim", "Üretim planı", "+"), ("Üretim ihtiyacı", "Üretim planı ihtiyacı", "-"), ("Üretim ihtiyacı", "Üretim siparişi ihtiyacı", "-")):
+                ids.append(c.execute(sa.text("INSERT INTO planning.MaterialTransaction (PlanRunId, MaterialId, LocationId, Direction, MainMovement, MovementType, Quantity, "
+                                             "PeriodStart, PeriodEnd, UpdatedAt) OUTPUT inserted.Id VALUES (1, 1, 1, :d, :m, :t, 1, '2026-11-30', '2026-12-06', SYSUTCDATETIME())"),
+                                     {"d": direction, "m": main, "t": kind}).scalar_one())
+            c.execute(sa.text("INSERT INTO planning.Pegging (PlanRunId, MaterialId, LocationId, Quantity, SupplyTransactionId, DemandTransactionId, SupplyMainMovement, "
+                              "SupplyMovementType, DemandMainMovement, DemandMovementType, UpdatedAt) VALUES (1, 1, 1, 1, :a, :b, N'Üretim', N'Üretim planı', "
+                              "N'Üretim ihtiyacı', N'Üretim planı ihtiyacı', SYSUTCDATETIME())"), {"a": ids[0], "b": ids[1]})
+        up = _alembic(scratch, "upgrade", "0088")
+        assert up.returncode == 0, up.stdout + up.stderr
+        with engine.connect() as c:
+            assert [tuple(r) for r in c.execute(sa.text(crit))] == [("İhtiyaç", 1, "Üretim planı"), ("İhtiyaç", 2, "Üretim siparişi"),
+                                                                     ("Tedarik", 1, "Tedarik tarihi"), ("Tedarik", 2, "Üretim planı")]
+            assert [tuple(r) for r in c.execute(sa.text(moves))] == [("Üretim", "Üretim planı"), ("Üretim ihtiyacı", "Üretim planı"), ("Üretim ihtiyacı", "Üretim siparişi")]
+            assert tuple(c.execute(sa.text(peg)).one()) == ("Üretim planı", "Üretim planı")
+            labels = dict(c.execute(sa.text("SELECT FieldName, StandardLabel FROM adm.FieldDefinition WHERE TableName = N'Pegging' "
+                                            "AND FieldName IN (N'SupplyTransactionId', N'SupplyDocumentNo')")).all())
+            assert labels == {"SupplyTransactionId": "Tedarik", "SupplyDocumentNo": "Tedarik no"}                    # görünen adlar sözlükte de yenilendi
+        down = _alembic(scratch, "downgrade", "0087")
+        assert down.returncode == 0, down.stdout + down.stderr
+        with engine.connect() as c:
+            assert [tuple(r) for r in c.execute(sa.text(crit))] == [("Arz", 1, "Arz tarihi"), ("Arz", 2, "Üretim planı"),
+                                                                     ("İhtiyaç", 1, "Üretim planı ihtiyacı"), ("İhtiyaç", 2, "Üretim siparişi ihtiyacı")]
+            assert [r[1] for r in c.execute(sa.text(moves))] == ["Üretim planı", "Üretim planı ihtiyacı", "Üretim siparişi ihtiyacı"]
+            assert tuple(c.execute(sa.text(peg)).one()) == ("Üretim planı", "Üretim planı ihtiyacı")
+    finally:
+        engine.dispose()
+
+
 def test_0077_cleans_user_definitions_and_keeps_renamed_data(scratch):
     """K-198 (geçiş 0077): kalkan alanları kullanan kullanıcı tanımları silinir ve çıktıda listelenir; malzemedeki eski adı kullananlar yeni ada
     çevrilir; malzemede elle girilmiş değer silinir, alttaki değer geçerli olur; arzın sipariş alanları bağlı satırdan doldurulur."""

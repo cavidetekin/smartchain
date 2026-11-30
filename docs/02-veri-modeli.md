@@ -839,7 +839,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | IsActive | bit |  | Aktif mi | Aktif | ERP, yoksa kural | H | H | hata (kurallardan sonra) |
 | IsCustomAllocated | bit |  | Stok sahibine ayrılmış mı: malzeme özel alokasyonluysa ve satırda sahip (sipariş, proje ya da müşteri) varsa Evet; yüklemede hesaplanır (K-198) | Özel alokasyon | Yüklemede diğer tablolardan | H | H |  |
 | AllocationLevel | nvarchar(10) |  | Sipariş \| Proje \| Müşteri | Alokasyon seviyesi | Yüklemede diğer tablolardan | H | H |  |
-| AllocationKey | nvarchar(60) |  | Arzın ayrıldığı sahibin anahtarı; satırda ERP'nin yazdığı en detaylı sahipten: sipariş (sipariş no, satır ve alt satır dik çizgiyle; kalemsiz arzda yalnız sipariş no), proje kodu ya da müşteri kodu. Sahip sistemde bulunmasa da kapansa da anahtar kalır; lokasyon anahtara girmez; malzeme özel alokasyonlu değilse boştur (K-198) | Alokasyon anahtarı | Yüklemede diğer tablolardan | H | H |  |
+| AllocationKey | nvarchar(60) |  | Tedarikin ayrıldığı sahibin anahtarı; satırda ERP'nin yazdığı en detaylı sahipten: sipariş (sipariş no, satır ve alt satır dik çizgiyle; kalemsiz tedarikte yalnız sipariş no), proje kodu ya da müşteri kodu. Sahip sistemde bulunmasa da kapansa da anahtar kalır; lokasyon anahtara girmez; malzeme özel alokasyonlu değilse boştur (K-198) | Alokasyon anahtarı | Yüklemede diğer tablolardan | H | H |  |
 | AdditionalText1–3 | nvarchar(255) |  | Ek metin alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
 | AdditionalNumber1–2 | decimal(18,4) |  | Ek sayı alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
 | Ortak alanlar: VersionFrom, VersionTo, ImportBatchId, BusinessKey, UpdatedAt |  |  |  |  |  |  |  |  |
@@ -886,7 +886,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | IsOnHold | bit |  | Bekletilen üretim siparişi | Beklemede | ERP, yoksa kural | H | H | yok |
 | IsCustomAllocated | bit |  | Üretim siparişi sahibine ayrılmış mı: malzeme özel alokasyonluysa ve satırda sahip (sipariş, proje ya da müşteri) varsa Evet; yüklemede hesaplanır (K-198) | Özel alokasyon | Yüklemede diğer tablolardan | H | H |  |
 | AllocationLevel | nvarchar(10) |  | Sipariş \| Proje \| Müşteri | Alokasyon seviyesi | Yüklemede diğer tablolardan | H | H |  |
-| AllocationKey | nvarchar(60) |  | Arzın ayrıldığı sahibin anahtarı; satırda ERP'nin yazdığı en detaylı sahipten: sipariş (sipariş no, satır ve alt satır dik çizgiyle; kalemsiz arzda yalnız sipariş no), proje kodu ya da müşteri kodu. Sahip sistemde bulunmasa da kapansa da anahtar kalır; lokasyon anahtara girmez; malzeme özel alokasyonlu değilse boştur (K-198) | Alokasyon anahtarı | Yüklemede diğer tablolardan | H | H |  |
+| AllocationKey | nvarchar(60) |  | Tedarikin ayrıldığı sahibin anahtarı; satırda ERP'nin yazdığı en detaylı sahipten: sipariş (sipariş no, satır ve alt satır dik çizgiyle; kalemsiz tedarikte yalnız sipariş no), proje kodu ya da müşteri kodu. Sahip sistemde bulunmasa da kapansa da anahtar kalır; lokasyon anahtara girmez; malzeme özel alokasyonlu değilse boştur (K-198) | Alokasyon anahtarı | Yüklemede diğer tablolardan | H | H |  |
 | AdditionalText1–3 | nvarchar(255) |  | Ek metin alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
 | AdditionalNumber1–2 | decimal(18,4) |  | Ek sayı alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
 | Ortak alanlar: VersionFrom, VersionTo, ImportBatchId, BusinessKey, UpdatedAt |  |  |  |  |  |  |  |  |
@@ -991,7 +991,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | IsActive | bit |  | Aktif mi | Aktif | ERP, yoksa kural | H | H | hata (kurallardan sonra) |
 | IsCustomAllocated | bit |  | Satın alma satırı sahibine ayrılmış mı: malzeme özel alokasyonluysa ve satırda sahip (sipariş, proje ya da müşteri) varsa Evet; yüklemede hesaplanır (K-198) | Özel alokasyon | Yüklemede diğer tablolardan | H | H |  |
 | AllocationLevel | nvarchar(10) |  | Sipariş \| Proje \| Müşteri | Alokasyon seviyesi | Yüklemede diğer tablolardan | H | H |  |
-| AllocationKey | nvarchar(60) |  | Arzın ayrıldığı sahibin anahtarı; satırda ERP'nin yazdığı en detaylı sahipten: sipariş (sipariş no, satır ve alt satır dik çizgiyle; kalemsiz arzda yalnız sipariş no), proje kodu ya da müşteri kodu. Sahip sistemde bulunmasa da kapansa da anahtar kalır; lokasyon anahtara girmez; malzeme özel alokasyonlu değilse boştur (K-198) | Alokasyon anahtarı | Yüklemede diğer tablolardan | H | H |  |
+| AllocationKey | nvarchar(60) |  | Tedarikin ayrıldığı sahibin anahtarı; satırda ERP'nin yazdığı en detaylı sahipten: sipariş (sipariş no, satır ve alt satır dik çizgiyle; kalemsiz tedarikte yalnız sipariş no), proje kodu ya da müşteri kodu. Sahip sistemde bulunmasa da kapansa da anahtar kalır; lokasyon anahtara girmez; malzeme özel alokasyonlu değilse boştur (K-198) | Alokasyon anahtarı | Yüklemede diğer tablolardan | H | H |  |
 | AdditionalText1–3 | nvarchar(255) |  | Ek metin alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
 | AdditionalNumber1–2 | decimal(18,4) |  | Ek sayı alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
 | Ortak alanlar: VersionFrom, VersionTo, ImportBatchId, BusinessKey, UpdatedAt |  |  |  |  |  |  |  |  |
@@ -1115,14 +1115,14 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 <sub>21. Veri modeli · Parametre</sub>
 
 - Parametre · versiyonsuz · Faz 1
-- Pegging sıralama ölçütleri (K-201): senaryonun İhtiyaç sırası ve Arz sırası listeleri; her satır bir ölçüttür, sırasıyla. Ölçütler yukarıdan aşağı uygulanır. Senaryoda satır yoksa başlangıç sırası geçerlidir (`app/params/pegging.py`); ilk kayıtta listenin tamamı yazılır. Bir listede her ölçüt bir kez bulunur. Yön yalnız yönlü ölçütte doludur ("İhtiyaca en yakın" yalnız arzın Dönem ölçütünde).
+- Pegging sıralama ölçütleri (K-201): senaryonun İhtiyaç sırası ve Tedarik sırası listeleri; her satır bir ölçüttür, sırasıyla. Ölçütler yukarıdan aşağı uygulanır. Senaryoda satır yoksa başlangıç sırası geçerlidir (`app/params/pegging.py`); ilk kayıtta listenin tamamı yazılır. Bir listede her ölçüt bir kez bulunur. Yön yalnız yönlü ölçütte doludur ("İhtiyaca en yakın" yalnız Tedarik sırasının Dönem ölçütünde).
 
 | ALAN | TIP | ANAHTAR | AÇIKLAMA | ETİKET | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
 |---|---|---|---|---|---|---|---|---|
 | ScenarioDefinitionId | int | PK,FK,UK | Senaryo |  | Smartchain (parametre) | H | E |  |
-| Side | nvarchar(10) | PK,UK | İhtiyaç \| Arz | Liste | Smartchain (parametre) | H | E |  |
+| Side | nvarchar(10) | PK,UK | İhtiyaç \| Tedarik | Liste | Smartchain (parametre) | H | E |  |
 | Seq | int | PK | Sıra |  | Smartchain (parametre) | H | E |  |
-| Criterion | nvarchar(40) | UK | Ölçütün adı (Dönem, Kesin sipariş, Stok, Arz tarihi…) | Ölçüt | Smartchain (parametre) | H | E |  |
+| Criterion | nvarchar(40) | UK | Ölçütün adı (Dönem, Kesin sipariş, Stok, Tedarik tarihi…) | Ölçüt | Smartchain (parametre) | H | E |  |
 | Direction | nvarchar(20) |  | Artan \| Azalan \| İhtiyaca en yakın | Yön | Smartchain (parametre) | H | H |  |
 
 ### WarningThreshold
@@ -1853,8 +1853,8 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 
 - Plan · versiyonsuz · Faz 1 · PlanRun'a bağlı; yayınlanmış PlanRun'un satırları değişmez (K-70)
 - Malzeme hareketleri (K-202): planın bütün + ve − hareketleri tek tabloda; karar tablolarından ve ERP'den gelen arzdan türetilir, elle değişmez. Türetme `app/planning/derive.py`'dedir (K-205; motor ve fikstür ortak, yazıcı karar satırlarından sonra çağırır).
-- Ana hareket → Hareket türü: Stok (Stok · Kalitedeki stok) · Satın alma (Satın alma siparişi · Satın alma planı) · Üretim (Üretim siparişi · Üretim planı) · Talep (Kesin sipariş · Teklif · Beklemedeki sipariş · Tahmin) · Üretim ihtiyacı (Üretim siparişi ihtiyacı · Üretim planı ihtiyacı) · Transfer (Alokasyon transferi; iki satır: genelden −, özele +). Tek tanım `app/planning/movements.py`.
-- No: Üretim planı ve Satın alma planı: tedarik planı no · Üretim siparişi ve Satın alma siparişi: sipariş no · Kesin sipariş, Teklif, Beklemedeki sipariş: satış sipariş no · Üretim ihtiyacı: ihtiyacı doğuran üretimin no'su · Stok, Tahmin, Alokasyon transferi: boş.
+- Ana hareket → Hareket türü: Stok (Stok · Kalitedeki stok) · Satın alma (Satın alma siparişi · Satın alma planı) · Üretim (Üretim siparişi · Üretim planı) · Talep (Kesin sipariş · Teklif · Beklemedeki sipariş · Tahmin) · Üretim ihtiyacı (Üretim siparişi · Üretim planı) · Transfer (Alokasyon transferi; iki satır: genelden −, özele +). Tek tanım `app/planning/movements.py`. Tür adı tek başına tekil değildir: Üretim siparişi ve Üretim planı hem Üretim (+) hem Üretim ihtiyacı (−) altındadır; giriş ile ihtiyaç Ana hareketten ve Yön'den ayrılır (K-212).
+- No (ana harekete göre, K-212): Üretim ve Satın alma: planda tedarik planı no, siparişte sipariş no · Talep: satış sipariş no (Tahmin boş) · Üretim ihtiyacı: ihtiyacı doğuran üretimin no'su (planda tedarik planı no, siparişte sipariş no) · Stok ve Transfer: boş.
 
 | ALAN | TIP | ANAHTAR | AÇIKLAMA | ETİKET | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
 |---|---|---|---|---|---|---|---|---|
@@ -1865,7 +1865,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | Uom | nvarchar(10) |  | Miktarın birimi | Birim | Plan hesabı | H | H |  |
 | Direction | nvarchar(1) |  | + \| - | Yön | Plan hesabı | H | E |  |
 | MainMovement | nvarchar(20) |  | Stok \| Satın alma \| Üretim \| Talep \| Üretim ihtiyacı \| Transfer | Ana hareket | Plan hesabı | H | E |  |
-| MovementType | nvarchar(30) |  | Stok \| Kalitedeki stok \| Satın alma siparişi \| Satın alma planı \| Üretim siparişi \| Üretim planı \| Kesin sipariş \| Teklif \| Beklemedeki sipariş \| Tahmin \| Üretim siparişi ihtiyacı \| Üretim planı ihtiyacı \| Alokasyon transferi | Hareket türü | Plan hesabı | H | E |  |
+| MovementType | nvarchar(30) |  | Stok \| Kalitedeki stok \| Satın alma siparişi \| Satın alma planı \| Üretim siparişi \| Üretim planı \| Kesin sipariş \| Teklif \| Beklemedeki sipariş \| Tahmin \| Alokasyon transferi | Hareket türü | Plan hesabı | H | E |  |
 | DocumentNo | nvarchar(30) |  | Hareketin no'su; türe göre içeriği tablo açıklamasında | No | Plan hesabı | H | H |  |
 | Quantity | decimal(18,4) |  | Hareketin miktarı (işaretsiz; yön ayrı alanda) | Miktar | Plan hesabı | H | E |  |
 | PeriodStart | date |  | Dönemin ilk günü; "Dönem" etiketi (H47 2026) bundan hesaplanır | Başlangıç | Plan hesabı | H | E |  |
@@ -1926,23 +1926,23 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | LocationId | int | IX | Lokasyon |  | Plan hesabı | H | E |  |
 | Quantity | decimal(18,4) |  | Bağlanan miktar | Miktar | Plan hesabı | H | E |  |
 | Uom | nvarchar(10) |  | Miktarın birimi | Birim | Plan hesabı | H | H |  |
-| SupplyTransactionId | bigint | FK,IX | Arz hareketi (+) | Arz | Plan hesabı | H | E |  |
+| SupplyTransactionId | bigint | FK,IX | Tedarik hareketi (+) | Tedarik | Plan hesabı | H | E |  |
 | DemandTransactionId | bigint | FK,IX | İhtiyaç hareketi (−) | İhtiyaç | Plan hesabı | H | E |  |
 | ConsumingMaterialId | bigint | FK | İhtiyacı doğuran (bu malzemeyi kullanan) malzeme; nihai talepte boş | Kullanan malzeme | Plan hesabı | H | H |  |
 | PlannedDemandId | bigint | FK,IX | Bağın hizmet ettiği kök talep; boş olabilir | Kök talep | Plan hesabı | H | H |  |
 | Level | int |  | Seviye: 0 = nihai ürün | Seviye | Plan hesabı | H | H |  |
 | ParentPeggingId | bigint | FK,IX | Bir üst seviyedeki bağ | Üst bağ | Plan hesabı | H | H |  |
 | IsFromGeneral | bit |  | Özel alokasyonlu ihtiyaç genel arzdan karşılandı | Genelden | Plan hesabı | H | E | 0 |
-| SupplyMainMovement | nvarchar(20) |  | Arz hareketinin ana hareketi: Stok \| Satın alma \| Üretim \| Talep \| Üretim ihtiyacı \| Transfer | Arz ana hareketi | Plan hesabı | H | H |  |
-| SupplyMovementType | nvarchar(30) |  | Arz hareketinin türü: Stok \| Kalitedeki stok \| Satın alma siparişi \| Satın alma planı \| Üretim siparişi \| Üretim planı \| Kesin sipariş \| Teklif \| Beklemedeki sipariş \| Tahmin \| Üretim siparişi ihtiyacı \| Üretim planı ihtiyacı \| Alokasyon transferi | Arz hareket türü | Plan hesabı | H | H |  |
-| SupplyDocumentNo | nvarchar(30) |  | Arz hareketinin no'su | Arz no | Plan hesabı | H | H |  |
-| SupplyPeriodStart | date |  | Arz hareketinin döneminin ilk günü | Arz başlangıcı | Plan hesabı | H | H |  |
-| SupplyPeriodEnd | date |  | Arz hareketinin döneminin son günü | Arz bitişi | Plan hesabı | H | H |  |
-| SupplyMovementDate | date |  | Arz hareketinin tarihi | Arz hareket tarihi | Plan hesabı | H | H |  |
-| SupplyAllocationLevel | nvarchar(10) |  | Arz hareketinin alokasyon seviyesi: Sipariş \| Proje \| Müşteri | Arz alokasyon seviyesi | Plan hesabı | H | H |  |
-| SupplyAllocationKey | nvarchar(60) |  | Arz hareketinin alokasyon anahtarı | Arz alokasyon anahtarı | Plan hesabı | H | H |  |
+| SupplyMainMovement | nvarchar(20) |  | Tedarik hareketinin ana hareketi: Stok \| Satın alma \| Üretim \| Talep \| Üretim ihtiyacı \| Transfer | Tedarik ana hareketi | Plan hesabı | H | H |  |
+| SupplyMovementType | nvarchar(30) |  | Tedarik hareketinin türü: Stok \| Kalitedeki stok \| Satın alma siparişi \| Satın alma planı \| Üretim siparişi \| Üretim planı \| Kesin sipariş \| Teklif \| Beklemedeki sipariş \| Tahmin \| Alokasyon transferi | Tedarik hareket türü | Plan hesabı | H | H |  |
+| SupplyDocumentNo | nvarchar(30) |  | Tedarik hareketinin no'su | Tedarik no | Plan hesabı | H | H |  |
+| SupplyPeriodStart | date |  | Tedarik hareketinin döneminin ilk günü | Tedarik başlangıcı | Plan hesabı | H | H |  |
+| SupplyPeriodEnd | date |  | Tedarik hareketinin döneminin son günü | Tedarik bitişi | Plan hesabı | H | H |  |
+| SupplyMovementDate | date |  | Tedarik hareketinin tarihi | Tedarik hareket tarihi | Plan hesabı | H | H |  |
+| SupplyAllocationLevel | nvarchar(10) |  | Tedarik hareketinin alokasyon seviyesi: Sipariş \| Proje \| Müşteri | Tedarik alokasyon seviyesi | Plan hesabı | H | H |  |
+| SupplyAllocationKey | nvarchar(60) |  | Tedarik hareketinin alokasyon anahtarı | Tedarik alokasyon anahtarı | Plan hesabı | H | H |  |
 | DemandMainMovement | nvarchar(20) |  | İhtiyaç hareketinin ana hareketi: Stok \| Satın alma \| Üretim \| Talep \| Üretim ihtiyacı \| Transfer | İhtiyaç ana hareketi | Plan hesabı | H | H |  |
-| DemandMovementType | nvarchar(30) |  | İhtiyaç hareketinin türü: Stok \| Kalitedeki stok \| Satın alma siparişi \| Satın alma planı \| Üretim siparişi \| Üretim planı \| Kesin sipariş \| Teklif \| Beklemedeki sipariş \| Tahmin \| Üretim siparişi ihtiyacı \| Üretim planı ihtiyacı \| Alokasyon transferi | İhtiyaç hareket türü | Plan hesabı | H | H |  |
+| DemandMovementType | nvarchar(30) |  | İhtiyaç hareketinin türü: Stok \| Kalitedeki stok \| Satın alma siparişi \| Satın alma planı \| Üretim siparişi \| Üretim planı \| Kesin sipariş \| Teklif \| Beklemedeki sipariş \| Tahmin \| Alokasyon transferi | İhtiyaç hareket türü | Plan hesabı | H | H |  |
 | DemandDocumentNo | nvarchar(30) |  | İhtiyaç hareketinin no'su | İhtiyaç no | Plan hesabı | H | H |  |
 | DemandPeriodStart | date |  | İhtiyaç hareketinin döneminin ilk günü | İhtiyaç başlangıcı | Plan hesabı | H | H |  |
 | DemandPeriodEnd | date |  | İhtiyaç hareketinin döneminin son günü | İhtiyaç bitişi | Plan hesabı | H | H |  |

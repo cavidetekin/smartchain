@@ -11,11 +11,11 @@ import { moveItem, SortableList } from "../ui/SortableList";
 const TIME = [{ value: "Artan", hint: "erken önce" }, { value: "Azalan", hint: "geç önce" }];
 const C = (criterion: string, directions: { value: string; hint: string }[] = []): { criterion: string; direction: string | null; directions: { value: string; hint: string }[] } =>
   ({ criterion, direction: directions[0]?.value ?? null, directions });
-const NEED = [C("Dönem", TIME), C("Kesin sipariş"), C("Teklif"), C("Beklemedeki sipariş"), C("Tahmin"), C("Üretim siparişi ihtiyacı"), C("Üretim planı ihtiyacı"),
+const NEED = [C("Dönem", TIME), C("Kesin sipariş"), C("Teklif"), C("Beklemedeki sipariş"), C("Tahmin"), C("Üretim siparişi"), C("Üretim planı"),
               C("Öncelik grubu", [{ value: "Artan", hint: "1 önce" }, { value: "Azalan", hint: "5 önce" }]), C("İhtiyaç tarihi", TIME),
               C("Sipariş no", [{ value: "Artan", hint: "küçük numara önce" }, { value: "Azalan", hint: "büyük numara önce" }])];
 const SUPPLY = [C("Dönem", [...TIME, { value: "İhtiyaca en yakın", hint: "ihtiyacın döneminden geriye, yetmezse ileriye" }]), C("Stok"), C("Kalitedeki stok"), C("Üretim siparişi"),
-                C("Satın alma siparişi"), C("Arz tarihi", TIME), C("Üretim planı"), C("Satın alma planı"), C("Son kullanma tarihi", TIME)];
+                C("Satın alma siparişi"), C("Tedarik tarihi", TIME), C("Üretim planı"), C("Satın alma planı"), C("Son kullanma tarihi", TIME)];
 const P = (key: string, label: string, options: string[]) => ({ key, label, kind: "choice", options });
 const SECTIONS = [
   { key: "model", title: "Model", table: null, subs: [
@@ -85,12 +85,12 @@ describe("Parametreler › Pegging", () => {
     expect(within(screen.getByRole("radiogroup", { name: "Parametre başlıkları" })).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Model", "Hedefler", "Pegging", "Talep"]);
     await screen.findByRole("list", { name: "İhtiyaç sırası" });
     expect(names("İhtiyaç sırası")).toEqual(NEED.map((c) => c.criterion));
-    expect(names("Arz sırası")).toEqual(SUPPLY.map((c) => c.criterion));
+    expect(names("Tedarik sırası")).toEqual(SUPPLY.map((c) => c.criterion));
     expect(within(list("İhtiyaç sırası")).getAllByRole("listitem").map((li) => li.querySelector(".sc-sortable-no")!.textContent)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     expect(within(screen.getByRole("radiogroup", { name: "Full pegging yöntemi" })).getByRole("radio", { name: "FIFO" })).toHaveAttribute("aria-checked", "true");
     // yön yalnız yönlü ölçütte; arzda Dönem'in üç seçeneği
     expect(within(row("İhtiyaç sırası", "Kesin sipariş")).queryByRole("radiogroup")).toBeNull();
-    expect(within(row("Arz sırası", "Dönem")).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Artan", "Azalan", "İhtiyaca en yakın"]);
+    expect(within(row("Tedarik sırası", "Dönem")).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Artan", "Azalan", "İhtiyaca en yakın"]);
     expect(within(row("İhtiyaç sırası", "Dönem")).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Artan", "Azalan"]);
     expect(save()).toBeDisabled();
     expect(cancel()).toBeDisabled();
@@ -113,24 +113,24 @@ describe("Parametreler › Pegging", () => {
     expect(names("İhtiyaç sırası").slice(0, 5)).toEqual(["Dönem", "Tahmin", "Kesin sipariş", "Teklif", "Beklemedeki sipariş"]);
     expect(save()).toBeEnabled();
     expect(cancel()).toBeEnabled();
-    drag(row("Arz sırası", "Stok"), row("İhtiyaç sırası", "Dönem"));                             // listeler arası sürükleme yok
+    drag(row("Tedarik sırası", "Stok"), row("İhtiyaç sırası", "Dönem"));                             // listeler arası sürükleme yok
     expect(names("İhtiyaç sırası")[0]).toBe("Dönem");
-    expect(names("Arz sırası")[1]).toBe("Stok");
-    row("Arz sırası", "Stok").focus();
+    expect(names("Tedarik sırası")[1]).toBe("Stok");
+    row("Tedarik sırası", "Stok").focus();
     await user.keyboard("{Alt>}{ArrowDown}{/Alt}");                                              // klavye: Alt + ↓
-    expect(names("Arz sırası").slice(0, 3)).toEqual(["Dönem", "Kalitedeki stok", "Stok"]);
-    expect(row("Arz sırası", "Stok")).toHaveFocus();                                             // odak satırla birlikte gider
-    row("Arz sırası", "Arz tarihi").focus();
+    expect(names("Tedarik sırası").slice(0, 3)).toEqual(["Dönem", "Kalitedeki stok", "Stok"]);
+    expect(row("Tedarik sırası", "Stok")).toHaveFocus();                                             // odak satırla birlikte gider
+    row("Tedarik sırası", "Tedarik tarihi").focus();
     await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
-    expect(names("Arz sırası").slice(3, 6)).toEqual(["Üretim siparişi", "Arz tarihi", "Satın alma siparişi"]);
-    await user.click(within(row("Arz sırası", "Dönem")).getByRole("radio", { name: "İhtiyaca en yakın" }));
+    expect(names("Tedarik sırası").slice(3, 6)).toEqual(["Üretim siparişi", "Tedarik tarihi", "Satın alma siparişi"]);
+    await user.click(within(row("Tedarik sırası", "Dönem")).getByRole("radio", { name: "İhtiyaca en yakın" }));
     await user.click(within(screen.getByRole("radiogroup", { name: "Full pegging yöntemi" })).getByRole("radio", { name: "Talep termini" }));
     await user.click(save());
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].url).toBe("/api/parameters/pegging?scenario_id=1");
     expect(sent[0].body.method).toBe("Talep termini");
     expect(sent[0].body.need!.slice(0, 3)).toEqual([{ criterion: "Dönem", direction: "Artan" }, { criterion: "Tahmin", direction: null }, { criterion: "Kesin sipariş", direction: null }]);
-    expect(sent[0].body.supply!.map((x) => x.criterion)).toEqual(["Dönem", "Kalitedeki stok", "Stok", "Üretim siparişi", "Arz tarihi", "Satın alma siparişi", "Üretim planı", "Satın alma planı", "Son kullanma tarihi"]);
+    expect(sent[0].body.supply!.map((x) => x.criterion)).toEqual(["Dönem", "Kalitedeki stok", "Stok", "Üretim siparişi", "Tedarik tarihi", "Satın alma siparişi", "Üretim planı", "Satın alma planı", "Son kullanma tarihi"]);
     expect(sent[0].body.supply![0]).toEqual({ criterion: "Dönem", direction: "İhtiyaca en yakın" });
     expect(sent[0].body.need).toHaveLength(10);                                                  // ölçüt eklenmez, silinmez
     await waitFor(() => expect(save()).toBeDisabled());
@@ -139,12 +139,12 @@ describe("Parametreler › Pegging", () => {
 
   it("Vazgeç taslağı atar; kaydedilmemiş değişiklikle sekme değişirken uyarı", async () => {
     const { user, sent } = await open();
-    await screen.findByRole("list", { name: "Arz sırası" });
-    row("Arz sırası", "Stok").focus();
+    await screen.findByRole("list", { name: "Tedarik sırası" });
+    row("Tedarik sırası", "Stok").focus();
     await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
-    expect(names("Arz sırası")[2]).toBe("Stok");
+    expect(names("Tedarik sırası")[2]).toBe("Stok");
     await user.click(cancel());
-    expect(names("Arz sırası")[1]).toBe("Stok");
+    expect(names("Tedarik sırası")[1]).toBe("Stok");
     expect(save()).toBeDisabled();
     await user.click(within(row("İhtiyaç sırası", "Sipariş no")).getByRole("radio", { name: "Azalan" }));
     await user.click(within(screen.getByRole("radiogroup", { name: "Parametre başlıkları" })).getByRole("radio", { name: "Talep" }));
@@ -164,7 +164,7 @@ describe("Parametreler › Pegging", () => {
     expect(await tip("İhtiyaç sırası", "Dönem", "Artan")).toBe("erken önce");
     expect(await tip("İhtiyaç sırası", "Öncelik grubu", "Azalan")).toBe("5 önce");
     expect(await tip("İhtiyaç sırası", "Sipariş no", "Artan")).toBe("küçük numara önce");
-    expect(await tip("Arz sırası", "Dönem", "İhtiyaca en yakın")).toBe("ihtiyacın döneminden geriye, yetmezse ileriye");
+    expect(await tip("Tedarik sırası", "Dönem", "İhtiyaca en yakın")).toBe("ihtiyacın döneminden geriye, yetmezse ileriye");
     expect(document.querySelector(".sc-pegging")!.textContent).not.toMatch(/erken önce|yukarıdan aşağı|uygulanır/);
   });
 

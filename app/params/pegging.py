@@ -1,6 +1,6 @@
 """Pegging sıralama ölçütleri (K-201; Parametreler › Pegging): iki listenin tek tanımı, okunması ve yazılması.
 
-İki liste: **İhtiyaç sırası** (ihtiyaçlar hangi sırayla ele alınır) ve **Arz sırası** (her ihtiyaç arzı hangi sırayla tüketir). Ölçütler yukarıdan
+İki liste: **İhtiyaç sırası** (ihtiyaçlar hangi sırayla ele alınır) ve **Tedarik sırası** (her ihtiyaç tedarikleri hangi sırayla tüketir; K-212'ye kadar "Arz sırası"). Ölçütler yukarıdan
 aşağı uygulanır; yönlü ölçütte yön seçilir. Kullanıcı yalnız sırayı ve yönü değiştirir: ölçüt eklenmez, silinmez, yinelenmez.
 
 Talep türleri (Kesin sipariş · Teklif · Beklemedeki sipariş · Tahmin) Hedefler'le aynı kaynaktan üretilir (`catalog.DEMAND_TYPES`, K-196); ikinci
@@ -21,7 +21,7 @@ from . import catalog as cat
 from .service import ParamError, read_settings, save_settings
 
 TABLE = metadata.tables["param.PeggingCriterion"]
-NEED, SUPPLY = "İhtiyaç", "Arz"
+NEED, SUPPLY = "İhtiyaç", "Tedarik"   # saklanan liste adı (K-212: "Arz" → "Tedarik", geçiş 0088)
 SIDES = {"need": NEED, "supply": SUPPLY}       # API'deki alan adı → saklanan liste adı
 METHOD = "FullPeggingMethod"
 ASC, DESC, NEAREST = "Artan", "Azalan", "İhtiyaca en yakın"
@@ -51,7 +51,8 @@ def _directed(name: str, *hints: dict) -> Criterion:
     return Criterion(name, tuple((d, h) for group in hints for d, h in group.items()))
 
 
-# arz ve ihtiyaç türlerinin adları malzeme hareketlerinin tek tanımından (K-202, `app/planning/movements.py`)
+# tedarik ve ihtiyaç türlerinin adları malzeme hareketlerinin tek tanımından (K-202, `app/planning/movements.py`); ihtiyaçtaki üretim türleri
+# tedariktekilerle aynı adı taşır (K-212), listeler ayrı olduğu için karışmaz
 PRODUCTION_ORDER_NEED, PRODUCTION_PLAN_NEED = movements.PRODUCTION_ORDER_NEED, movements.PRODUCTION_PLAN_NEED
 
 # Başlangıç sırası tanımın sırasıdır (K-201 madde 4 ve 5)
@@ -65,7 +66,7 @@ CRITERIA: dict[str, tuple[Criterion, ...]] = {
     SUPPLY: (
         _directed("Dönem", _TIME, _NEAREST),
         Criterion(movements.STOCK), Criterion(movements.QUALITY_STOCK), Criterion(movements.PRODUCTION_ORDER), Criterion(movements.PURCHASE_ORDER),
-        _directed("Arz tarihi", _TIME),
+        _directed("Tedarik tarihi", _TIME),
         Criterion(movements.PRODUCTION_PLAN), Criterion(movements.PURCHASE_PLAN),
         _directed("Son kullanma tarihi", _TIME),
     ),

@@ -78,9 +78,10 @@ def test_every_movement_type_and_load(run):
 
     out = derive.derive(s, rid)
     t = s.execute(sa.text("SELECT * FROM planning.MaterialTransaction WHERE PlanRunId = :r"), {"r": rid}).mappings().all()
-    by = defaultdict(list)
+    by, need = defaultdict(list), defaultdict(list)   # tür adı ana harekette tekil (K-212): üretim ihtiyacı ayrı
     for x in t:
-        by[x["MovementType"]].append(x)
+        (need if x["MainMovement"] == mv.MAIN_PRODUCTION_NEED else by)[x["MovementType"]].append(x)
+    assert {x["Direction"] for x in sum(need.values(), [])} == {mv.MINUS} and set(need) == {mv.PRODUCTION_PLAN, mv.PRODUCTION_ORDER}
     first = periods[0].start
     assert all(x["MovementDate"] == x["PeriodStart"] for x in t)                                                  # hareket tarihi dönem başı
 
@@ -110,8 +111,8 @@ def test_every_movement_type_and_load(run):
     for comp, qty, scrap, lot in rows(s, f"SELECT ComponentMaterialId, Quantity, ISNULL(ScrapRatio, 0), ISNULL(IsLotBasedUsage, 0) FROM core.BOM WHERE Code = :c "
                                          f"AND {CUR} AND Quantity > 0", c=pv.BOMCode):
         expected[comp] += float(qty if lot else Decimal(10) * qty / pv.BaseQuantity) * (1 + float(scrap))
-    got = {x["MaterialId"]: float(x["Quantity"]) for x in by[mv.PRODUCTION_PLAN_NEED] if x["PlannedSupplyId"] == production}
-    assert got == pytest.approx(dict(expected)) and all(x["DocumentNo"] == "ÜP-000001" for x in by[mv.PRODUCTION_PLAN_NEED])
+    got = {x["MaterialId"]: float(x["Quantity"]) for x in need[mv.PRODUCTION_PLAN_NEED] if x["PlannedSupplyId"] == production}
+    assert got == pytest.approx(dict(expected)) and all(x["DocumentNo"] == "ÜP-000001" for x in need[mv.PRODUCTION_PLAN_NEED])
 
     # − Üretim siparişi ihtiyacı: siparişin kendi bileşenleri; bölünmüş siparişte miktarla orantılı (yarı yarıya)
     remaining = defaultdict(float)
@@ -120,7 +121,7 @@ def test_every_movement_type_and_load(run):
         if rem and rem > 0:
             remaining[comp] += float(rem)
     for h in halves:
-        got = {x["MaterialId"]: float(x["Quantity"]) for x in by[mv.PRODUCTION_ORDER_NEED] if x["PlannedSupplyId"] == h}
+        got = {x["MaterialId"]: float(x["Quantity"]) for x in need[mv.PRODUCTION_ORDER_NEED] if x["PlannedSupplyId"] == h}
         assert got == pytest.approx({k: v / 2 for k, v in remaining.items()})
 
     # − Talep: karşılama adedi; no satış sipariş no

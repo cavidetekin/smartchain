@@ -1,5 +1,5 @@
 // Parametreler › Pegging (K-201; fonksiyon 22): pegging'in sıralama ayarları. Üstte "Full pegging yöntemi"; altında iki ölçüt listesi yan yana:
-// "İhtiyaç sırası" (ihtiyaçlar hangi sırayla ele alınır) ve "Arz sırası" (her ihtiyaç arzı hangi sırayla tüketir). Ölçütler yukarıdan aşağı
+// "İhtiyaç sırası" (ihtiyaçlar hangi sırayla ele alınır) ve "Tedarik sırası" (her ihtiyaç tedarikleri hangi sırayla tüketir; K-212). Ölçütler yukarıdan aşağı
 // uygulanır; kullanıcı yalnız sırayı ve yönlü ölçütün yönünü değiştirir (ölçüt eklenmez, silinmez). Ölçütlerin adları, yön seçenekleri ve
 // ipuçları sunucudan gelir (tek tanım: app/params/pegging.py). Vazgeç ve Kaydet altta (K-166): tek Kaydet yöntemi ve iki listeyi birlikte yazar.
 // Bu ayarları bugün hiçbir hesap kullanmaz (pegging Aşama 10'da).

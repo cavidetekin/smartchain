@@ -514,7 +514,7 @@ export const tr = {
   // Parametreler › Pegging (K-201)
   pegging: {
     title: "Pegging",
-    lists: { need: "İhtiyaç sırası", supply: "Arz sırası" },
+    lists: { need: "İhtiyaç sırası", supply: "Tedarik sırası" },
     direction: (criterion: string) => `${criterion} yönü`,
     loading: "Yükleniyor…",
     failed: "İşlem yapılamadı.",

@@ -14,9 +14,9 @@ from app.params import catalog as cat, pegging, scenario_tables, scenarios
 
 from auth_helpers import auth, delete_users, ensure_user
 
-NEED_START = [("Dönem", "Artan"), ("Kesin sipariş", None), ("Teklif", None), ("Beklemedeki sipariş", None), ("Tahmin", None), ("Üretim siparişi ihtiyacı", None),
-              ("Üretim planı ihtiyacı", None), ("Öncelik grubu", "Artan"), ("İhtiyaç tarihi", "Artan"), ("Sipariş no", "Artan")]
-SUPPLY_START = [("Dönem", "Artan"), ("Stok", None), ("Kalitedeki stok", None), ("Üretim siparişi", None), ("Satın alma siparişi", None), ("Arz tarihi", "Artan"),
+NEED_START = [("Dönem", "Artan"), ("Kesin sipariş", None), ("Teklif", None), ("Beklemedeki sipariş", None), ("Tahmin", None), ("Üretim siparişi", None),
+              ("Üretim planı", None), ("Öncelik grubu", "Artan"), ("İhtiyaç tarihi", "Artan"), ("Sipariş no", "Artan")]
+SUPPLY_START = [("Dönem", "Artan"), ("Stok", None), ("Kalitedeki stok", None), ("Üretim siparişi", None), ("Satın alma siparişi", None), ("Tedarik tarihi", "Artan"),
                 ("Üretim planı", None), ("Satın alma planı", None), ("Son kullanma tarihi", "Artan")]
 KEYS = ("FullPeggingMethod", "CustomAllocation")
 
@@ -55,10 +55,10 @@ def test_directions_and_hints():
     assert supply["Dönem"].hints == (("Artan", "erken önce"), ("Azalan", "geç önce"), ("İhtiyaca en yakın", "ihtiyacın döneminden geriye, yetmezse ileriye"))
     assert need["Öncelik grubu"].hints == (("Artan", "1 önce"), ("Azalan", "5 önce"))
     assert need["Sipariş no"].hints == (("Artan", "küçük numara önce"), ("Azalan", "büyük numara önce"))
-    assert need["İhtiyaç tarihi"].hints == supply["Arz tarihi"].hints == supply["Son kullanma tarihi"].hints == need["Dönem"].hints
+    assert need["İhtiyaç tarihi"].hints == supply["Tedarik tarihi"].hints == supply["Son kullanma tarihi"].hints == need["Dönem"].hints
     assert "Talep termini" not in need and "Talep termini" not in supply                          # ölçüt değil (madde 9)
     directed = {s: [c.name for c in items if c.hints] for s, items in pegging.CRITERIA.items()}
-    assert directed == {pegging.NEED: ["Dönem", "Öncelik grubu", "İhtiyaç tarihi", "Sipariş no"], pegging.SUPPLY: ["Dönem", "Arz tarihi", "Son kullanma tarihi"]}
+    assert directed == {pegging.NEED: ["Dönem", "Öncelik grubu", "İhtiyaç tarihi", "Sipariş no"], pegging.SUPPLY: ["Dönem", "Tedarik tarihi", "Son kullanma tarihi"]}
     assert all(len(c.name) <= 40 for items in pegging.CRITERIA.values() for c in items) and all(len(d) <= 20 for d in (pegging.ASC, pegging.DESC, pegging.NEAREST))
 
 
@@ -66,7 +66,7 @@ def test_later_changes_to_the_definition_keep_old_lists_usable():
     """Tanıma sonradan eklenen ölçüt başlangıçtaki komşusunun ardına girer; tanımdan kalkan atılır; geçersiz yön başlangıç yönüne döner."""
     old = [("Sipariş no", "Azalan"), ("Tahmin", None), ("Kalkan ölçüt", None), ("Dönem", "Yok"), ("Kesin sipariş", None)]
     got = pegging._complete(pegging.NEED, old)
-    assert [n for n, _ in got] == ["Sipariş no", "Tahmin", "Üretim siparişi ihtiyacı", "Üretim planı ihtiyacı", "Öncelik grubu", "İhtiyaç tarihi", "Dönem",
+    assert [n for n, _ in got] == ["Sipariş no", "Tahmin", "Üretim siparişi", "Üretim planı", "Öncelik grubu", "İhtiyaç tarihi", "Dönem",
                                    "Kesin sipariş", "Teklif", "Beklemedeki sipariş"]
     assert dict(got)["Sipariş no"] == "Azalan" and dict(got)["Dönem"] == "Artan" and "Kalkan ölçüt" not in dict(got)
     assert pegging._complete(pegging.SUPPLY, SUPPLY_START) == SUPPLY_START
@@ -159,12 +159,12 @@ def test_save_order_direction_and_method_in_one_request_with_audit(db_engine, ba
     with db_engine.connect() as c:
         stored = c.execute(sa.text("SELECT Side, Seq, Criterion, Direction FROM param.PeggingCriterion WHERE ScenarioDefinitionId = :s ORDER BY Side, Seq"), {"s": base}).all()
         log = c.execute(sa.text("SELECT Action, ObjectKey, OldValue, NewValue FROM adm.AuditLog WHERE UserId = :u ORDER BY Id DESC"), {"u": people[KEY_USER]}).all()[:3]
-    assert [tuple(x) for x in stored] == [("Arz", i, n, d) for i, (n, d) in enumerate(supply, 1)] + [("İhtiyaç", i, n, d) for i, (n, d) in enumerate(need, 1)]
+    assert [tuple(x) for x in stored] == [("İhtiyaç", i, n, d) for i, (n, d) in enumerate(need, 1)] + [("Tedarik", i, n, d) for i, (n, d) in enumerate(supply, 1)]
     found = {(a, k): (o, n) for a, k, o, n in log}
     assert set(found) == {("Parametre değişikliği", "Baz · FullPeggingMethod"), ("Pegging sırası değişikliği", "Baz · İhtiyaç sırası"),
-                          ("Pegging sırası değişikliği", "Baz · Arz sırası")}
+                          ("Pegging sırası değişikliği", "Baz · Tedarik sırası")}
     assert found["Parametre değişikliği", "Baz · FullPeggingMethod"] == ('{"Value": "FIFO"}', '{"Value": "Talep termini"}')
-    old, new = found["Pegging sırası değişikliği", "Baz · Arz sırası"]
+    old, new = found["Pegging sırası değişikliği", "Baz · Tedarik sırası"]
     assert '"Dönem (Artan)"' in old and '"Dönem (İhtiyaca en yakın)"' in new and '"Stok"' in new
     # aynı içerik yeniden kaydedilirse yazılmaz, ize düşmez; yalnız verilen alan değişir
     with db_engine.connect() as c:
@@ -223,11 +223,11 @@ def test_scenario_copy_is_a_full_copy_and_engine_reads_the_lists(db_engine, base
             assert pegging.read_list(s, copy, pegging.NEED) == need and pegging.read_list(s, copy, pegging.SUPPLY) == SUPPLY_START
             # Baz'daki sonraki değişiklik kopyaya yansımaz; kopyadaki değişiklik Baz'a yansımaz
             pegging.save(s, base, {"need": body(NEED_START), "supply": body(moved(SUPPLY_START, "Stok", 0))})
-            pegging.save(s, copy, {"supply": body([(n, "Azalan" if n == "Arz tarihi" else d) for n, d in SUPPLY_START])})
+            pegging.save(s, copy, {"supply": body([(n, "Azalan" if n == "Tedarik tarihi" else d) for n, d in SUPPLY_START])})
             assert pegging.read_list(s, copy, pegging.NEED) == need
-            assert dict(pegging.read_list(s, copy, pegging.SUPPLY))["Arz tarihi"] == "Azalan" and pegging.read_list(s, base, pegging.SUPPLY)[0] == ("Stok", None)
+            assert dict(pegging.read_list(s, copy, pegging.SUPPLY))["Tedarik tarihi"] == "Azalan" and pegging.read_list(s, base, pegging.SUPPLY)[0] == ("Stok", None)
             got = loader.load_parameters(s, copy)
-            assert got.pegging.need == tuple(need) and dict(got.pegging.supply)["Arz tarihi"] == "Azalan"
+            assert got.pegging.need == tuple(need) and dict(got.pegging.supply)["Tedarik tarihi"] == "Azalan"
             assert (got.settings["FullPeggingMethod"], got.settings["CustomAllocation"]) == ("Talep termini", "Dikkate al")
             fresh = scenarios.create_copy(s, "pytest pegging kopya 2", copy, follows_base=False)["Id"]
             assert loader.load_parameters(s, fresh).pegging == got.pegging

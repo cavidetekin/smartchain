@@ -1802,8 +1802,8 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | `SafetyStockMode` | Malzeme › Güvenlik stoğu | Güvenlik stoğu | Dikkate alma · Esnek hedef · Kesin kısıt | Esnek hedef |
 | `SafetyStockBasis` | Malzeme › Güvenlik stoğu | Güvenlik stoğu ve stok gün kapsamı ikisi de doluysa | Büyük olan · Yalnız miktar · Yalnız gün | Büyük olan |
 | `SupplierSelectionRule` | Malzeme › Tedarik | Tedarikçi seçim kuralı | En kısa tedarik süresi · Öncelik | Öncelik |
-| `OpenSupplyDate` | Malzeme › Tedarik | Açık arzın tarihi | Teyit tarihi · İstenen tarih | Teyit tarihi |
-| `PastDueSupply` | Malzeme › Tedarik | Tarihi geçmiş açık arz | Bugüne çek · Plana alma | Bugüne çek |
+| `OpenSupplyDate` | Malzeme › Tedarik | Açık tedarikin tarihi | Teyit tarihi · İstenen tarih | Teyit tarihi |
+| `PastDueSupply` | Malzeme › Tedarik | Tarihi geçmiş açık tedarik | Bugüne çek · Plana alma | Bugüne çek |
 | `ResourceConstraint` | Kapasite | Kaynak kısıtı | Kısıtsız · Kısıtlı · Kısmi | Kısıtlı |
 | `UseOvertime` | Kapasite | Ek mesai | Evet · Hayır | Hayır |
 | `UseSubcontracting` | Kapasite | Fason | Evet · Hayır | Hayır |
@@ -1818,7 +1818,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | `OpenPurchaseOrders` | Plan kararlılığı | Açık satın alma siparişleri | Sabit · Öneri üret | Sabit |
 | `KeepLockedRecords` | Plan kararlılığı | Sabitlenmiş kararlar korunsun | Evet · Hayır | Evet |
 
-**Pegging (7.17, K-201; uygulandı, sürüm 0.60.0).** Parametreler'in Pegging sekmesi pegging'in sıralama ayarlarını tutar; hesap bu ayarları Aşama 10'da okur. "Full pegging yöntemi" yukarıdaki tablodadır. İki ölçüt listesi `param.PeggingCriterion`'dadır: **İhtiyaç sırası** (Dönem · Kesin sipariş · Teklif · Beklemedeki sipariş · Tahmin · Üretim siparişi ihtiyacı · Üretim planı ihtiyacı · Öncelik grubu · İhtiyaç tarihi · Sipariş no) ve **Arz sırası** (Dönem · Stok · Kalitedeki stok · Üretim siparişi · Satın alma siparişi · Arz tarihi · Üretim planı · Satın alma planı · Son kullanma tarihi). Ölçütler yukarıdan aşağı uygulanır; kullanıcı yalnız sırayı ve yönlü ölçütün yönünü (Artan · Azalan; arzda Dönem'de ayrıca İhtiyaca en yakın) değiştirir. Talep türleri Hedefler'deki türlerle aynı kaynaktandır. "Özel alokasyon" model parametresidir (Model › Çözüm); model de pegging de ona uyar.
+**Pegging (7.17, K-201; uygulandı, sürüm 0.60.0).** Parametreler'in Pegging sekmesi pegging'in sıralama ayarlarını tutar; hesap bu ayarları Aşama 10'da okur. "Full pegging yöntemi" yukarıdaki tablodadır. İki ölçüt listesi `param.PeggingCriterion`'dadır: **İhtiyaç sırası** (Dönem · Kesin sipariş · Teklif · Beklemedeki sipariş · Tahmin · Üretim siparişi · Üretim planı · Öncelik grubu · İhtiyaç tarihi · Sipariş no) ve **Tedarik sırası** (Dönem · Stok · Kalitedeki stok · Üretim siparişi · Satın alma siparişi · Tedarik tarihi · Üretim planı · Satın alma planı · Son kullanma tarihi). İki listede aynı adlı türler (Üretim siparişi, Üretim planı) kendi tarafındadır: ihtiyaçta üretim ihtiyacı, tedarikte üretim girişi (K-212). Ölçütler yukarıdan aşağı uygulanır; kullanıcı yalnız sırayı ve yönlü ölçütün yönünü (Artan · Azalan; arzda Dönem'de ayrıca İhtiyaca en yakın) değiştirir. Talep türleri Hedefler'deki türlerle aynı kaynaktandır. "Özel alokasyon" model parametresidir (Model › Çözüm); model de pegging de ona uyar.
 
 - **Model:** üretim lot kuralları (minimum lot, lot katı, maksimum lot) yalnız MILP'te uygulanır; LP'de anahtarlar pasif ve gridir, değerleri korunur. Satın alma kararı modelde süreklidir; öneri sonradan sipariş lotuna yuvarlanır (K-27).
 - **Talep:** "Plana giren talep" alt başlığında talep tipleri ayrı ayrı açılır (Kesin sipariş, Teklif, Beklemedeki sipariş, Tahmin; K-60, K-127). "En fazla gecikebilecek gün" boşsa sınırsızdır.

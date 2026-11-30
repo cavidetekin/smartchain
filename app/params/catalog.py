@@ -115,8 +115,8 @@ SECTIONS: tuple[Section, ...] = (
         )),
         Sub("tedarik", "Tedarik", (
             _c("SupplierSelectionRule", "Tedarikçi seçim kuralı", ("En kısa tedarik süresi", "Öncelik"), "Öncelik"),
-            _c("OpenSupplyDate", "Açık arzın tarihi", ("Teyit tarihi", "İstenen tarih"), "Teyit tarihi", hint="Teyit tarihi boşsa istenen tarih kullanılır."),
-            _c("PastDueSupply", "Tarihi geçmiş açık arz", ("Bugüne çek", "Plana alma"), "Bugüne çek"),
+            _c("OpenSupplyDate", "Açık tedarikin tarihi", ("Teyit tarihi", "İstenen tarih"), "Teyit tarihi", hint="Teyit tarihi boşsa istenen tarih kullanılır."),
+            _c("PastDueSupply", "Tarihi geçmiş açık tedarik", ("Bugüne çek", "Plana alma"), "Bugüne çek"),
         )),
     )),
     Section("kapasite", "Kapasite", (

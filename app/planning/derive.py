@@ -154,8 +154,8 @@ def material_transactions(session: Session, plan_run_id: int, today: date | None
             ) x(rnk, lvl, akey) WHERE x.lvl IS NOT NULL ORDER BY x.rnk) k
         WHERE f.PlanRunId = :run AND f.Quantity > 0 AND {_same_unit('f.Uom', 'f.MaterialId')}""")
 
-    # − Üretim planı ihtiyacı: ağaç (hayalet satırlar varsayılan versiyonla patlatılır; en çok 5 seviye)
-    insert("Üretim planı ihtiyacı", f"""
+    # − Üretim planı (ana hareket Üretim ihtiyacı): ağaç (hayalet satırlar varsayılan versiyonla patlatılır; en çok 5 seviye)
+    insert(f"{mv.MAIN_PRODUCTION_NEED} · {mv.PRODUCTION_PLAN_NEED}", f"""
         WITH lines AS (
             SELECT b.Code, b.ComponentMaterialId, b.Quantity, b.ComponentUom, ISNULL(b.ScrapRatio, 0) AS Scrap, ISNULL(b.IsLotBasedUsage, 0) AS Lot,
                    CASE WHEN ISNULL(b.IsPhantom, 0) = 1 OR ISNULL(cm.IsPhantom, 0) = 1 THEN 1 ELSE 0 END AS Phantom, cm.BaseUom
@@ -191,8 +191,8 @@ def material_transactions(session: Session, plan_run_id: int, today: date | None
         HAVING SUM(t.Qty) > 0
         OPTION (MAXRECURSION 10)""")
 
-    # − Üretim siparişi ihtiyacı: siparişin kendi bileşenleri; bölünmüş siparişte satırın payı
-    insert("Üretim siparişi ihtiyacı", f"""
+    # − Üretim siparişi (ana hareket Üretim ihtiyacı): siparişin kendi bileşenleri; bölünmüş siparişte satırın payı
+    insert(f"{mv.MAIN_PRODUCTION_NEED} · {mv.PRODUCTION_ORDER_NEED}", f"""
         WITH rows AS (
             SELECT s.*, s.Quantity / NULLIF(SUM(s.Quantity) OVER (PARTITION BY s.WorkOrderId), 0) AS Share
             FROM planning.PlannedSupply s
