@@ -15,7 +15,8 @@ import {
   valueLabel, valueName,
 } from "./pivotModel";
 import { RuleDialog } from "./RuleDialog";
-import { describeCondition, formatStyle, newRuleId } from "./rules";
+import { RuledValue } from "./RuleIcon";
+import { cellStyle, describeCondition, newRuleId } from "./rules";
 import type { CalculatedValue, FormatRule, ListColumn, RelatedCatalog, RelationHeading } from "./types";
 
 const T = tr.pivot;
@@ -170,7 +171,7 @@ export function PivotPanel({ pivot, columns, baseColumns, relations, usedFields,
               const text = describeCondition({ field: col.field, condition: r.condition }, one);
               return (
                 <li key={r.id}>
-                  <span className="sc-pivot-rule-swatch sc-num" style={formatStyle(r.format)} aria-hidden="true">12</span>
+                  <span className="sc-pivot-rule-swatch sc-num" style={cellStyle(r.format)} aria-hidden="true"><RuledValue format={r.format} numeric>12</RuledValue></span>
                   <button type="button" className="sc-pivot-rule-text" aria-label={T.editRule(text)} title={T.editRule(text)}
                           onClick={() => setRuleEdit({ value: v.id, rule: { ...r, field: col.field }, isNew: false })}>{text}</button>
                   <button type="button" className="sc-tool-btn" aria-label={T.removeRule(text)} title={T.removeRule(text)}

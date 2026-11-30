@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { contrast, isHex, READABLE, suggestText } from "../ui/contrast";
 import { DEFAULT_TEXT, PRODUCT_COLORS, STANDARD_COLORS, THEME_GRID } from "../ui/palette";
 import {
-  activeRules, canUseFieldRef, cellFormat, dropRule, formatStyle, iconColor, moveRule, newRuleId, refCandidates, textColor,
+  activeRules, canUseFieldRef, cellFormat, cellStyle, dropRule, formatStyle, iconColor, isBadge, moveRule, newRuleId, refCandidates, textColor,
 } from "./rules";
 import { COLUMNS } from "./testBackend";
 import type { FormatRule, Row } from "./types";
@@ -66,6 +66,16 @@ describe("hücre biçimi ve liste", () => {
     expect(cellFormat(rules, row([]), "Name")).toBeNull();
     expect(cellFormat(moveRule(rules, "b", -1), row(["a", "b"]), "SafetyStock")?.format.fill).toBe("#222222");  // sıra
     expect(cellFormat(rules.filter((x) => x.id !== "a"), row(["a", "b"]), "SafetyStock")?.format.fill).toBe("#222222");  // silinen düşer
+  });
+
+  it("rozet (K-211): boyama zemini veren kuralınki; rozette hücre boyanmaz, zeminsiz rozet yok", () => {
+    const badge = [r("a", "SafetyStock", { fill: "#111111", paint: "badge" }), r("b", "SafetyStock", { fill: "#222222", bold: true })];
+    expect(cellFormat(badge, row(["a", "b"]), "SafetyStock")?.format).toEqual({ fill: "#111111", paint: "badge", bold: true });
+    expect(cellFormat(badge, row(["b"]), "SafetyStock")?.format).toEqual({ fill: "#222222", bold: true });
+    expect(cellFormat(moveRule(badge, "b", -1), row(["a", "b"]), "SafetyStock")?.format.paint).toBeUndefined();   // üstteki zemin hücre
+    expect(cellStyle({ fill: "#111111", paint: "badge", bold: true })).toEqual({});
+    expect(cellStyle({ fill: "#111111", bold: true })).toEqual(formatStyle({ fill: "#111111", bold: true }));
+    expect(isBadge({ paint: "badge" })).toBe(false);
   });
 
   it("yazı rengi seçilmemişse zemine göre okunur renk; seçilmişse dokunulmaz (K-96)", () => {

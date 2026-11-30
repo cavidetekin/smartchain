@@ -77,7 +77,7 @@ def describe_rule(rule: dict, label: str, labels: dict[str, str], decimals: int 
     else:
         cond = describe_filter({**c, "field": rule["field"]}, label, decimals, percent).split(": ", 1)[1]
     f = rule["format"]
-    parts = ([f"zemin {f['fill']}"] if f.get("fill") else []) + ([f"yazı {f['color']}"] if f.get("color") else [])         + (["kalın"] if f.get("bold") else []) + ([f"ikon {ICON_NAMES[f['icon']]}"] if f.get("icon") else [])
+    parts = ([f"zemin {f['fill']}"] if f.get("fill") else []) + ([f"yazı {f['color']}"] if f.get("color") else [])         + (["kalın"] if f.get("bold") else []) + ([f"ikon {ICON_NAMES[f['icon']]}"] if f.get("icon") else [])         + (["rozet → hücre"] if f.get("paint") == "badge" else [])  # Excel'de rozet hücre boyamasıdır (K-211)
     return f"{label}: {cond} → {', '.join(parts)}"
 
 

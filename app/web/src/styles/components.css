@@ -420,6 +420,9 @@
 .sc-table-grid tfoot td.is-pinned, .sc-table-grid tfoot td.sc-table-rowmenu { z-index: 3; background: var(--table-group-1-bg); }
 .sc-table-grid tfoot td.sc-table-check { padding: 0; }
 .sc-ttotal-head { white-space: nowrap; }
+/* Koşullu biçimde rozet (K-211): yalnız değer, yuvarlak köşeli etiket; renk kuraldan (satır içi stil), satır yüksekliğine sığar, uzun değer kesilir */
+.sc-rule-badge { display: inline-block; max-width: 100%; padding: 0 var(--space-2); overflow: hidden; border-radius: 999rem; line-height: 1.4;
+  text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
 /* Pencere (ui/Dialog) */
 .sc-dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--backdrop); }
 .sc-dialog { display: flex; flex-direction: column; gap: var(--space-4); width: min(29.2308rem, calc(100vw - 2rem));

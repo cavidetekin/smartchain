@@ -184,6 +184,8 @@ export interface RuleFormat {
   icon?: RuleIcon;
   /** İkonun rengi (yoksa ikonun varsayılan rengi; Excel'de ikon hücrenin yazı rengiyle). */
   icon_color?: string;
+  /** Boyama (K-211): "badge" yalnız değer, yuvarlak köşeli etiket; yoksa hücre. Yalnız zeminle; Excel'de hücre. */
+  paint?: "badge";
 }
 
 export interface RuleSpec {

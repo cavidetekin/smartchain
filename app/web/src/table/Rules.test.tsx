@@ -262,6 +262,47 @@ describe("biçim: otomatik yazı rengi, ikon rengi ve yeri", () => {
   });
 });
 
+describe("boyama: Hücre · Rozet (K-211)", () => {
+  it("Rozet yalnız zemin seçiliyken; önizleme ve hücrede yalnız değer boyanır, ikon rozetin dışında; zemin kalkınca Hücre'ye döner", async () => {
+    await openTable();
+    await screen.findByText("M-0");
+    const dialog = await newRuleFrom("Güvenlik stoğu");
+    const paint = within(dialog).getByRole("radiogroup", { name: "Boyama" });
+    expect(within(paint).getByRole("radio", { name: "Hücre" })).toHaveAttribute("aria-checked", "true");
+    expect(within(paint).getByRole("radio", { name: "Rozet" })).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText("Değer"), "100");
+    await userEvent.tab();
+    await pickColor("Zemin", "Açık kiremit #f7dcd5");
+    await userEvent.click(within(paint).getByRole("radio", { name: "Rozet" }));
+    const preview = within(dialog).getByTestId("rule-preview");
+    expect(preview.style.backgroundColor).toBe("");
+    expect(preview.querySelector(".sc-rule-badge")).toHaveStyle({ backgroundColor: "#f7dcd5" });
+    await userEvent.click(within(dialog).getByRole("radiogroup", { name: "İkon" }).querySelectorAll("button")[3] as HTMLElement);   // uyarı
+    await userEvent.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(cell(0).querySelector(".sc-rule-badge")).not.toBeNull());
+    expect(cell(0).style.backgroundColor).toBe("");
+    expect(cell(0).querySelector(".sc-rule-badge")).toHaveStyle({ backgroundColor: "#f7dcd5" });
+    const ruled = cell(0).querySelector(".sc-ruled")!;
+    expect(ruled.firstElementChild).toHaveClass("sc-rule-icon");                         // ikon rozetin dışında, başta
+    expect(ruled.querySelector(".sc-ruled-value > .sc-rule-badge")).not.toBeNull();
+    const panel = await openPanel("Güvenlik stoğu");
+    expect(panel.querySelector(".sc-rule-sample .sc-rule-badge")).not.toBeNull();       // listedeki örnek de rozet
+    await userEvent.click(within(panel).getByRole("button", { name: /Güvenlik stoğu > 100 kuralını düzenle/ }));
+    const edit = await screen.findByRole("dialog", { name: "Biçim kuralını düzenle" });
+    expect(within(within(edit).getByRole("radiogroup", { name: "Boyama" })).getByRole("radio", { name: "Rozet" })).toHaveAttribute("aria-checked", "true");
+    await pickColor("Zemin", "Renksiz");
+    const after = within(edit).getByRole("radiogroup", { name: "Boyama" });
+    expect(within(after).getByRole("radio", { name: "Hücre" })).toHaveAttribute("aria-checked", "true");
+    expect(within(after).getByRole("radio", { name: "Rozet" })).toBeDisabled();
+  });
+
+  it("kayıtlı rozet kuralı görünümle gelir; gövdede paint", async () => {
+    await openWithRules([rule("a", { op: "gt", value: 100 }, { fill: "#f7dcd5", paint: "badge" })]);
+    await waitFor(() => expect(cell(0).querySelector(".sc-rule-badge")).toHaveStyle({ backgroundColor: "#f7dcd5" }));
+    expect(cell(0).style.backgroundColor).toBe("");
+  });
+});
+
 describe("sıra, öncelik, aç/kapa, sil, etki", () => {
   const RULES = [
     rule("a", { op: "gt", value: 100 }, { fill: "#f7dcd5" }),

@@ -159,6 +159,8 @@ def test_percent_descriptions():
     assert describe.describe_filter({"op": "between", "min": 0.01, "max": 0.1}, "Fire oranı", 2, True) == "Fire oranı: %1,00–%10,00"
     rule = {"field": "ScrapRatio", "condition": {"op": "gt", "value": 0.05}, "format": {"bold": True}}
     assert describe.describe_rule(rule, "Fire oranı", {}, 2, True) == "Fire oranı: > %5,00 → kalın"
+    badge = {**rule, "format": {"fill": "#f4cfc4", "paint": "badge"}}   # rozet Excel'de hücre boyamasıdır (K-211)
+    assert describe.describe_rule(badge, "Fire oranı", {}, 2, True) == "Fire oranı: > %5,00 → zemin #f4cfc4, rozet → hücre"
 
 
 def test_describe_texts_are_turkish():

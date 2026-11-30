@@ -81,6 +81,7 @@ export function cellFormat(active: FormatRule[], row: Row | undefined, field: st
     for (const p of PROPS) {
       if (format[p] === undefined && r.format[p] !== undefined && r.format[p] !== false) {
         (format as Record<string, unknown>)[p] = r.format[p];
+        if (p === "fill" && r.format.paint === "badge") format.paint = "badge";   // boyama zemini veren kuralınki (K-211)
       }
     }
   }
@@ -135,7 +136,13 @@ export function textColor(format: RuleFormat): string | undefined {
   return c;
 }
 
-/** Biçimin satır içi stili (hücre, önizleme ve liste örneği aynı yerden). */
+/** Rozet mi (K-211): yalnız zeminle. */
+export const isBadge = (format: RuleFormat | undefined): boolean => Boolean(format?.fill && format.paint === "badge");
+
+/** Hücrenin (önizleme ve örnek kutusunun) satır içi stili: rozette hücre boyanmaz, biçim değerin etiketindedir (RuledValue). */
+export const cellStyle = (format: RuleFormat) => (isBadge(format) ? {} : formatStyle(format));
+
+/** Biçimin satır içi stili (hücre, rozet, önizleme ve liste örneği aynı yerden). */
 export function formatStyle(format: RuleFormat): { backgroundColor?: string; color?: string; fontWeight?: string } {
   const color = textColor(format);
   return {

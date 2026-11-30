@@ -441,6 +441,16 @@ describe("hesaplanan değer, değerin kuralı, Excel ve varsayılan hesaplama (7
     expect(ruled[0]).toHaveStyle({ backgroundColor: "#f7dcd5" });
   });
 
+  it("rozet kuralı (K-211): pivot hücresinde yalnız değer boyanır, hücre zemini boş", async () => {
+    const badge = { ...CALC, values: [...SUMS.values, { ...CALC.values[2], rules: [{ ...RULE, format: { ...RULE.format, paint: "badge" as const } }] }] };
+    await open(viewWith(badge));
+    const table = await screen.findByRole("table", { name: "Pivot" }, { timeout: 5000 });
+    await within(table).findByText("MUS-A");
+    const ruled = table.querySelector<HTMLElement>("td.is-ruled")!;
+    expect(ruled.style.backgroundColor).toBe("");
+    expect(ruled.querySelector(".sc-rule-badge")).toHaveStyle({ backgroundColor: "#f7dcd5" });
+  });
+
   it("panelden: hesaplanan değer formu; kural penceresinde ikon ve alan karşılaştırması yok; yüzde eşik oran olarak; Toplamlara da uygula; işlenen çıkınca düşer", async () => {
     const { user, last } = await open(viewWith(SUMS));
     await within(await screen.findByRole("table", { name: "Pivot" }, { timeout: 5000 })).findByText("MUS-A");

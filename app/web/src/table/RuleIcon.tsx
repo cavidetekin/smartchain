@@ -5,7 +5,7 @@
 import { ArrowDown, ArrowUp, Check, Circle, Flag, type LucideIcon, Star, Triangle, X } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { iconColor } from "./rules";
+import { formatStyle, iconColor, isBadge } from "./rules";
 import type { RuleFormat, RuleIcon } from "./types";
 
 const ICONS: Record<RuleIcon, LucideIcon> = {
@@ -22,14 +22,16 @@ export function RuleIconView({ name, color, label }: { name: RuleIcon; color?: s
   );
 }
 
-/** Hücre içeriği: ikon varsa değerin ters tarafında (sayıda başta, metin ve tarihte sonda). */
+/** Hücre içeriği: ikon varsa değerin ters tarafında (sayıda başta, metin ve tarihte sonda). Rozette (K-211) değer zemin, yazı rengi ve kalınla
+ *  yuvarlak köşeli etikettedir; ikon etiketin dışında kalır. */
 export function RuledValue({ format, numeric, children }: { format: RuleFormat | undefined; numeric: boolean; children: ReactNode }) {
-  if (!format?.icon) return <>{children}</>;
+  const value = isBadge(format) ? <span className="sc-rule-badge" style={formatStyle(format!)}>{children}</span> : children;
+  if (!format?.icon) return <>{value}</>;
   const icon = <RuleIconView name={format.icon} color={iconColor(format)} />;
   return (
     <span className={`sc-ruled${numeric ? " is-start" : " is-end"}`}>
       {numeric && icon}
-      <span className="sc-ruled-value">{children}</span>
+      <span className="sc-ruled-value">{value}</span>
       {!numeric && icon}
     </span>
   );

@@ -7,7 +7,7 @@ import { type DragEvent, type KeyboardEvent, type Ref, useState } from "react";
 import { tr } from "../i18n/tr";
 import { Button } from "../ui";
 import { RuledValue } from "./RuleIcon";
-import { describeCondition, dropRule, formatStyle, moveRule } from "./rules";
+import { cellStyle, describeCondition, dropRule, moveRule } from "./rules";
 import { type FormatRule, type ListColumn, MAX_RULES } from "./types";
 
 const T = tr.table;
@@ -69,7 +69,7 @@ export function RulesPanel({ ref, rules, columns, visible, onChange, onEdit, onA
                   <span className="sc-rule-field">{col?.label ?? r.field}</span> {describeCondition(r, byField)}
                   {hidden && <span className="sc-tag sc-rule-tag">{T.ruleHidden}</span>}
                 </span>
-                <span className="sc-rule-sample" style={formatStyle(r.format)}>
+                <span className="sc-rule-sample" style={cellStyle(r.format)}>
                   <RuledValue format={r.format} numeric><span className="sc-num">1.234</span></RuledValue>
                 </span>
                 <button type="button" className="sc-tool-btn" aria-label={T.ruleEdit(label)} onClick={() => onEdit(r)}>

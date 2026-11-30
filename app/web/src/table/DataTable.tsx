@@ -39,7 +39,7 @@ import { bucketLabel } from "../ui/chart/chartOption";
 import { type CellEditing, type EditorSpec, type PasteCell, parseClipboard } from "./cellEditing";
 import { ChartPane } from "./ChartPane";
 import {
-  activeRules, cellFormat, describeRule, formatStyle, newRuleId, RULE_OPS, ruleKind, toRequestRule,
+  activeRules, cellFormat, cellStyle, describeRule, newRuleId, RULE_OPS, ruleKind, toRequestRule,
 } from "./rules";
 import { RulesPanel } from "./RulesPanel";
 import {
@@ -398,7 +398,7 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
         const content = row ? (cellRender?.[col.field] ? cellRender[col.field](row[col.field], row) : formatCell(col, row[col.field], row)) : null;
         const classes = [className, row && cellClass?.(col.field, row), editable ? "is-editable" : "", isCursor ? "is-cursor" : "", open ? "is-editing" : ""];
         return (
-          <td key={col.field} className={classes.filter(Boolean).join(" ") || undefined} style={cf ? { ...style, ...formatStyle(cf.format) } : style}
+          <td key={col.field} className={classes.filter(Boolean).join(" ") || undefined} style={cf ? { ...style, ...cellStyle(cf.format) } : style}
               title={cf ? T.ruleCellHint(cf.rules.map((r) => ruleText.get(r.id)).join("; ")) : undefined}
               {...(edit || onMenu ? { "data-cell": `${index}|${col.field}` } : {})}
               {...(edit ? {

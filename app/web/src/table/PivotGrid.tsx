@@ -6,7 +6,8 @@ import { type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEv
 
 import { ApiError } from "../api/client";
 import { tr } from "../i18n/tr";
-import { formatStyle } from "./rules";
+import { RuledValue } from "./RuleIcon";
+import { cellStyle, formatStyle } from "./rules";
 import { useShell } from "../shell/ShellContext";
 import { Alert, Button } from "../ui";
 import { type ChartSelection } from "../ui/chart/chartModel";
@@ -297,8 +298,8 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
     const own = rowFormats[k];
     return (
       <td key={`${s}-${k}`} className={`sc-num${row.total || c.total ? " is-total" : ""}${mixed ? " is-mixed" : ""}${starts[s] && (valuesOnRows || k === 0) ? " is-group-start" : ""}${format ? " is-ruled" : ""}${own ? " is-formatted" : ""}`}
-          title={mixed ? tr.table.mixedUnits : undefined} style={format || own ? { ...own, ...(format ? formatStyle(format) : {}) } : undefined}>
-        {formatPivotCell(value, data.values[k], overrides[k])}
+          title={mixed ? tr.table.mixedUnits : undefined} style={format || own ? { ...own, ...(format ? cellStyle(format) : {}) } : undefined}>
+        <RuledValue format={format} numeric>{formatPivotCell(value, data.values[k], overrides[k])}</RuledValue>
       </td>
     );
   };

@@ -56,6 +56,7 @@ class RuleFormat(BaseModel):
     bold: bool = False
     icon: Literal["arrow_up", "arrow_down", "dot", "warning", "check", "cross", "flag", "star"] | None = None
     icon_color: str | None = Field(default=None, pattern=HEX_COLOR)  # ekranda ikonun rengi; Excel'de yazı rengi
+    paint: Literal["badge"] | None = None  # boyama (K-211): rozet, yalnız zeminle; boş = hücre; Excel'de hücre
 
     @field_validator("fill", "color", "icon_color")
     @classmethod
@@ -66,6 +67,8 @@ class RuleFormat(BaseModel):
     def _some(self):
         if not (self.fill or self.color or self.bold or self.icon):
             raise ValueError("En az bir biçim seçilmeli (zemin, yazı rengi, kalın ya da ikon)")
+        if self.paint and not self.fill:  # rozet zeminsiz olmaz (K-211): hücreye döner
+            self.paint = None
         return self
 
 

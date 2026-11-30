@@ -235,6 +235,19 @@ def test_rules_saved_with_view(api, users):
     assert got["definition"]["rules"][2]["condition"] == {"op": "always"}
 
 
+def test_badge_paint_saved_with_view_and_needs_fill(api, users):
+    """Rozet (K-211): `paint: badge` zeminle saklanır; zeminsiz rozet hücreye döner; boyama tek başına biçim sayılmaz."""
+    badge = {**RULES[0], "id": "b1", "format": {"fill": "#F4CFC4", "paint": "badge"}}
+    bare = {**RULES[1], "id": "b2", "format": {"bold": True, "paint": "badge"}}
+    v = create(api, users[0], "pytest Rozet", {**VIEW, "rules": [badge, bare]})
+    got = next(x for x in listed(api, users[0])["views"] if x["id"] == v["id"])["definition"]["rules"]
+    assert got[0]["format"]["fill"] == "#f4cfc4" and got[0]["format"]["paint"] == "badge"
+    assert got[1]["format"].get("paint") is None
+    r = api.post("/api/materials/views", headers=auth(users[0]),
+                 json={"name": "pytest Rozet yalnız", "definition": {**VIEW, "rules": [{**RULES[0], "format": {"paint": "badge"}}]}})
+    assert r.status_code == 422
+
+
 @pytest.mark.parametrize("rules, field", [
     ([{**RULES[0], "format": {}}], "body.definition.rules.0.format"),
     ([{**RULES[0], "format": {"fill": "red"}}], "body.definition.rules.0.format.fill"),

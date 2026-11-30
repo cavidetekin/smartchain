@@ -12,7 +12,7 @@ import { ColorPicker } from "../ui/ColorPicker";
 import { FieldSelect } from "../ui/FieldSelect";
 import { valueLabel } from "./filters";
 import { RuledValue, RuleIconView } from "./RuleIcon";
-import { canUseFieldRef, formatStyle, iconColor, RULE_OPS, refCandidates, ruleKind } from "./rules";
+import { canUseFieldRef, cellStyle, iconColor, RULE_OPS, refCandidates, ruleKind } from "./rules";
 import { type FormatRule, type ListColumn, type RelatedCatalog, type RelationHeading, RULE_ICONS, type RuleCondition, type RuleFormat, type RuleIcon, type RuleOp } from "./types";
 
 const T = tr.table;
@@ -155,6 +155,7 @@ export function RuleDialog({ rule, isNew, columns: given, plain, only, fieldPick
       ...(format.fill ? { fill: format.fill } : {}), ...(format.color ? { color: format.color } : {}),
       ...(format.bold ? { bold: true } : {}), ...(format.icon ? { icon: format.icon } : {}),
       ...(format.icon && format.icon_color ? { icon_color: format.icon_color } : {}),
+      ...(!only && format.fill && format.paint === "badge" ? { paint: "badge" as const } : {}),   // rozet yalnız zeminle (K-211)
     };
     onSave({ ...rule, field, condition, format: clean });
   };
@@ -196,10 +197,14 @@ export function RuleDialog({ rule, isNew, columns: given, plain, only, fieldPick
       <fieldset className="sc-rule-format">
         <legend className="sc-field-label">{T.ruleFormat}</legend>
         <div className="sc-rule-grid">
-          <ColorPicker label={T.ruleFill} value={format.fill} onChange={(fill) => setFormat({ ...format, fill })} />
+          <ColorPicker label={T.ruleFill} value={format.fill} onChange={(fill) => setFormat({ ...format, fill, ...(fill ? {} : { paint: undefined }) })} />
           <ColorPicker label={T.ruleColor} value={format.color} onChange={(color) => setFormat({ ...format, color })} />
         </div>
         <Checkbox label={T.ruleBold} checked={Boolean(format.bold)} onChange={(bold) => setFormat({ ...format, bold })} />
+        <Segment<"cell" | "badge"> label={T.rulePaint} value={format.fill && format.paint === "badge" ? "badge" : "cell"}
+                                   onChange={(v) => setFormat({ ...format, paint: v === "badge" ? "badge" : undefined })}
+                                   options={[{ value: "cell", label: T.rulePaintCell },
+                                             { value: "badge", label: <span title={format.fill ? undefined : T.rulePaintNeedsFill}>{T.rulePaintBadge}</span>, disabled: !format.fill }]} />
         {!plain && (
           <Segment<RuleIcon | "none"> label={T.ruleIcon} value={format.icon ?? "none"}
                                       onChange={(v) => setFormat({ ...format, icon: v === "none" ? undefined : v })}
@@ -215,7 +220,7 @@ export function RuleDialog({ rule, isNew, columns: given, plain, only, fieldPick
 
       <div className="sc-field">
         <span className="sc-field-label">{T.rulePreview}</span>
-        <div className={`sc-rule-preview${kind === "number" ? " is-num" : ""}`} data-testid="rule-preview" style={formatStyle(format)}>
+        <div className={`sc-rule-preview${kind === "number" ? " is-num" : ""}`} data-testid="rule-preview" style={cellStyle(format)}>
           <RuledValue format={format} numeric={kind === "number"}>
             <span className={kind === "text" || kind === "bool" ? undefined : "sc-num"}>{sample}</span>
           </RuledValue>
