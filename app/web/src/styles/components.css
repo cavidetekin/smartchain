@@ -274,6 +274,7 @@
 .sc-pivot-grid .is-total { font-weight: var(--fw-semibold); }
 .sc-pivot-grid tbody tr.is-total th, .sc-pivot-grid tbody tr.is-total td, .sc-pivot-grid tbody td.is-total { background: var(--lead-50); }
 .sc-pivot-grid td.is-mixed { color: var(--text-muted); }
+/* vurgulu sütun (K-213; ör. detayda seçilen dönem): açık indigo zemin ve ince kenar; kural boyaması üstünde kalır */
 .sc-pivot-grid .is-pinned-last { box-shadow: inset -1px 0 0 var(--table-head-border); }
 /* Satır alanı hücrelerinin birleşmesi (K-186): hücre grubu boyunca uzanır, değer üstte ve kaydırırken başlığın altında görünür kalır
    (overflow: clip: yapışkan yazı ızgaranın kaydırmasına göre yapışır; hidden olsaydı hücrenin içinde kalırdı). */
@@ -1202,6 +1203,11 @@ tr.is-clickable { cursor: pointer; }
 .sc-gantt-th.is-today { box-shadow: inset 0 -2px 0 var(--indigo-500); }
 /* satır başlığı: solda sabit sütunlar (genişlik ayarda; kenarı sürüklenerek değişir), sütunda isteğe bağlı alt satır */
 .sc-gantt-rh { position: sticky; left: 0; z-index: 3; display: flex; flex: none; box-sizing: border-box; min-width: 0; border-right: 1px solid var(--line); background: var(--surface); }
+/* satır başlığına tık satırın bütün kutularını seçer (K-213 madde 12); seçili satır açık indigo, solda indigo çizgi */
+.sc-gantt-rh.is-pickable { cursor: pointer; }
+.sc-gantt-rh.is-pickable:hover { background: var(--lead-50); }
+.sc-gantt-rh.is-picked, .sc-gantt-rh.is-picked:hover { background: var(--indigo-50); box-shadow: inset 2px 0 0 var(--indigo-500); }
+.sc-gantt-rh.is-pickable:focus-visible { outline: 2px solid var(--indigo-500); outline-offset: -2px; }
 .sc-gantt-rh-cell { position: relative; display: flex; flex: none; flex-direction: column; box-sizing: border-box; min-width: 0; padding: 0 var(--space-3); }
 .sc-gantt-rh-cell + .sc-gantt-rh-cell { border-left: 1px solid var(--lead-100); }
 .sc-gantt-corner .sc-gantt-rh-cell { justify-content: center; }

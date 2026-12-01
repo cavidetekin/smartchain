@@ -18,12 +18,12 @@ from sqlalchemy.orm import Session
 
 from ..errors import DB_UNAVAILABLE, AppError
 from ..lists.definition import ListDefinition, field_title
-from ..lists import chart as chart_query, pivot as pivot_query, relations
+from ..lists import chart as chart_query, pivot as pivot_query, presets, relations
 from ..lists.query import Builder, ListQueryError
 from ..lists.request import (AbovePane, 
-    PIVOT_VALUE_WIDTH, AggSpec, ChartDefinition, DefaultViewRequest, FilterItem, FormatRule, PivotDefinition, StandardUpdate, ViewCreate, ViewDefinition, ViewUpdate,
+    PIVOT_VALUE_WIDTH, AggSpec, ChartDefinition, DefaultViewRequest, FilterItem, FormatRule, PivotDefinition, StandardUpdate, ViewCreate, ViewDefinition, ViewPresetUpdate, ViewUpdate,
 )
-from ..repositories import audit, lists as list_repo, views as repo
+from ..repositories import audit, lists as list_repo, presets as preset_repo, views as repo
 from ..permissions import ADMIN, SYSTEM_OWNER, Access
 from . import authz, gantt as gantt_service, lists as list_service
 from .auth import CurrentUser
@@ -37,14 +37,24 @@ STANDARD_CHANGED = "Standart görünüm değiştirildi"
 STANDARD_RESET = "Standart görünüm ürün hâline döndü"
 STANDARD_EDITORS = (SYSTEM_OWNER, ADMIN)
 STANDARD_FORBIDDEN = "Standart görünümü yalnız System owner ve Admin değiştirebilir."
-SCOPES = ("gantt",)
+PRESET_OBJECT = "ViewPreset"
+PRESET_CHANGED = "Hazır görünüm değiştirildi"
+PRESET_RESET = "Hazır görünüm ürün hâline döndü"       # AuditLog.Action en çok 40
+PRESET_FORBIDDEN = "Hazır görünümü yalnız System owner değiştirebilir."
+
+
+def _scope_ok(defn: ListDefinition, scope: str) -> bool:
+    """`gantt` (Planlama › Gantt) Gantt'ı olan satır listelerinde; öteki kapsamlar kayıtlı listelerinde (K-213, `lists/presets.py`)."""
+    if scope == presets.GANTT_SCOPE:
+        return gantt_service.has_gantt(defn.name)
+    return defn.name in presets.SCOPES.get(scope, ())
 
 
 def key_of(defn: ListDefinition, scope: str | None) -> str:
-    """Görünümlerin saklandığı anahtar: liste adı, kapsamlıysa `<liste>#<kapsam>` (K-208)."""
+    """Görünümlerin saklandığı anahtar: liste adı, kapsamlıysa `<liste>#<kapsam>` (K-208, K-213)."""
     if scope is None:
         return defn.name
-    if scope not in SCOPES or (scope == "gantt" and not gantt_service.has_gantt(defn.name)):
+    if not _scope_ok(defn, scope):
         raise AppError("validation", "Girilen bilgiler geçersiz.", 422, [{"field": "scope", "problem": "Bu tablo için geçersiz görünüm kapsamı."}])
     return f"{defn.name}#{scope}"
 
@@ -386,6 +396,8 @@ def list_views(session: Session | None, defn: ListDefinition, user_id: int, role
         default = repo.read_default(session, user_id, key)
         return {"views": views, "default_view_id": default if any(v["id"] == default for v in views) else None,
                 "standard": _standard_out(b, standard, session), "can_edit_standard": role in STANDARD_EDITORS,
+                # hazır görünümler (K-213): kapsamın seçicisinin başında, sırasıyla; kullanıcının varsayılanı yoksa ilki açılır
+                "presets": [_preset_out(session, defn, p, user_id) for p in presets.listed(key)], "can_edit_presets": role == SYSTEM_OWNER,
                 # Görünümlerin kullandığı ilişkili alanların kolon bilgisi (K-182): tablo açılırken ek istek gerekmez
                 "related_columns": [c for c in b.columns.values() if c.get("related")]}
     return _run(session, user_id, work)
@@ -477,6 +489,70 @@ def reset_standard(session: Session | None, defn: ListDefinition, user: CurrentU
             audit.write_audit(session, STANDARD_RESET, user.id, VIEW_OBJECT, f"{key} · Standart", {"list": defn.name, **({"scope": scope} if scope else {})})
         session.commit()
     _run(session, user.id, work)
+
+
+# --- hazır görünümler (K-213) -------------------------------------------------------------------------------------------------------------
+def _preset_data(session: Session, preset: presets.Preset, user_id: int | None) -> tuple[dict, dict | None]:
+    """Hazır görünümün içeriği: System owner'ın düzenlediği ya da ürün varsayılanı. 0087'den kalan satır yalnız Gantt ayarıdır: ürün varsayılanının
+    Gantt'ının yerine geçer."""
+    product = presets.product(preset.name, presets.PresetContext(session, gantt_service.scenario_or_none(session, user_id)))
+    row = preset_repo.get_preset(session, preset.name)
+    if row is None:
+        return product, None
+    data = json.loads(row["Definition"])
+    if "columns" not in data:
+        stored = gantt_service.stored_gantt(data)
+        data = {**product, "gantt": {**stored, "open": True, "period": None}} if stored else product
+    return data, row
+
+
+def _preset_out(session: Session, defn: ListDefinition, preset: presets.Preset, user_id: int | None) -> dict:
+    data, row = _preset_data(session, preset, user_id)
+    b = _builder(session, defn, data)
+    definition, warnings = _clean(b, json.dumps(data, ensure_ascii=False), session)
+    return {"name": preset.name, "title": preset.title, "definition": definition, "edited": row is not None,
+            "updated_by_name": row["UpdatedByName"] if row else None,
+            "updated_at": row["UpdatedAt"].replace(tzinfo=timezone.utc).isoformat(timespec="seconds") if row else None, "warnings": warnings}
+
+
+def _preset_of(defn: ListDefinition, user: CurrentUser, name: str, key: str) -> presets.Preset:
+    preset = presets.PRESETS.get(name)
+    if user.role != SYSTEM_OWNER:
+        authz.record_denial(user, defn.function, Access.WRITE, {"list": defn.name, "reason": "Hazır görünüm", "preset": preset.title if preset else name})
+        raise AppError("view_preset_forbidden", PRESET_FORBIDDEN, 403)
+    if preset is None or not preset.listed or preset.key != key:
+        raise AppError("view_preset_not_found", "Hazır görünüm bulunamadı.", 404)
+    return preset
+
+
+def save_preset(session: Session | None, defn: ListDefinition, user: CurrentUser, name: str, body: ViewPresetUpdate, scope: str | None = None) -> dict:
+    """Hazır görünümü düzenler (yalnız System owner); iz aynı işlemde. Dönüş: hazır görünümün geçerli hâli."""
+    key = key_of(defn, scope)
+
+    def work():
+        preset = _preset_of(defn, user, name, key)
+        b = _builder(session, defn, body.definition)
+        d = _validated(b, body.definition, session)
+        had = preset_repo.get_preset(session, name) is not None
+        preset_repo.save_preset(session, name, key, _dump(d), user.id, repo.now(session))
+        audit.write_audit(session, PRESET_CHANGED, user.id, PRESET_OBJECT, name,
+                          {"preset": preset.title, "list": defn.name, "scope": scope, "Definition": "değişti" if had else "ilk kez düzenlendi"})
+        session.commit()
+        return _preset_out(session, defn, preset, user.id)
+    return _run(session, user.id, work)
+
+
+def reset_preset(session: Session | None, defn: ListDefinition, user: CurrentUser, name: str, scope: str | None = None) -> dict:
+    """Ürün varsayılanına dön: düzenlenmiş hâl silinir (yalnız System owner). Dönüş: ürün varsayılanı."""
+    key = key_of(defn, scope)
+
+    def work():
+        preset = _preset_of(defn, user, name, key)
+        if preset_repo.delete_preset(session, name):
+            audit.write_audit(session, PRESET_RESET, user.id, PRESET_OBJECT, name, {"preset": preset.title, "list": defn.name, "scope": scope})
+        session.commit()
+        return _preset_out(session, defn, preset, user.id)
+    return _run(session, user.id, work)
 
 
 def set_default(session: Session | None, defn: ListDefinition, user_id: int, body: DefaultViewRequest, scope: str | None = None) -> dict:

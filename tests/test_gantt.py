@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.api.export.formats import color
-from app.api.lists import LISTS, gantt as links
+from app.api.lists import LISTS, gantt as links, presets
 from app.api.main import create_app
 from app.api.permissions import ADMIN, END_USER, KEY_USER, SYSTEM_OWNER
 from app.api.repositories.views import VIEW
@@ -29,6 +29,12 @@ ROWS = "/api/master-resource-group"
 GP = "/api/plan-resource-group-period"
 CL = "/api/plan-capacity-load"
 BY_NAME = {x.name: x for x in LISTS}
+NO_CTX = presets.PresetContext(None, None)
+
+
+def product_gantt(name: str) -> dict:
+    """Hazır görünümün ürün varsayılanındaki Gantt ayarı (görünüme ait `open` ve `period` olmadan; K-213)."""
+    return {k: v for k, v in presets.product(name, NO_CTX)["gantt"].items() if k not in ("open", "period")}
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +56,7 @@ def world(db_engine):
     yield {"base": base, "run": run, "version": version, "empty": empty, "periods": periods, "users": users, "group": group}
     with db_engine.begin() as c:
         ids = list(users.values())
-        c.execute(sa.text("DELETE FROM adm.GanttPreset"))
+        c.execute(sa.text("DELETE FROM adm.ViewPreset"))
         for table in ("adm.TableViewDefault", "adm.TableViewStandard"):
             c.execute(sa.text(f"DELETE FROM {table} WHERE ListName LIKE N'%#gantt'"))
         c.execute(sa.text("DELETE FROM adm.TableView WHERE ListName LIKE N'%#gantt'"))
@@ -97,14 +103,14 @@ def test_links_standard_and_configs(api):
     assert by["plan-capacity-load"]["focus"] == {"material": "MaterialCode", "allocation": "AllocationKey"} and by["plan-capacity-load"]["pegging"] is True
     assert by["plan-capacity-load"]["pegging_label"] == "İlişkili üretimler" and by["plan-resource-group-period"]["pegging_label"] is None
     assert by["plan-resource-group-period"]["focus"] == {} and by["plan-resource-group-period"]["pegging"] is False
-    assert set(info) == {"sources", "standard", "preset", "can_edit_preset"} and info["standard"] == links.product("isi-haritasi")
-    assert info["preset"] | {"config": None} == {"name": "isi-haritasi", "title": "Isı haritası", "config": None, "edited": False, "updated_by_name": None,
-                                                 "updated_at": None, "warnings": []}
-    assert info["can_edit_preset"] is False                                                       # Key user
-    assert list(links.PRESETS) == ["isi-haritasi", "kaynak-grubu"]
+    assert set(info) == {"sources", "standard"}                                                  # hazır görünümler görünüm listesinde (K-213)
+    assert info["standard"] == product_gantt("isi-haritasi")                                   # senaryonun eşikleri varsayılan kademelerde
+    assert list(presets.PRESETS) == ["isi-haritasi", "kaynak-grubu", "doluluk", "ek-mesaili-doluluk", "standart", "detayli", "darbogazlar", "saat", "donem-ozeti"]
     row_fields = set(BY_NAME["master-resource-group"].fields)
-    for name, preset in links.PRESETS.items():
-        g = preset.build()
+    for name, preset in presets.PRESETS.items():
+        if preset.list != "master-resource-group":
+            continue                                                                               # plan dönem listesinin pivot ve grafik hazır görünümleri test_view_presets'te
+        g = presets.product(name, NO_CTX)["gantt"]
         service.GanttDefinition.model_validate(g)                                                 # görünüm şemasına uyar
         assert {f for c in g["row"]["columns"] for f in (c["field"], c["sub"])} <= row_fields and g["panes"] in ("stacked", "side")
         for axis in g["axes"]:
@@ -114,13 +120,13 @@ def test_links_standard_and_configs(api):
                     *([axis["color"]["field"]] if axis["color"]["type"] == "field" else []), *([axis["fill"]["field"]] if axis["fill"] else [])]
             assert set(used) <= set(defn.fields), (name, set(used) - set(defn.fields))
             assert not axis["fill"] or axis["fill"]["field"] in defn.percent           # dolgu değeri yüzde alanıdır
-    heat, group = (p.build() for p in links.PRESETS.values())
-    # ısı haritası docs/12 doluluk skalasıdır: boş · > %100 · < %40 · < %70 · < %90, tutmayan risk
+    heat, group = (presets.product(n, NO_CTX)["gantt"] for n in ("isi-haritasi", "kaynak-grubu"))
+    # ısı haritası Gantt kurallarıdır (K-213): boş · > aşırı yük · < düşük · < %70 · < Doluluk eşiği; tutmayan (≥ eşik) risk. Bağlamsız sabit kademeler
     scale = heat["axes"][0]["color"]
-    assert [(r["condition"]["op"], r["condition"].get("value"), r["color"]) for r in scale["rules"]] == [
-        ("empty", None, color("occ-low-bg")), ("gt", 1.0, color("occ-over-bg")), ("lt", 0.4, color("occ-low-bg")), ("lt", 0.7, color("occ-normal-bg")),
-        ("lt", 0.9, color("occ-high-bg"))]
-    assert scale["color"] == color("occ-risk-bg") and heat["axes"][0]["info"] == ["Utilization"]
+    assert [(r["condition"]["op"], r["condition"].get("field_ref") or r["condition"].get("value"), r["color"]) for r in scale["rules"]] == [
+        ("empty", None, color("lead-50")), ("gt", 1.0, color("status-over")), ("lt", 0.4, color("lead-100")), ("lt", 0.7, color("indigo-100")),
+        ("lt", "UtilizationThreshold", color("indigo-300"))]
+    assert scale["color"] == color("status-risk") and heat["axes"][0]["info"] == ["Utilization"]
     # Kaynak grubu: iki bölme yan yana; solda dikey dolan doluluk, sağda yükler (Kaynak'a göre renk, sabit ve elle ikonları)
     fill, loads = group["axes"]
     assert group["panes"] == "side" and (fill["pane"], loads["pane"]) == (1, 2)
@@ -277,7 +283,7 @@ def test_permissions(world):
 # --- parça b: görünümle saklanan Gantt ayarı -----------------------------------------------------------------------------------------------
 
 def heat_view(**gantt) -> dict:
-    g = {**links.product("isi-haritasi"), "open": True, "period": {"from": 2, "to": 5}, **gantt}
+    g = {**product_gantt("isi-haritasi"), "open": True, "period": {"from": 2, "to": 5}, **gantt}
     return {"columns": [{"field": "Code"}, {"field": "Name"}], "filters": [{"field": "Code", "op": "equals", "value": d.BOTTLENECK_GROUP}], "gantt": g}
 
 
@@ -327,7 +333,7 @@ def test_gantt_view_is_validated(api, change, field):
 def test_saved_gantt_is_cleaned_on_open(api, world, db_engine):
     """Açılışta kalkmış alanlar temizlenir: kutu bilgisinden ve ipucundan atılır, kural ve ikon düşer, renk alanı giderse tek renk, kaynağı kalkan
     eksen düşer; uyarı döner. Satır başlığı giderse Gantt ayarı atılır."""
-    g = copy.deepcopy(links.product("kaynak-grubu"))
+    g = copy.deepcopy(product_gantt("kaynak-grubu"))
     g["axes"][1]["info"] += ["YokAlan"]
     g["axes"][1]["icons"].append({"icon": "star", "field": "YokIkon", "condition": {"op": "in", "values": [True]}})
     g["axes"][1]["color"] = {"type": "field", "field": "YokRenk", "map": {}}
@@ -352,48 +358,6 @@ def test_saved_gantt_is_cleaned_on_open(api, world, db_engine):
 def test_capacity_load_boxes_bring_related_column_info(api):
     out = post(api, CL + "/gantt", row_list="master-resource-group", start_field="PeriodStart", fields=["SupplyNo", "MaterialId/Name"], rows=[])
     assert [c["field"] for c in out["related_columns"]] == ["MaterialId/Name"] and out["related_columns"][0]["related"]
-
-
-# --- parça b: hazır ayar (System owner düzenler, "Ürün varsayılanına dön") -----------------------------------------------------------------
-
-def test_only_system_owner_edits_a_preset(world):
-    edited = {**links.product("isi-haritasi"), "open": True, "period": {"from": 1, "to": 3}}
-    edited["axes"][0]["color"]["rules"][4]["condition"]["value"] = 0.85            # "< %90" eşiği %85'e
-    for role in (KEY_USER, ADMIN):
-        r = client_as(world, role).put(ROWS + "/gantt/presets/isi-haritasi", json={"definition": edited})
-        assert r.status_code == 403 and r.json()["error"]["code"] == "gantt_preset_forbidden", r.text
-    owner = client_as(world, SYSTEM_OWNER)
-    assert owner.put(ROWS + "/gantt/presets/yok", json={"definition": edited}).status_code == 404
-    bad = copy.deepcopy(edited)
-    bad["axes"][0]["info"] = ["Yok"]
-    assert owner.put(ROWS + "/gantt/presets/isi-haritasi", json={"definition": bad}).status_code == 422
-    r = owner.put(ROWS + "/gantt/presets/isi-haritasi", json={"definition": edited})
-    assert r.status_code == 200, r.text
-    out = r.json()
-    assert out["edited"] is True and out["updated_by_name"] and out["config"]["axes"][0]["color"]["rules"][4]["condition"]["value"] == 0.85
-    assert "open" not in out["config"] and "period" not in out["config"]                         # hazır ayar yalnız ayardır
-    assert owner.get(ROWS + "/gantt").json()["can_edit_preset"] is True
-
-
-def test_preset_survives_a_product_update_and_resets(world, monkeypatch, db_engine):
-    """Düzenlenmiş hazır ayar herkese Standart olarak gelir; sürüm güncellemesi (ürün varsayılanının değişmesi) üzerine yazmaz; "Ürün varsayılanına
-    dön" ürün varsayılanını (güncellenmiş hâliyle) getirir. İkisi de iz bırakır."""
-    owner, key = client_as(world, SYSTEM_OWNER), client_as(world, KEY_USER)
-    edited = {**links.product("isi-haritasi"), "open": True}
-    edited["axes"][0]["weight"] = "bold"                                                        # eski biçim: kutu bilgisinin alanlarına çevrilir
-    assert owner.put(ROWS + "/gantt/presets/isi-haritasi", json={"definition": edited}).status_code == 200
-    newer = links.Preset("Isı haritası", "master-resource-group", lambda: {**links._heat_map(), "panes": "side"})
-    monkeypatch.setitem(links.PRESETS, "isi-haritasi", newer)                                  # yeni sürümün ürün varsayılanı
-    info = key.get(ROWS + "/gantt").json()
-    assert info["preset"]["edited"] is True and info["standard"]["axes"][0]["weights"] == {"Utilization": "bold"} and info["standard"]["panes"] == "stacked"
-    r = owner.delete(ROWS + "/gantt/presets/isi-haritasi")
-    assert r.status_code == 200 and r.json()["edited"] is False and r.json()["config"]["panes"] == "side"
-    assert key.get(ROWS + "/gantt").json()["standard"] == newer.build()
-    assert client_as(world, ADMIN).delete(ROWS + "/gantt/presets/isi-haritasi").status_code == 403
-    with db_engine.connect() as c:
-        actions = [r[0] for r in c.execute(sa.text("SELECT Action FROM adm.AuditLog WHERE ObjectType = N'GanttPreset' AND UserId = :u ORDER BY Id"),
-                                           {"u": world["users"][SYSTEM_OWNER]})]
-    assert actions[-2:] == [service.PRESET_CHANGED, service.PRESET_RESET]
 
 
 # --- parça c: pegging bağları, PNG izi, yeni plan listeleri ---------------------------------------------------------------------------------
@@ -422,10 +386,16 @@ def test_related_records_follow_pegging(api, world, db_engine):
 
 def test_png_download_is_audited(api, world, db_engine):
     out = post(api, ROWS + "/gantt/export-log")
-    assert out["file_name"].startswith("gantt-") and out["file_name"].endswith(".png")
+    assert out["file_name"].startswith("gantt-") and out["file_name"].endswith(".png") and "kismi" not in out["file_name"]
     with db_engine.connect() as c:
         row = c.execute(sa.text("SELECT TOP 1 ObjectType, ObjectKey FROM adm.AuditLog WHERE UserId = :u ORDER BY Id DESC"), {"u": world["users"][KEY_USER]}).first()
     assert tuple(row) == ("master-resource-group", out["file_name"])
+    # görsel sınırına sığmadı: yalnız sığan kısım iner, dosya adında "kismi" ve izde partial (K-213)
+    part = post(api, ROWS + "/gantt/export-log", partial=True)
+    assert part["file_name"].endswith("_kismi.png")
+    with db_engine.connect() as c:
+        value = c.execute(sa.text("SELECT TOP 1 NewValue FROM adm.AuditLog WHERE UserId = :u ORDER BY Id DESC"), {"u": world["users"][KEY_USER]}).scalar()
+    assert json.loads(value)["partial"] is True
 
 
 def test_overtime_plan_and_warning_lists(api, world, db_engine):
@@ -442,7 +412,7 @@ def test_overtime_plan_and_warning_lists(api, world, db_engine):
 
 def test_legacy_gantt_definition_is_read(api):
     """8.1b biçimi (tek satır başlığı, `date`, eksen düzeyinde `weight`) okunur ve yeni biçime çevrilir."""
-    g = links.product("isi-haritasi")
+    g = product_gantt("isi-haritasi")
     old = {**g, "open": True, "row": {"title": "Code", "sub": "Name"}, "axes": [{**{k: v for k, v in g["axes"][0].items() if k not in ("start", "end", "weights")},
                                                                                  "date": "PeriodStart", "weight": "light"}]}
     view = {"columns": [{"field": "Code"}], "gantt": old}

@@ -2,18 +2,19 @@
 // satır), tek satır zaman ekseni (haftalık "H7 · 08.02", aylık "Haz 2027"; tam tarih aralığı ipucunda), bugün çizgisi, bölmeler ve kutu eksenleri,
 // çok dönemli kutular (Başlangıç'tan Bitiş'e), açıklama şeridi. Kendi bileşenimiz, dış kütüphane yok. Bileşen veri bilmez: satırları, dönemleri ve
 // kutuları kullanan ekran verir. Yakınlaştırma yalnız sütun genişliğini değiştirir (Ctrl + tekerlek imlecin altındaki dönemi yerinde tutar). Satırlar
-// dikey sanal kaydırmayla çizilir. Tek tık kutuyu seçer (çerçeve), sağ tık menüsünü açar; çift tık bu adımda bir şey yapmaz (ileride Düzenle).
-// İpucu uygulamanın ortak ipucu bileşeniyle (iki sütunlu tablo). Odak: ilgili kutular belirgin, ötekiler soluk; İlişkili (pegging) odağında oklar.
+// dikey sanal kaydırmayla çizilir. Tek tık kutuyu seçer (çerçeve), Ctrl + tık seçime ekler ya da çıkarır, satır başlığına tık satırı seçer (seçimin
+// kuralını kullanan katman tutar; K-213 madde 12); sağ tık menüsünü açar; çift tık bu adımda bir şey yapmaz (ileride Düzenle).
+// İpucu uygulamanın ortak ipucu bileşeniyle (iki sütunlu tablo; ~0,6 sn gecikmeli, kutuya asılı). Odak: ilgili kutular belirgin, ötekiler soluk; İlişkili (pegging) odağında oklar.
 // Sürükle-bırak: olayı karşılayan ekran (onMove) varken, izinli eksende, yetkisi olana; sabitlenmiş kayıt taşınmaz; hedef dönem vurgulanır, çok
-// dönemli kutu uzunluğunu korur; bırakınca yalnız olay, plan değişmez. Karşılayan ekran yoksa kutu sürüklenmez, imleç değişmez (8.10'da açılır).
+// dönemli kutu uzunluğunu korur; bırakınca yalnız olay, plan değişmez. Karşılayan ekran yoksa kutu sürüklenmez, imleç değişmez (8.7 ve 8.8'de açılır).
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type MouseEvent as ReactMouseEvent, memo, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, memo, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { tr } from "../../i18n/tr";
 import { formatCell } from "../../table/DataTable";
 import { RuleIconView } from "../../table/RuleIcon";
 import { iconColor } from "../../table/rules";
-import { FloatingTip, type TipRow, TipTable } from "../Tooltip";
+import { FloatingTip, type TipRow, TipTable, useDelayedTip } from "../Tooltip";
 import {
   type AxisLayout, boxKey, colorOf, type Columns, fillRatio, fitZoom, type GanttAxis, type GanttBox, type GanttConfig, type GanttPeriod, type GanttRange,
   type GanttRow, headerRem, iconsOf, inRange, layoutBoxes, legendOf, type LegendItem, periodHeader, placeBox, type PlacedBox, placeRow, PX,
@@ -97,9 +98,9 @@ export function tipRows(axis: GanttAxis, box: GanttBox, columns: Columns): TipRo
 }
 
 const RowView = memo(function RowView({ place, geos, prepared, time, picked, focusOf, dragOf, drop, onPick, onMenu, onHover, onDragStart }: {
-  place: RowPlace; geos: Geo[]; prepared: readonly Prepared[]; time: TimeAxis; picked: string | null;
+  place: RowPlace; geos: Geo[]; prepared: readonly Prepared[]; time: TimeAxis; picked: ReadonlySet<string> | null;
   focusOf?: FocusOf; dragOf?: DragOf; drop: { left: number; width: number; top: number; height: number } | null;
-  onPick(pick: GanttPick): void; onMenu(pick: GanttPick, e: ReactMouseEvent<HTMLElement>): void;
+  onPick(pick: GanttPick, toggle: boolean): void; onMenu(pick: GanttPick, e: ReactMouseEvent<HTMLElement>): void;
   onHover(geo: Geo | null, e?: ReactMouseEvent<HTMLElement>): void; onDragStart(geo: Geo, e: ReactMouseEvent<HTMLElement>): void;
 }) {
   return (
@@ -126,12 +127,13 @@ const RowView = memo(function RowView({ place, geos, prepared, time, picked, foc
           ...parts.map((x) => x.text)].join(" · ") || T.box;
         const ratio = fillRatio(p.axis, box);
         const text = parts.map((x, i) => <span key={x.field} style={{ fontWeight: x.weight }}>{i > 0 ? " · " : ""}{x.text}</span>);
+        const on = picked?.has(g.key) ?? false;
         return (
-          <button key={g.key} type="button" data-box={g.key} aria-label={label} aria-pressed={picked === g.key}
-                  className={`sc-gantt-box${fill ? " is-fill" : ""}${g.stretch ? " is-vertical" : ""}${picked === g.key ? " is-picked" : ""}`
+          <button key={g.key} type="button" data-box={g.key} aria-label={label} aria-pressed={on}
+                  className={`sc-gantt-box${fill ? " is-fill" : ""}${g.stretch ? " is-vertical" : ""}${on ? " is-picked" : ""}`
                     + `${focus === "on" ? " is-focus" : focus === "off" ? " is-dim" : ""}${drag === true ? " is-draggable" : typeof drag === "string" ? " is-locked" : ""}`}
                   style={{ left: `${g.left}rem`, width: `${g.width}rem`, top: rem(g.top), height: rem(g.height), ...(fill ? {} : { background: color, color: textOn(color) }) }}
-                  onClick={() => onPick({ axis: g.axis, box })} onContextMenu={(e) => onMenu({ axis: g.axis, box }, e)}
+                  onClick={(e) => onPick({ axis: g.axis, box }, e.ctrlKey || e.metaKey)} onContextMenu={(e) => onMenu({ axis: g.axis, box }, e)}
                   onMouseEnter={(e) => onHover(g, e)} onMouseLeave={() => onHover(null)}
                   onMouseDown={(e) => { if (drag === true && e.button === 0) onDragStart(g, e); }}>
             {fill
@@ -151,9 +153,20 @@ const RowView = memo(function RowView({ place, geos, prepared, time, picked, foc
   );
 });
 
-function RowHead({ row, columns }: { row: GanttRow; columns: GanttConfig["row"]["columns"] }) {
+function RowHead({ row, columns, picked, onPick, onMenu }: {
+  row: GanttRow; columns: GanttConfig["row"]["columns"]; picked: boolean;
+  /** Tık: satırın bütün kutularını seçer (verilmezse satır başlığı tıklanmaz). */
+  onPick?(row: number): void;
+  onMenu?(row: number, anchor: HTMLElement): void;
+}) {
+  const name = row.cells.map((c) => c.title).filter(Boolean).join(" · ");
   return (
-    <div className="sc-gantt-rh">
+    <div className={`sc-gantt-rh${onPick ? " is-pickable" : ""}${picked ? " is-picked" : ""}`}
+         {...(onPick ? {
+           role: "button", tabIndex: 0, "aria-pressed": picked, "aria-label": T.rowPick(name), onClick: () => onPick(row.id),
+           onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(row.id); } },
+         } : {})}
+         onContextMenu={onMenu ? (e) => { e.preventDefault(); onMenu(row.id, e.currentTarget); } : undefined}>
       {columns.map((c, i) => {
         const cell = row.cells[i] ?? { title: "", sub: "" };
         return (
@@ -169,7 +182,7 @@ function RowHead({ row, columns }: { row: GanttRow; columns: GanttConfig["row"][
   );
 }
 
-export function Gantt({ rows, rowLabels, periods, range = null, today, config, data, zoom, onZoom, picked, onPick, onMenu, fontSize, api, notes,
+export function Gantt({ rows, rowLabels, periods, range = null, today, config, data, zoom, onZoom, picked, pickedRow = null, onPick, onRowPick, onRowMenu, onMenu, fontSize, api, notes,
                         legend: showLegend = true, emptyPeriods, focusOf, arrows, dragOf, onMove, onColumnWidth }: {
   rows: readonly GanttRow[];
   /** Satır başlığı sütunlarının adları (satır tablosunun alan etiketleri). */
@@ -184,10 +197,16 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
   data: readonly GanttAxisData[];
   zoom: number;
   onZoom(zoom: number): void;
-  /** Seçili kutunun anahtarı (çerçeveli). */
-  picked: string | null;
-  /** Tek tık: kutuyu seçer. */
-  onPick(pick: GanttPick & { key: string }): void;
+  /** Seçili kutuların anahtarları (çerçeveli; tek kutu ya da çoklu seçim). */
+  picked: string | readonly string[] | null;
+  /** Seçili satır (satır başlığı vurgulu: satırın tamamı seçili). */
+  pickedRow?: number | null;
+  /** Tek tık: kutuyu seçer; toggle: Ctrl (⌘) + tık, seçime ekler ya da çıkarır. */
+  onPick(pick: GanttPick & { key: string }, toggle?: boolean): void;
+  /** Satır başlığına tık: satırın bütün kutuları (verilmezse satır başlığı tıklanmaz). */
+  onRowPick?(row: number): void;
+  /** Satır başlığına sağ tık: satırın menüsü. */
+  onRowMenu?(row: number, anchor: HTMLElement): void;
   /** Sağ tık: kutunun menüsü (kutu önce seçilir). */
   onMenu?(pick: GanttPick & { key: string }, anchor: HTMLElement): void;
   /** Yazı boyutu (px): satır yükseklikleri sanal kaydırma için px'e çevrilir. */
@@ -228,14 +247,15 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
   useEffect(() => virtualizer.measure(), [places, fontSize, virtualizer]);
 
   // --- ipucu --------------------------------------------------------------------------------------------------------------------------
-  const [tip, setTip] = useState<{ x: number; y: number; rows: TipRow[]; notes: string[] } | null>(null);
+  // ~0,6 sn gecikmeli, kutuya asılı (fareyle gezmez); kutudan kutuya geçerken süre baştan başlar (K-213 madde 12)
+  const { tip, later: showTip, hide: hideTip } = useDelayedTip<{ x: number; y: number; rows: TipRow[]; notes: string[] }>();
   const hover = useMemo(() => (g: Geo | null, e?: ReactMouseEvent<HTMLElement>) => {
-    if (!g || !e) { setTip(null); return; }
+    if (!g || !e) { hideTip(); return; }
     const p = prepared[g.axis];
     const box = e.currentTarget.getBoundingClientRect();
     const drag = onMove ? dragOf?.(g.axis, g.placed.box) : undefined;   // karşılayan ekran yoksa sürükleme notu da yok
-    setTip({ x: box.left + Math.min(box.width / 2, 120), y: box.bottom, rows: tipRows(p.axis, g.placed.box, p.columns), notes: typeof drag === "string" ? [drag] : [] });
-  }, [prepared, dragOf, onMove]);
+    showTip({ x: box.left + Math.min(box.width / 2, 120), y: box.bottom, rows: tipRows(p.axis, g.placed.box, p.columns), notes: typeof drag === "string" ? [drag] : [] });
+  }, [prepared, dragOf, onMove, showTip, hideTip]);
 
   // --- sürükle-bırak ----------------------------------------------------------------------------------------------------------------------
   const [drag, setDrag] = useState<{ key: string; row: number; geo: Geo; target: number } | null>(null);
@@ -255,7 +275,7 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
     if (startCol === null) return;
     const span = g.placed.to - g.placed.from;
     let target = g.placed.from;
-    setTip(null);
+    hideTip();
     const move = (ev: MouseEvent) => {
       const col = colAt(ev.clientX);
       if (col === null) return;
@@ -342,16 +362,18 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
     if (f && el) el.scrollLeft = Math.max(0, f.content * (zoom / f.zoom) - f.x);
   }, [zoom]);
 
+  const pickedKey = picked === null ? "" : typeof picked === "string" ? picked : picked.join("\n");
+  const pickedSet = useMemo<ReadonlySet<string>>(() => new Set(pickedKey ? pickedKey.split("\n") : []), [pickedKey]);
   const pick = useRef({ onPick, onMenu });
   pick.current = { onPick, onMenu };
-  const handlePick = useMemo(() => (p: GanttPick) => {
+  const handlePick = useMemo(() => (p: GanttPick, toggle: boolean) => {
     if (dragged.current) return;
-    pick.current.onPick({ ...p, key: boxKey(p.axis, p.box) });
+    pick.current.onPick({ ...p, key: boxKey(p.axis, p.box) }, toggle);
   }, []);
   const handleMenu = useMemo(() => (p: GanttPick, e: ReactMouseEvent<HTMLElement>) => {
     if (!pick.current.onMenu) return;
     e.preventDefault();
-    setTip(null);
+    hideTip();
     pick.current.onMenu({ ...p, key: boxKey(p.axis, p.box) }, e.currentTarget);
   }, []);
 
@@ -449,10 +471,10 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
               {virtualizer.getVirtualItems().map((v) => {
                 const row = rows[v.index];
                 const geos = geometry[v.index];
-                const mine = picked && geos.some((g) => g.key === picked) ? picked : null;
+                const mine = geos.some((g) => pickedSet.has(g.key)) ? pickedSet : null;
                 return (
                   <div key={row.id} className="sc-gantt-row" data-row={row.id} style={{ top: `${v.start}px`, height: rem(places[v.index].height) }}>
-                    <RowHead row={row} columns={config.row.columns} />
+                    <RowHead row={row} columns={config.row.columns} picked={pickedRow === row.id} onPick={onRowPick} onMenu={onRowMenu} />
                     <RowView place={places[v.index]} geos={geos} prepared={prepared} time={time} picked={mine} focusOf={focusOf} dragOf={onMove ? dragOf : undefined}
                              drop={dropOf(v.index)} onPick={handlePick} onMenu={handleMenu} onHover={hover} onDragStart={startDrag} />
                   </div>

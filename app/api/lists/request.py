@@ -500,7 +500,7 @@ class GanttAxis(BaseModel):
     tip: list[str] = Field(default=[], max_length=GANTT_MAX_FIELDS)
     color: Annotated[GanttColorSingle | GanttColorField | GanttColorRules, Field(discriminator="type")]
     icons: list[GanttIcon] = Field(default=[], max_length=GANTT_MAX_ICONS)
-    drag: bool = False                                  # sürükle-bırak izni (olay 8.1 parça c'de, plana uygulanması 8.10'da)
+    drag: bool = False                                  # sürükle-bırak izni (olay 8.1 parça c'de, plana uygulanması 8.7 ve 8.8'de; K-213 madde 13)
     pane: int = Field(default=1, ge=1, le=GANTT_MAX_PANES)
     width: int = Field(default=2, ge=1, le=6)           # bölmenin genişlik payı
 
@@ -559,10 +559,6 @@ class GanttDefinition(BaseModel):
     period: GanttPeriodRange | None = None
 
 
-class GanttPresetUpdate(BaseModel):
-    definition: GanttDefinition
-
-
 class ViewColumn(BaseModel):
     field: str
     width: float | None = Field(default=None, ge=MIN_WIDTH_REM, le=MAX_WIDTH_REM)  # rem; boşsa tipin varsayılanı
@@ -589,6 +585,15 @@ class ViewDefinition(BaseModel):
     above: AbovePane | None = None  # tablonun üstündeki bölme (K-188); yoksa varsayılan
     gantt: "GanttDefinition | None" = None  # Gantt görünüm kipi (K-208); yoksa Gantt kurulmamış
     totals: bool | None = None  # toplam satırı açık mı (K-210); kapalıyken saklanmaz
+
+
+class ViewPresetUpdate(BaseModel):
+    """Hazır görünümün yeni içeriği (K-213; yalnız System owner)."""
+    definition: ViewDefinition
+
+
+class GanttExportLogRequest(BaseModel):
+    partial: bool = False   # görsel sınırına sığmadı, yalnız sığan kısım iniyor (K-213)
 
 
 class ViewCreate(BaseModel):

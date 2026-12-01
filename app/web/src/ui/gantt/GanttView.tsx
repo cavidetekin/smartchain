@@ -4,7 +4,7 @@
 // çizilir. Odak (belirgin · soluk), pegging okları ve sürükleme izni burada hesaplanır; çizim `Gantt` bileşenindedir.
 import { type Ref, useEffect, useMemo, useState } from "react";
 
-import { ApiError, getJson, postJson, sendJson } from "../../api/client";
+import { ApiError, getJson, postJson } from "../../api/client";
 import { tr } from "../../i18n/tr";
 import { listApi, type ListColumn, type ListFilter, type Row, type SortItem } from "../../table/types";
 import { Alert } from "../Alert";
@@ -16,19 +16,15 @@ import {
 
 const T = tr.gantt;
 
-/** Hazır ayarın geçerli hâli ve System owner'ın düzenleme bilgisi (8.2'de Kaynak doluluk sekmelerinde kullanılır). */
-export interface GanttPreset {
-  name: string; title: string; config: GanttConfig; edited: boolean; updated_by_name: string | null; updated_at: string | null; warnings: string[];
-}
-/** Satır listesinin Gantt bilgisi: kutu kaynakları, Standart'ın hazır ayarı (Gantt ilk açıldığında). */
-export interface GanttInfo { sources: GanttSource[]; standard: GanttConfig | null; preset: GanttPreset | null; can_edit_preset: boolean }
+/** Satır listesinin Gantt bilgisi: kutu kaynakları ve Standart'ın Gantt'ı (hazır görünüm "Isı haritası"; hazır görünümler görünüm listesinde, K-213). */
+export interface GanttInfo { sources: GanttSource[]; standard: GanttConfig | null }
 interface BoxesResponse {
   boxes: GanttBox[]; outside: number; truncated: boolean; today: string; no_plan: boolean; periods: GanttPeriod[]; related_columns?: ListColumn[];
 }
 export interface GanttRelated { source: string; id: number; direction: "up" | "down" }
 
 export const ganttApi = {
-  /** Satır listesinin kutu kaynakları, Standart'ı ve hazır ayarı. */
+  /** Satır listesinin kutu kaynakları ve Standart'ın Gantt'ı. */
   describe: (rowList: string, signal?: AbortSignal) => getJson<GanttInfo>(`/api/${rowList}/gantt`, signal),
   rows: (rowList: string, body: { scenario_id?: number; fields: string[]; sort: SortItem[]; filters: ListFilter[] }, signal?: AbortSignal) =>
     postJson<{ rows: Row[]; truncated: boolean }>(`/api/${rowList}/gantt/rows`, body, signal),
@@ -37,13 +33,8 @@ export const ganttApi = {
   /** Seçilen kaydın pegging ile bağlı olduğu kayıtlar. */
   related: (rowList: string, body: { scenario_id?: number; source: string; id: number }, signal?: AbortSignal) =>
     postJson<{ related: GanttRelated[] }>(`/api/${rowList}/gantt/related`, body, signal),
-  /** PNG indirmesinin izi ve dosya adı. */
-  exportLog: (rowList: string) => postJson<{ file_name: string }>(`/api/${rowList}/gantt/export-log`, {}),
-  /** Hazır ayarı düzenler (yalnız System owner; 8.2). */
-  savePreset: (rowList: string, name: string, definition: GanttViewConfig) =>
-    sendJson<GanttPreset>("PUT", `/api/${rowList}/gantt/presets/${name}`, { definition }),
-  /** Ürün varsayılanına dön (yalnız System owner; 8.2). */
-  resetPreset: (rowList: string, name: string) => sendJson<GanttPreset>("DELETE", `/api/${rowList}/gantt/presets/${name}`),
+  /** PNG izi ve dosya adı; partial: görsel sınırına sığmadı, yalnız sığan kısım iniyor (dosya adında "kismi", K-213). */
+  exportLog: (rowList: string, partial = false) => postJson<{ file_name: string }>(`/api/${rowList}/gantt/export-log`, { partial }),
 };
 
 export interface GanttPicked { key: string; axisIndex: number; axis: GanttAxis; box: GanttBox; columns: Columns; row: GanttRow; period: GanttPeriod | null }
@@ -72,7 +63,8 @@ const fetchKey = (config: GanttConfig, sources: readonly GanttSource[]) => JSON.
   config.axes.map((a) => [a.source, a.start, a.end, axisFields(a, extraFields(config, a, sources.find((s) => s.list === a.source)))]),
 ]);
 
-export function GanttView({ rowList, rowLabels, config, sources, filters, sort, scenarioId, reloadKey = 0, zoom, onZoom, fontSize, api, picked, onPick, onMenu, legend,
+export function GanttView({ rowList, rowLabels, config, sources, filters, sort, scenarioId, reloadKey = 0, zoom, onZoom, fontSize, api, picked, pickedRow = null, onPick,
+                            onRowPick, onRowMenu, onMenu, legend,
                             onLoaded, focus = null, selected = null, related = [], canDrag, onMove, onColumnWidth }: {
   rowList: string;
   /** Satır başlığı sütunlarının adları. */
@@ -88,8 +80,15 @@ export function GanttView({ rowList, rowLabels, config, sources, filters, sort, 
   onZoom(zoom: number): void;
   fontSize: number;
   api?: Ref<GanttApi>;
-  picked: string | null;
-  onPick(pick: GanttPicked): void;
+  /** Seçili kutuların anahtarları. */
+  picked: readonly string[];
+  /** Satırın tamamı seçiliyse satır (satır başlığı vurgulu). */
+  pickedRow?: number | null;
+  /** Tek tık; toggle: Ctrl (⌘) + tık. */
+  onPick(pick: GanttPicked, toggle: boolean): void;
+  /** Satır başlığına tık: satır ve bütün kutuları. */
+  onRowPick?(row: GanttRow, boxes: GanttPicked[]): void;
+  onRowMenu?(row: GanttRow, boxes: GanttPicked[], anchor: HTMLElement): void;
   onMenu?(pick: GanttPicked, anchor: HTMLElement): void;
   /** Açıklama şeridi açık mı (varsayılan kapalı; şeritteki "Açıklama" düğmesi). */
   legend: boolean;
@@ -99,7 +98,7 @@ export function GanttView({ rowList, rowLabels, config, sources, filters, sort, 
   selected?: GanttPicked | null;
   /** İlişkili (pegging) odağında seçili kaydın bağlı kayıtları (sunucudan). */
   related?: readonly GanttRelated[];
-  /** Sürükleme izni: true ya da yetki yoksa neden. Sürükleme yalnız olayı karşılayan ekran `onMove` verirse açılır (8.10'a kadar hiçbiri vermez). */
+  /** Sürükleme izni: true ya da yetki yoksa neden. Sürükleme yalnız olayı karşılayan ekran `onMove` verirse açılır (8.7 ve 8.8'e kadar hiçbiri vermez). */
   canDrag?: true | string;
   onMove?(move: GanttMove): void;
   onColumnWidth?(index: number, width: number): void;
@@ -195,11 +194,16 @@ export function GanttView({ rowList, rowLabels, config, sources, filters, sort, 
     key: p.key, axisIndex: p.axis, axis: draw.axes[p.axis], box: p.box, columns: loaded.data[p.axis].columns,
     row: loaded.rows.find((r) => r.id === p.box.row)!, period: loaded.periods.find((x) => x.start === p.box.period) ?? null,
   });
+  /** Satırın bütün kutuları (eksen sırasıyla, dönem sırasıyla). */
+  const rowBoxes = (id: number) => loaded.data.flatMap((d, axis) => d.boxes.filter((b) => b.row === id).map((box) => toPicked({ key: boxKey(axis, box), axis, box })));
+  const rowOf = (id: number) => loaded.rows.find((r) => r.id === id)!;
   return (
     <Gantt rows={loaded.rows} rowLabels={rowLabels} periods={loaded.periods} range={config.period} today={loaded.today} config={draw} data={loaded.data}
-           zoom={zoom} onZoom={onZoom} fontSize={fontSize} api={api} picked={picked} notes={notes} legend={legend}
+           zoom={zoom} onZoom={onZoom} fontSize={fontSize} api={api} picked={picked} pickedRow={pickedRow} notes={notes} legend={legend}
            emptyPeriods={loaded.periods.length ? T.noPeriodsInRange : undefined} focusOf={focusOf} arrows={arrows} dragOf={dragOf}
            onMove={onMove} onColumnWidth={onColumnWidth}
-           onPick={(p) => onPick(toPicked(p))} onMenu={onMenu ? (p, anchor) => onMenu(toPicked(p), anchor) : undefined} />
+           onPick={(p, toggle) => onPick(toPicked(p), Boolean(toggle))} onMenu={onMenu ? (p, anchor) => onMenu(toPicked(p), anchor) : undefined}
+           onRowPick={onRowPick ? (id) => onRowPick(rowOf(id), rowBoxes(id)) : undefined}
+           onRowMenu={onRowMenu ? (id, anchor) => onRowMenu(rowOf(id), rowBoxes(id), anchor) : undefined} />
   );
 }

@@ -34,6 +34,7 @@ import { FilterMenu, valueLabel } from "./filters";
 import { GroupPanel } from "./GroupPanel";
 import { RuleDialog } from "./RuleDialog";
 import { RuledValue } from "./RuleIcon";
+import type { PivotTarget } from "./PivotGrid";
 import { type ChartPick, chartSelection, clampHeight, defaultChart, DEFAULT_HEIGHT, hasPick, NO_PICK } from "../ui/chart/chartModel";
 import { bucketLabel } from "../ui/chart/chartOption";
 import { type CellEditing, type EditorSpec, type PasteCell, parseClipboard } from "./cellEditing";
@@ -490,7 +491,7 @@ export interface GanttContext {
   addRelated(column: ListColumn): void;
 }
 
-export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, toolbarLead, toolbarEnd, compact = false, gantt: ganttSlot, viewScope, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu }: {
+export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, pivotMenu, toolbarLead, toolbarEnd, compact = false, gantt: ganttSlot, viewScope, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu }: {
   list: string;
   /** Alana göre hücre içeriği (ör. rozet); Excel düz metin kalır. */
   cellRender?: CellRender;
@@ -504,6 +505,8 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   reloadKey?: number;
   /** Sabit filtre (ör. tek parti, K-129): her sorguya eklenir, etiketlerde görünmez, kaldırılamaz; Excel de yalnız bu satırları alır. */
   baseFilters?: ListFilter[];
+  /** Pivotta sağ tık (K-213): satır başlığı ve hücre (ör. "Detayı göster"). */
+  pivotMenu?(target: PivotTarget, anchor: HTMLElement): void;
   /** Şeridin solunda: ekranın sekmeleri ve tablo seçimi (K-168, K-173). */
   toolbarLead?: ReactNode;
   /** Araç çubuğunun başında (ör. tablo içi düzenlemenin Kaydet ve Vazgeç'i, K-132). */
@@ -1566,7 +1569,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
              style={chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` }) : undefined}>
           <PivotGrid list={list} columns={columns} pivot={s.pivot} filters={chartFilters} selection={chartSel} chunkSize={chunkSize ?? 100}
                      reloadKey={reloadKey} onFilter={(field, anchor) => openPop("filter", field, anchor)} isFiltered={(field) => Boolean(filterOf(field))}
-                     onWidths={(widths) => setPivot({ ...s.pivot!, widths })} />
+                     onWidths={(widths) => setPivot({ ...s.pivot!, widths })} onMenu={pivotMenu} />
           {pivotPanel && (
             <PivotPanel pivot={s.pivot} columns={columns} baseColumns={baseColumns!} relations={relations} loadRelated={loadRelated} onRelated={addRelated}
                         periodTable={period.table} calculated={period.calculated}

@@ -297,11 +297,25 @@ export interface StandardView {
   updated_at: string;
 }
 
+/** Hazır görünüm (K-213): ürünle gelen, adı olan görünüm; System owner düzenler, "Ürün varsayılanına dön". */
+export interface ViewPreset {
+  name: string;
+  title: string;
+  definition: ViewDefinition;
+  edited: boolean;
+  updated_by_name: string | null;
+  updated_at: string | null;
+  warnings: string[];
+}
+
 export interface ViewsResponse {
   views: SavedView[];
   default_view_id: number | null;
   standard?: StandardView | null;
   can_edit_standard?: boolean;
+  /** Kapsamın hazır görünümleri, sırasıyla (K-213); seçicinin başında, kullanıcının varsayılanı yoksa ilki açılır. */
+  presets?: ViewPreset[];
+  can_edit_presets?: boolean;
   /** Görünümlerin kullandığı ilişkili alanların kolon bilgisi (K-182). */
   related_columns?: ListColumn[];
 }
@@ -374,6 +388,9 @@ export function listApi(list: string, viewScope?: string) {
     deleteView: (id: number) => sendJson<void>("DELETE", `${base}/views/${id}${vq}`),
     saveStandard: (definition: ViewDefinition) => sendJson<StandardView>("PUT", `${base}/views/standard${vq}`, { definition }),
     resetStandard: () => sendJson<void>("DELETE", `${base}/views/standard${vq}`),
+    /** Hazır görünüm (K-213): yalnız System owner düzenler ve ürün varsayılanına döndürür. */
+    savePreset: (name: string, definition: ViewDefinition) => sendJson<ViewPreset>("PUT", `${base}/views/presets/${encodeURIComponent(name)}${vq}`, { definition }),
+    resetPreset: (name: string) => sendJson<ViewPreset>("DELETE", `${base}/views/presets/${encodeURIComponent(name)}${vq}`),
     export: async (body: ExportRequest): Promise<ExportResult> => {
       const r = await ensureOk(await fetch(`${base}/export`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sc(body)),

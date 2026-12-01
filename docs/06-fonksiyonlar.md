@@ -4416,7 +4416,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 ### 59 · Gantt · sürükle-bırak
 <sub>24. Ekranlar ve fonksiyonlar · F59 · F Manuel planlama · Çalışma prensibi 1/3</sub>
 
-- **Gantt altyapısı (K-208):** fonksiyon 59, 8.1'de kurulan Gantt altyapısına 8.10 Gantt'ta müdahale adımında bağlanır. Altyapıda (8.1c) sürükle-bırak yalnız olay üretir ve bilgi şeridinde yazar, yalnız dönem değişir (satır değişimi 8.8 / 8.10 konusu); eksende izin "Evet" ve fonksiyon 59 yetkisi gerekir, "açık çalışma" şartı yoktur (K-207); sabitlenmiş kayıt taşınmaz; çok dönemli kutu uzunluğunu koruyarak kayar.
+- **Gantt altyapısı (K-208):** fonksiyon 59, 8.1'de kurulan Gantt altyapısına 8.7 Ürün bazlı (ekran 11; dönemler arası) ve 8.8 Kaynak bazlı (ekran 12; dönemler ve kaynak satırları arası) planlama adımlarında, o ekranların Gantt görünümünde bağlanır (8.10 kalktı, K-213 madde 13). Altyapıda (8.1c) sürükle-bırak yalnız olay üretir ve bilgi şeridinde yazar, yalnız dönem değişir (satır değişimi 8.8 konusu); eksende izin "Evet" ve fonksiyon 59 yetkisi gerekir, "açık çalışma" şartı yoktur (K-207); sabitlenmiş kayıt taşınmaz; çok dönemli kutu uzunluğunu koruyarak kayar.
 - Gantt'ta çubuğu başka döneme ya da kaynak satırına taşımak; çubuk bucket sınırına oturur, saat düzeyi yoktur.
 
 #### NASIL ÇALIŞIR
@@ -4504,7 +4504,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 ### 60 · Gantt · bölme ve birleştirme
 <sub>24. Ekranlar ve fonksiyonlar · F60 · F Manuel planlama · Çalışma prensibi 1/3</sub>
 
-- **Gantt altyapısı (K-208):** fonksiyon 60, 8.1'de kurulan Gantt altyapısına 8.10 Gantt'ta müdahale adımında bağlanır. Altyapıda sürükle-bırak yalnız olay üretir ve yalnız dönem değişir (satır değişimi 8.8 / 8.10 konusu); "açık çalışma" şartı yoktur, fonksiyon yetkisi yeter (K-207).
+- **Gantt altyapısı (K-208):** fonksiyon 60, 8.1'de kurulan Gantt altyapısına 8.7 Ürün bazlı (ekran 11) ve 8.8 Kaynak bazlı (ekran 12) planlama adımlarında, o ekranların Gantt görünümünde bağlanır (8.10 kalktı, K-213 madde 13). Altyapıda sürükle-bırak yalnız olay üretir ve yalnız dönem değişir (satır değişimi 8.8 konusu); "açık çalışma" şartı yoktur, fonksiyon yetkisi yeter (K-207).
 - Bir üretim siparişi ya da tedarik planı çubuğunu miktarla parçalara bölmek ve parçaları yeniden tek çubukta birleştirmek.
 
 #### NASIL ÇALIŞIR

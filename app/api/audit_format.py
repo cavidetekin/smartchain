@@ -48,8 +48,8 @@ FIELD_LABELS = {
     "list": "Liste", "title": "Liste", "rows": "Satır", "size": "Boyut (bayt)", "seconds": "Süre (sn)", "background": "Arka planda",
     "columns": "Kolonlar", "filters": "Filtreler", "sort": "Sıralama", "group_by": "Gruplama", "scope": "Kapsam", "data_version": "Veri versiyonu",
     "chart_image": "Grafik eklendi", "chart": "Grafik türü", "format": "Dosya biçimi", "pivot": "Pivot",
-    # Hazır Gantt ayarı (K-208)
-    "preset": "Hazır ayar",
+    # Hazır görünüm (K-208, K-213); Gantt görselinin kısmi inmesi (K-213)
+    "preset": "Hazır görünüm", "partial": "Kısmi (görsel sınırı)",
     "field": "Alan", "dir": "Yön", "record": "Kayıt no",
     # Şablon indirme
     "entity_name": "Tablo", "version": "Sürüm", "field_count": "Alan sayısı",
@@ -83,7 +83,8 @@ VALUE_LABELS = {
     "access": {"read": "Okuma", "write": "Yazma"},
     "action": {"create": "Kullanıcı oluşturma", "role": "Rol değişikliği", "name": "Ad soyad değişikliği", "reset": "Şifre sıfırlama", "unlock": "Kilit açma", "close": "Kapatma", "reopen": "Geri açma"},
     "method": {"GET": "Görüntüleme", "POST": "Gönderme", "PUT": "Güncelleme", "PATCH": "Güncelleme", "DELETE": "Silme"},
-    "scope": {"all": "Tümü", "gantt": "Gantt"},
+    "scope": {"all": "Tümü", "gantt": "Gantt", "kaynak-doluluk": "Kaynak doluluk · Isı haritası", "kapasite-doluluk": "Kaynak doluluk · Kapasite doluluk",
+              "doluluk-ozet": "Kaynak doluluk · Özet", "doluluk-grafik": "Kaynak doluluk · Grafik", "doluluk-donem": "Kaynak doluluk · Dönem özeti"},
     "rows": {"filtered": "Ekrandaki filtrelerle", "all": "Tümü"},
     "columns": {"visible": "Görünen", "all": "Tümü"},
     "dir": {"asc": "Artan", "desc": "Azalan"},

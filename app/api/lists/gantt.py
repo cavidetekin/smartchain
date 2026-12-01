@@ -1,18 +1,13 @@
-"""Gantt'ın kutu kaynakları, hazır ayarları ve Standart'ı (K-208; docs/12 "Gantt standardı").
+"""Gantt'ın kutu kaynakları ve hazır Gantt ayarlarının parçaları (K-208; docs/12 "Gantt standardı").
 
 - **Kutu kaynakları otomatiktir (demo 3):** satır tablosuna doğrudan bağı (hedefi satır tablosu olan ilişki alanı, `relations.REFS`) ve en az bir tarih
   alanı olan her liste kutu kaynağıdır. Tarih alanları listenin kendi tarih alanları ve birinci seviye ilişkili kayıtların tarih alanlarıdır; sistem
   tarihleri (son değişiklik zamanı gibi) girmez. Aynı tablonun ikinci listesi (ör. "· Geçerlilik") tekrar çıkmaz. Elle kayıtlı çiftler
   (`SPECIAL_LINKS`) yalnız doğrudan bağı olmayan özel ilişkiler içindir (ör. 8.4'te pegging üzerinden sipariş satırı – tedarik planı).
-- **Hazır ayar:** ürünle gelen Gantt ayarı (`view.gantt` biçiminde). Renkler stil sisteminden (design-tokens.json) okunur; ısı haritası
-  docs/12 doluluk skalasının renkleri ve eşikleridir (eşik ekranda yazan yuvarlanmış değere uygulanır). System owner düzenler (`adm.GanttPreset`);
-  "Ürün varsayılanına dön" düzenlenmiş hâli siler; sürüm güncellemesi düzenlenmiş hâle dokunmaz. Düzenleme 8.2'de Kaynak doluluk sekmelerinde
-  kullanılır; Planlama › Gantt'ta görünmez (demo 3: orada Standart'ı Admin şirket standardı olarak belirler).
-- **Standart:** satır listesinin Gantt'ı açılınca kullanılan hazır ayar (Planlama › Gantt'ta ısı haritası).
+- **Hazır görünümler** (K-213) `lists/presets.py`'dedir; buradaki parçaları (satır, eksen, kural, "Kaynak grubu" ayarı) kullanır. Renkler stil
+  sisteminden (design-tokens.json) okunur.
 """
-from dataclasses import dataclass
 from functools import cache
-from typing import Callable
 
 from ..export.formats import color
 from . import relations
@@ -104,15 +99,6 @@ def _axis(source: str, **over) -> dict:
     return {**base, **over}
 
 
-def _heat_map() -> dict:
-    # docs/12 doluluk skalası: < %40 · %40–69 · %70–89 · risk %90–100 · aşırı yük > %100 (kurallar sırayla; tutmayan risk rengindedir)
-    scale = {"type": "rules", "color": color("occ-risk-bg"), "rules": [
-        _rule("Utilization", "empty", None, "occ-low-bg"), _rule("Utilization", "gt", 1.0, "occ-over-bg"), _rule("Utilization", "lt", 0.4, "occ-low-bg"),
-        _rule("Utilization", "lt", 0.7, "occ-normal-bg"), _rule("Utilization", "lt", 0.9, "occ-high-bg")]}
-    return {"row": _row(), "panes": "stacked", "focus": [],
-            "axes": [_axis(GROUP_PERIOD, height=30, info=["Utilization"], tip=_GP_TIP, color=scale)]}
-
-
 def _resource_group() -> dict:
     fill = {"type": "rules", "color": color("status-risk"), "rules": [
         _rule("Utilization", "gt", 1.0, "status-over"), _rule("Utilization", "lt", 0.9, "indigo-300")]}
@@ -124,24 +110,3 @@ def _resource_group() -> dict:
                            tip=_GP_TIP, color=fill),
                      _axis(CAPACITY_LOAD, pane=2, width=3, info=["SupplyNo", "MaterialCode"], weights={"SupplyNo": "bold"}, tip=_CL_TIP,
                            color=by_source, icons=icons, drag=True)]}
-
-
-@dataclass(frozen=True)
-class Preset:
-    title: str
-    row_list: str
-    build: Callable[[], dict]
-
-
-# ürünle gelen hazır ayarlar (8.2'de Kaynak doluluk ekranının sekme içerikleri)
-PRESETS: dict[str, Preset] = {
-    "isi-haritasi": Preset("Isı haritası", "master-resource-group", _heat_map),
-    "kaynak-grubu": Preset("Kaynak grubu", "master-resource-group", _resource_group),
-}
-# satır listesi → Standart'ın hazır ayarı (Gantt ilk açıldığında)
-STANDARD = {"master-resource-group": "isi-haritasi"}
-
-
-def product(name: str) -> dict:
-    """Hazır ayarın ürün varsayılanı."""
-    return PRESETS[name].build()

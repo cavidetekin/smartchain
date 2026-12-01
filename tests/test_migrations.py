@@ -207,6 +207,32 @@ def test_0088_renames_supply_side_and_short_movement_types(scratch):
         engine.dispose()
 
 
+def test_0089_generalizes_the_gantt_preset_table(scratch):
+    """K-213 (geçiş 0089): adm.GanttPreset → adm.ViewPreset; var olan satır Planlama › Gantt'ın kapsamına yazılır, içeriği değişmez; geri alış eski
+    tabloyu ve satırı getirir."""
+    assert _alembic(scratch, "upgrade", "0088").returncode == 0
+    engine = sa.create_engine(scratch)
+    try:
+        with engine.begin() as c:
+            user = c.execute(sa.text("INSERT INTO adm.AppUser (UserName, FullName, Role, MustChangePassword) OUTPUT inserted.Id "
+                                     "VALUES (N'g-0089', N'G', N'System owner', 0)")).scalar_one()
+            c.execute(sa.text("INSERT INTO adm.GanttPreset (Name, Definition, UpdatedAt, UpdatedBy) VALUES (N'isi-haritasi', N'{\"axes\": []}', SYSUTCDATETIME(), :u)"),
+                      {"u": user})
+        up = _alembic(scratch, "upgrade", "0089")
+        assert up.returncode == 0, up.stdout + up.stderr
+        with engine.connect() as c:
+            assert tuple(c.execute(sa.text("SELECT Name, Scope, Definition FROM adm.ViewPreset")).one()) == ("isi-haritasi", "master-resource-group#gantt", '{"axes": []}')
+            names = {r[0] for r in c.execute(sa.text("SELECT name FROM sys.objects WHERE parent_object_id = OBJECT_ID(N'adm.ViewPreset')"))}
+            assert {"PK_ViewPreset", "FK_ViewPreset_UpdatedBy"} <= names
+        down = _alembic(scratch, "downgrade", "0088")
+        assert down.returncode == 0, down.stdout + down.stderr
+        with engine.connect() as c:
+            assert c.execute(sa.text("SELECT Name FROM adm.GanttPreset")).scalar() == "isi-haritasi"
+            assert c.execute(sa.text("SELECT OBJECT_ID(N'adm.ViewPreset')")).scalar() is None
+    finally:
+        engine.dispose()
+
+
 def test_0077_cleans_user_definitions_and_keeps_renamed_data(scratch):
     """K-198 (geçiş 0077): kalkan alanları kullanan kullanıcı tanımları silinir ve çıktıda listelenir; malzemedeki eski adı kullananlar yeni ada
     çevrilir; malzemede elle girilmiş değer silinir, alttaki değer geçerli olur; arzın sipariş alanları bağlı satırdan doldurulur."""

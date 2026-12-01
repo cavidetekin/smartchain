@@ -2255,16 +2255,17 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int | FK | Kaydeden | Kullanıcı | H | E |  |
 
-### GanttPreset
+### ViewPreset
 <sub>21. Veri modeli · Sistem</sub>
 
 - Sistem · versiyonsuz · Faz 1
-- Hazır Gantt ayarının System owner'ın düzenlediği hâli (K-208): ürünle gelen yapılandırma (8.2'de Kaynak doluluk ekranının sekme içerikleri) başına tek satır. Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz.
+- Hazır görünümün System owner'ın düzenlediği hâli (K-213; K-208'in hazır Gantt ayarı genelleşti, geçiş 0089): ürünle gelen hazır görünüm başına tek satır; bütün görünüm içeriği (kolonlar, süzgeç, sıralama, Gantt, pivot, grafik). Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz. 0087'den kalan satırın içeriği yalnız Gantt ayarıdır; okunurken ürün varsayılanının Gantt'ının yerine geçer.
 
 | ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
 |---|---|---|---|---|---|---|---|
-| Name | nvarchar(60) | PK | Hazır ayarın adı (ör. isi-haritasi) | Sistem | H | E |  |
-| Definition | nvarchar(max) |  | Gantt ayarı; JSON, sürümlü (docs/08 `view.gantt`) | Kullanıcı | H | E |  |
+| Name | nvarchar(60) | PK | Hazır görünümün adı (ör. doluluk) | Sistem | H | E |  |
+| Scope | nvarchar(150) |  | Görünüm anahtarı: liste ve kapsam (ör. master-resource-group#kaynak-doluluk) | Sistem | H | E |  |
+| Definition | nvarchar(max) |  | Görünüm içeriği; JSON, sürümlü (docs/08 görünüm içeriği) | Kullanıcı | H | E |  |
 | UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int | FK | Kaydeden (System owner) | Kullanıcı | H | E |  |
 

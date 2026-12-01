@@ -1924,14 +1924,15 @@ TableViewStandard = sa.Table(
     comment="Şirket Standart görünümü (K-162): System owner ya da Admin'in kaydettiği Standart, liste başına tek satır. Satır yoksa liste tanımındaki Standart geçerlidir.",
 )
 
-GanttPreset = sa.Table(
-    "GanttPreset", metadata,
-    sa.Column("Name", sa.Unicode(60), primary_key=True, autoincrement=False, comment="Hazır ayarın adı (ör. isi-haritasi)", info={'label': "Hazır ayarın adı (ör. isi-haritasi)"}),
-    sa.Column("Definition", mssql.NVARCHAR(), nullable=False, comment="Gantt ayarı; JSON, sürümlü (docs/08 `view.gantt`)", info={'label': "Gantt ayarı"}),
+ViewPreset = sa.Table(
+    "ViewPreset", metadata,
+    sa.Column("Name", sa.Unicode(60), primary_key=True, autoincrement=False, comment="Hazır görünümün adı (ör. doluluk)", info={'label': "Hazır görünümün adı (ör. doluluk)"}),
+    sa.Column("Scope", sa.Unicode(150), nullable=False, comment="Görünüm anahtarı: liste ve kapsam (ör. master-resource-group#kaynak-doluluk)", info={'label': "Görünüm anahtarı: liste ve kapsam (ör. master-resource-group#kaynak-doluluk)"}),
+    sa.Column("Definition", mssql.NVARCHAR(), nullable=False, comment="Görünüm içeriği; JSON, sürümlü (docs/08 görünüm içeriği)", info={'label': "Görünüm içeriği"}),
     sa.Column("UpdatedAt", mssql.DATETIME2(), nullable=False, comment="Son değişiklik zamanı", info={'label': "Son değişiklik zamanı"}),
     sa.Column("UpdatedBy", sa.Integer(), sa.ForeignKey("adm.AppUser.Id"), nullable=False, comment="Kaydeden (System owner)", info={'label': "Kaydeden (System owner)"}),
     schema="adm",
-    comment="Hazır Gantt ayarının System owner'ın düzenlediği hâli (K-208): ürünle gelen yapılandırma (8.2'de Kaynak doluluk ekranının sekme içerikleri) başına tek satır. Satır yoksa ürünün varsayılanı geçerlidir; \"Ürün varsayılanına dön\" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz.",
+    comment="Hazır görünümün System owner'ın düzenlediği hâli (K-213; K-208'in hazır Gantt ayarı genelleşti, geçiş 0089): ürünle gelen hazır görünüm başına tek satır; bütün görünüm içeriği (kolonlar, süzgeç, sıralama, Gantt, pivot, grafik). Satır yoksa ürünün varsayılanı geçerlidir; \"Ürün varsayılanına dön\" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz. 0087'den kalan satırın içeriği yalnız Gantt ayarıdır; okunurken ürün varsayılanının Gantt'ının yerine geçer.",
 )
 
 Flow = sa.Table(

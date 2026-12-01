@@ -1,13 +1,15 @@
 // Gantt çizimi (K-208, docs/12 "Gantt standardı"): tek satır eksen ve bugün, satır başlığı sütunları (alt satır, genişlik sürüklenerek), kutular
 // (kutu bilgisi ve alan başına yazı kalınlığı, renk, ikon ve ikon rengi), oransal dolgu, çok dönemli kutu ve dönem süzgecinde kırpılması, kutular
-// bölmede ortalı, açıklama şeridi ve notlar, ortak ipucu bileşeninde ipucu tablosu, seçili kutu (çerçeve), tek tık ve sağ tık, odak (belirgin ·
+// bölmede ortalı, açıklama şeridi ve notlar, ortak ipucu bileşeninde ipucu tablosu (~0,6 sn gecikmeli, kutudan kutuya geçerken süre baştan), seçili
+// kutular (çerçeve; çoklu), tek tık, Ctrl + tık ve sağ tık, satır başlığına tık ve sağ tık, odak (belirgin ·
 // soluk), pegging okları, sürükle-bırak (hedef vurgusu, olay, sabitlenmiş kayıt), yakınlaştırma, Ctrl + tekerlek, Sığdır, anlık görüntü, boş durumlar.
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { useTableTestSetup } from "../../table/testBackend";
 import { tokenColor } from "../palette";
+import { TIP_DELAY_MS } from "../Tooltip";
 import { Gantt, type GanttApi, type GanttAxisData } from "./Gantt";
 import { boxKey, type GanttConfig } from "./ganttModel";
 import { CL, CL_BOXES, COLUMNS, GP, GP_BOXES, GROUP, HEAT, PERIODS, ROWS, SPAN_BOX } from "./testGantt";
@@ -72,12 +74,12 @@ describe("Gantt", () => {
     expect(parseFloat(first[1].style.width)).toBeCloseTo(10 - 14 / 13);
   });
 
-  it("ipucu uygulamanın ortak ipucu bileşeninde iki sütunlu tablo: solda alan adı, sağda değer (sayı sağa yaslı); tarayıcının ipucu yok", () => {
+  it("ipucu uygulamanın ortak ipucu bileşeninde iki sütunlu tablo: solda alan adı, sağda değer (sayı sağa yaslı); tarayıcının ipucu yok", async () => {
     draw(HEAT);
     const box = within(rowOf(1)).getAllByRole("button")[0];
     expect(box).not.toHaveAttribute("title");
     fireEvent.mouseEnter(box);
-    const tip = screen.getByRole("tooltip");
+    const tip = await screen.findByRole("tooltip");
     const rows = [...tip.querySelectorAll("tr")].map((tr) => [tr.querySelector("th")!.textContent, tr.querySelector("td")!.textContent]);
     expect(rows.slice(0, 4)).toEqual([["Kapasite", "100,00"], ["Ek mesai", "0,00"], ["Yük", "130,40"], ["Doluluk", "%130,4"]]);
     expect(tip.querySelector("thead")).toBeNull();
@@ -111,7 +113,7 @@ describe("Gantt", () => {
     expect(loads[0].style.left).toBe(loads[1].style.left);
   });
 
-  it("çok dönemli kutu Başlangıç'ın döneminden Bitiş'in dönemine uzanır; dönem süzgecinde görünen kısma kırpılır; ipucunda gerçek tarihler", () => {
+  it("çok dönemli kutu Başlangıç'ın döneminden Bitiş'in dönemine uzanır; dönem süzgecinde görünen kısma kırpılır; ipucunda gerçek tarihler", async () => {
     const axis = { ...GROUP.axes[1], end: "PeriodEnd" };
     const config = { ...HEAT, axes: [axis] };
     const { unmount } = draw(config, { data: [{ columns: COLUMNS[CL], boxes: [SPAN_BOX] }] });
@@ -120,7 +122,7 @@ describe("Gantt", () => {
     expect(inset).toBeGreaterThan(0);                                                       // ikinci dönemin başı + yan boşluk
     expect(parseFloat(span.style.width)).toBeCloseTo(36 - 2 * inset);                      // 10 + 10 + 16 rem
     fireEvent.mouseEnter(span);
-    const tip = screen.getByRole("tooltip");
+    const tip = await screen.findByRole("tooltip");
     expect([...tip.querySelectorAll("tr")].map((r) => r.textContent).slice(-1)).toEqual(["Bitiş15.03.2027"]);
     unmount();
     draw(config, { data: [{ columns: COLUMNS[CL], boxes: [SPAN_BOX] }], range: { from: 3, to: null } });
@@ -129,12 +131,16 @@ describe("Gantt", () => {
     expect(parseFloat(clipped.style.width)).toBeCloseTo(26 - 2 * inset);
   });
 
-  it("tek tık kutuyu seçer, sağ tık menüyü ister; çift tık bir şey yapmaz; seçili kutu çerçeveli", () => {
+  it("tek tık kutuyu seçer, Ctrl (⌘) + tık seçime ekler; sağ tık menüyü ister; çift tık bir şey yapmaz; seçili kutular çerçeveli", () => {
     const onMenu = vi.fn();
     const { onPick, rerender, props } = draw(GROUP, { onMenu });
     const load = loadsOf(1)[1];
     fireEvent.click(load);
-    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ axis: 1, key: boxKey(1, CL_BOXES[1]), box: CL_BOXES[1] }));
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ axis: 1, key: boxKey(1, CL_BOXES[1]), box: CL_BOXES[1] }), false);
+    fireEvent.click(load, { ctrlKey: true });
+    expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ key: boxKey(1, CL_BOXES[1]) }), true);
+    fireEvent.click(load, { metaKey: true });
+    expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ key: boxKey(1, CL_BOXES[1]) }), true);
     fireEvent.contextMenu(load);
     expect(onMenu).toHaveBeenCalledWith(expect.objectContaining({ axis: 1, box: CL_BOXES[1] }), load);
     onPick.mockClear();
@@ -143,6 +149,51 @@ describe("Gantt", () => {
     rerender(<Gantt {...props} picked={boxKey(1, CL_BOXES[1])} />);
     expect(boxes().filter((b) => b.classList.contains("is-picked")).map((b) => b.textContent)).toEqual(["WO-5012 · YM-001"]);
     expect(boxes().find((b) => b.classList.contains("is-picked"))).toHaveAttribute("aria-pressed", "true");
+    rerender(<Gantt {...props} picked={[boxKey(1, CL_BOXES[0]), boxKey(1, CL_BOXES[1])]} />);
+    expect(boxes().filter((b) => b.classList.contains("is-picked"))).toHaveLength(2);
+  });
+
+  it("satır başlığı: tık satırı seçer (Enter da), sağ tık menüsünü ister; seçili satırın başlığı vurgulu; verilmezse tıklanmaz", () => {
+    const onRowPick = vi.fn(), onRowMenu = vi.fn();
+    const { rerender, props } = draw(HEAT, { onRowPick, onRowMenu });
+    const head = rowOf(2).querySelector<HTMLElement>(".sc-gantt-rh")!;
+    expect(head).toHaveAttribute("role", "button");
+    expect(head).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(head);
+    expect(onRowPick).toHaveBeenCalledWith(2);
+    fireEvent.keyDown(head, { key: "Enter" });
+    expect(onRowPick).toHaveBeenCalledTimes(2);
+    fireEvent.contextMenu(head);
+    expect(onRowMenu).toHaveBeenCalledWith(2, head);
+    rerender(<Gantt {...props} pickedRow={2} />);
+    expect(rowOf(2).querySelector(".sc-gantt-rh")).toHaveClass("is-picked");
+    expect(rowOf(1).querySelector(".sc-gantt-rh")).not.toHaveClass("is-picked");
+    rerender(<Gantt {...props} onRowPick={undefined} onRowMenu={undefined} />);
+    expect(rowOf(2).querySelector(".sc-gantt-rh")).not.toHaveAttribute("role");
+  });
+
+  it("ipucu gecikmesi: ~0,6 sn beklemeden açılmaz, kutuya asılı kalır; kutudan kutuya geçerken süre baştan başlar; fare çıkınca kapanır", () => {
+    vi.useFakeTimers();
+    try {
+      draw(HEAT);
+      const [a, b] = within(rowOf(1)).getAllByRole("button");
+      fireEvent.mouseEnter(a);
+      act(() => { vi.advanceTimersByTime(TIP_DELAY_MS - 100); });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      fireEvent.mouseLeave(a);
+      fireEvent.mouseEnter(b);                                                  // kutudan kutuya: süre baştan
+      act(() => { vi.advanceTimersByTime(TIP_DELAY_MS - 100); });
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      act(() => { vi.advanceTimersByTime(100); });
+      const tip = screen.getByRole("tooltip");
+      const at = tip.style.top;
+      fireEvent.mouseMove(b, { clientX: 400, clientY: 300 });                  // fareyle gezmez
+      expect(screen.getByRole("tooltip").style.top).toBe(at);
+      fireEvent.mouseLeave(b);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("odak: ilgili kutular belirgin, ötekiler soluk; odak alanı olmayan kutu etkilenmez; pegging oku seçilenden bağlı kutuya", () => {
@@ -166,7 +217,7 @@ describe("Gantt", () => {
     fireEvent.mouseUp(document);
   });
 
-  it("sürükle-bırak: izinli kutu sürüklenir, hedef dönem vurgulanır, bırakınca olay; sabitlenmiş kutu taşınmaz (ipucunda neden)", () => {
+  it("sürükle-bırak: izinli kutu sürüklenir, hedef dönem vurgulanır, bırakınca olay; sabitlenmiş kutu taşınmaz (ipucunda neden)", async () => {
     const onMove = vi.fn();
     const dragOf = (_axis: number, box: { values: Record<string, unknown> }) => (box.values.IsFixed ? "Sabitlenmiş kayıt taşınmaz" : true as const);
     draw(GROUP, { dragOf, onMove });
@@ -180,7 +231,7 @@ describe("Gantt", () => {
     fireEvent.mouseUp(document);
     expect(onMove).not.toHaveBeenCalled();
     fireEvent.mouseEnter(fixed);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Sabitlenmiş kayıt taşınmaz");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Sabitlenmiş kayıt taşınmaz");
     fireEvent.mouseLeave(fixed);
     fireEvent.mouseDown(free, { button: 0, clientX: 13 * 16 });                             // ilk dönemin içi (satır başlığı 15,5 rem)
     fireEvent.mouseMove(document, { clientX: 13 * 36 });                                   // üçüncü dönem

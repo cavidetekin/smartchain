@@ -11,7 +11,7 @@ from ..permissions import Access
 from ..lists import LISTS, ListDefinition
 from ..lists import gantt as gantt_links
 from ..lists.request import (
-    ChartExportLogRequest, ChartExportRequest, ChartRequest, DefaultViewRequest, GanttPresetUpdate, PivotExportRequest, PivotRequest, ExportRequest, PointsRequest, GroupsRequest, IdsRequest, QueryRequest, StandardUpdate, TotalsRequest, ValuesRequest, ViewCreate, ViewUpdate,
+    ChartExportLogRequest, ChartExportRequest, ChartRequest, DefaultViewRequest, GanttExportLogRequest, PivotExportRequest, PivotRequest, ExportRequest, PointsRequest, GroupsRequest, IdsRequest, QueryRequest, StandardUpdate, TotalsRequest, ViewPresetUpdate, ValuesRequest, ViewCreate, ViewUpdate,
 )
 from ..services import export, gantt, lists as service, views
 from ..services.auth import CurrentUser
@@ -53,25 +53,18 @@ def list_router(defn: ListDefinition) -> APIRouter:
             return gantt.boxes(session, defn, body, user.role, user.id)
 
     if defn.name in gantt_links.ROW_LISTS:
-        @router.get("/gantt", summary=f"{defn.name}: Gantt'ın kutu kaynakları, Standart ayarı ve hazır ayarı (K-208)")
+        @router.get("/gantt", summary=f"{defn.name}: Gantt'ın kutu kaynakları ve Standart'ın Gantt'ı (K-208, K-213)")
         def gantt_info(user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
-            return gantt.describe(session, defn.name, user.role)
+            return gantt.describe(session, defn.name, user.role, user.id)
 
         @router.post("/gantt/related", summary=f"{defn.name}: seçilen kaydın pegging ile bağlı olduğu kayıtlar (Gantt'ın İlişkili odağı; K-208)")
         def gantt_related(body: gantt.GanttRelatedRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
             return gantt.related(session, defn.name, body, user.id)
 
         @router.post("/gantt/export-log", summary=f"{defn.name}: Gantt görseli (PNG) indirmesinin izi ve dosya adı (K-208)")
-        def gantt_export_log(user: CurrentUser = Depends(export_access), session: Session = Depends(get_session)) -> dict:
-            return gantt.export_log(session, defn.name, user.id)
-
-        @router.put("/gantt/presets/{name}", summary=f"{defn.name}: hazır Gantt ayarını düzenle (yalnız System owner; K-208)")
-        def gantt_preset_save(name: str, body: GanttPresetUpdate, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
-            return gantt.save_preset(session, defn, name, body, user)
-
-        @router.delete("/gantt/presets/{name}", summary=f"{defn.name}: hazır Gantt ayarını ürün varsayılanına döndür (yalnız System owner; K-208)")
-        def gantt_preset_reset(name: str, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
-            return gantt.reset_preset(session, defn, name, user)
+        def gantt_export_log(body: GanttExportLogRequest | None = None, user: CurrentUser = Depends(export_access),
+                             session: Session = Depends(get_session)) -> dict:
+            return gantt.export_log(session, defn.name, user.id, bool(body and body.partial))
 
         @router.post("/gantt/rows", summary=f"{defn.name}: Gantt'ın satırları, tablonun süzgeci ve sıralamasıyla (K-208)")
         def gantt_rows(body: gantt.GanttRowsRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
@@ -144,6 +137,15 @@ def list_router(defn: ListDefinition) -> APIRouter:
     def reset_standard(scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> Response:
         views.reset_standard(session, defn, user, scope)
         return Response(status_code=204)
+
+    @router.put("/views/presets/{name}", summary=f"{defn.name}: hazır görünümü düzenle (yalnız System owner; K-213)")
+    def save_preset(name: str, body: ViewPresetUpdate, scope: str | None = None, user: CurrentUser = Depends(read),
+                    session: Session = Depends(get_session)) -> dict:
+        return views.save_preset(session, defn, user, name, body, scope)
+
+    @router.delete("/views/presets/{name}", summary=f"{defn.name}: hazır görünümü ürün varsayılanına döndür (yalnız System owner; K-213)")
+    def reset_preset(name: str, scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
+        return views.reset_preset(session, defn, user, name, scope)
 
     @router.put("/views/{view_id}", summary=f"{defn.name}: görünümü değiştir (yalnız sahibi)")
     def update_view(view_id: int, body: ViewUpdate, scope: str | None = None, user: CurrentUser = Depends(read),

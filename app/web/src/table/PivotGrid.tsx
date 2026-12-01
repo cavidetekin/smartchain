@@ -124,7 +124,10 @@ function WidthHandle({ label, width, remPx, onWidth, onFit }: { label: string; w
   );
 }
 
-export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize, reloadKey, onFilter, isFiltered, onWidths, style }: {
+/** Pivotta sağ tıklanan yer: alan → değer; satır başlığında sütun yok. */
+export interface PivotTarget { row: Record<string, unknown>; column: Record<string, unknown> | null }
+
+export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize, reloadKey, onFilter, isFiltered, onWidths, style, onMenu }: {
   list: string;
   /** Bilinen kolonlar (etiket için). */
   columns: ListColumn[];
@@ -139,6 +142,8 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   /** Satır başlığı kolonunun genişliği değişti (görünümle saklanır). Verilmezse genişlik ayarlanamaz. */
   onWidths?(widths: Record<string, number>): void;
   style?: CSSProperties;
+  /** Sağ tık (K-213, detayın açılması): satır başlığında satır alanlarının değerleri, hücrede satır ve sütun alanlarının değerleri. Toplamlarda yok. */
+  onMenu?(target: PivotTarget, anchor: HTMLElement): void;
 }) {
   const { scenario, fontSize } = useShell();
   const byField = useMemo(() => new Map(columns.map((c) => [c.field, c])), [columns]);
@@ -290,6 +295,8 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   const after = items.length ? virtualizer.getTotalSize() - items[items.length - 1].end : 0;
   const totalCols = leftCols + data.columns.length * span;
 
+  const rowTarget = (row: PivotRow, upTo: number) => Object.fromEntries(data.row_fields.slice(0, upTo + 1).map((f, i) => [f.field, row.key[i]]));
+  const menuOf = (target: () => PivotTarget) => (onMenu ? (e: ReactMouseEvent<HTMLElement>) => { e.preventDefault(); onMenu(target(), e.currentTarget); } : undefined);
   const cell = (row: PivotRow, k: number, s: number, c: PivotColumn) => {
     const value: PivotCell = row.cells[k]?.[s] ?? null;
     const mixed = typeof value === "object" && value !== null && "mixed" in value;
@@ -298,6 +305,7 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
     const own = rowFormats[k];
     return (
       <td key={`${s}-${k}`} className={`sc-num${row.total || c.total ? " is-total" : ""}${mixed ? " is-mixed" : ""}${starts[s] && (valuesOnRows || k === 0) ? " is-group-start" : ""}${format ? " is-ruled" : ""}${own ? " is-formatted" : ""}`}
+          onContextMenu={row.total || c.total ? undefined : menuOf(() => ({ row: rowTarget(row, data.row_fields.length - 1), column: Object.fromEntries(data.column_fields.map((f, i) => [f.field, c.key[i]])) }))}
           title={mixed ? tr.table.mixedUnits : undefined} style={format || own ? { ...own, ...(format ? cellStyle(format) : {}) } : undefined}>
         <RuledValue format={format} numeric>{formatPivotCell(value, data.values[k], overrides[k])}</RuledValue>
       </td>
@@ -387,7 +395,8 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
                   return (
                     <th key={f.field} scope="row" rowSpan={rows > 1 ? rows : undefined}
                         className={`sc-pivot-rowkey is-pinned${!valuesOnRows && j === R - 1 ? " is-pinned-last" : ""}`}
-                        style={{ left: `${leftRem(j)}rem` }} title={text || undefined}>
+                        style={{ left: `${leftRem(j)}rem` }} title={text || undefined}
+                        onContextMenu={row.total ? undefined : menuOf(() => ({ row: rowTarget(row, j), column: null }))}>
                       <span className="sc-pivot-rowkey-text" style={{ top: `${headerRem}rem` }}>{text}</span>
                     </th>
                   );

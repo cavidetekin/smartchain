@@ -35,10 +35,11 @@ describe("kenar menü", () => {
     const user = userEvent.setup();
     renderApp();
     expect(within(menu()).queryAllByTestId("lock")).toHaveLength(0);
-    const gantt = within(menu()).getByRole("link", { name: /Gantt/ });
-    expect(gantt).not.toHaveAttribute("aria-disabled");
-    await user.click(gantt);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Gantt");
+    const utilization = within(menu()).getByRole("link", { name: /Kaynak doluluk/ });
+    expect(utilization).not.toHaveAttribute("aria-disabled");
+    expect(within(menu()).queryByRole("link", { name: /^Gantt/ })).toBeNull();     // Gantt ekranı kalktı (K-213)
+    await user.click(utilization);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Kaynak doluluk");
     expect(screen.queryByText("Önce bir çalışma açın")).toBeNull();
   });
 
@@ -179,7 +180,7 @@ describe("daraltılmış menü", () => {
     await user.keyboard("{Enter}");
     const panel = within(menu()).getByRole("menu", { name: "Planlama" });
     expect(within(panel).getByRole("menuitem", { name: "Kaynak doluluk" })).toHaveFocus();
-    expect(panel.querySelectorAll("a[role=menuitem]")).toHaveLength(10);  // 10–19, doğrudan Planlama'nın altında; kilit yok (K-207)
+    expect(panel.querySelectorAll("a[role=menuitem]")).toHaveLength(9);  // 10–19 (14 Gantt kalktı, K-213), doğrudan Planlama'nın altında; kilit yok (K-207)
     await user.click(within(panel).getByRole("menuitem", { name: "Yayın" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Yayın");
   });

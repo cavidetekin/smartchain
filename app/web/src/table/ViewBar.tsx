@@ -3,6 +3,8 @@
 // Görünümler veritabanında; kullanıcı A-36 gereği şimdilik user_id ile. Açılışta kullanıcının varsayılanı uygulanır, yoksa Standart: şirket Standart'ı varsa o (K-162).
 // Standart'ı yalnız System owner ve Admin kaydeder ya da ürün hâline döndürür (sunucunun `can_edit_standard` bilgisi).
 // Kapsamlı görünümler (K-208, ör. Gantt ekranı): aynı listenin görünümleri ayrı anahtarda; Standart'ın Gantt'ı hazır ayardır.
+// Hazır görünümler (K-213): kapsamın hazır görünümü varsa seçicinin başında durur (Standart'ın yerine); kullanıcının varsayılanı yoksa ilki açılır.
+// Hazır görünümde Kaydet yalnız System owner'da (hazır görünüme yazar), "Ürün varsayılanına dön" düzenlenmişse; silinmez, varsayılan yapılmaz.
 import { ArrowUpDown, Settings } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -13,7 +15,7 @@ import { tr } from "../i18n/tr";
 import { Checkbox, ConfirmDialog, Dialog, TextField } from "../ui";
 import { useFloating } from "../ui/popover";
 import { mergeColumns } from "./related";
-import { listApi, type ListColumn, type SavedView, type StandardView, type ViewDefinition } from "./types";
+import { listApi, type ListColumn, type SavedView, type StandardView, type ViewDefinition, type ViewPreset } from "./types";
 import { fromDefinition, isDirty, standardState, type TableState, toDefinition } from "./viewState";
 
 const T = tr.table;
@@ -29,7 +31,13 @@ export interface Views {
   /** Şirket Standart'ı var mı; kullanıcı Standart'ı kaydedebilir mi (K-162). */
   companyStandard: boolean;
   canEditStandard: boolean;
+  /** Hazır görünümler (K-213) ve seçili olan; System owner düzenleyebilir mi. */
+  presets: ViewPreset[];
+  currentPreset: string | null;
+  canEditPresets: boolean;
   select(id: number | null): void;
+  selectPreset(name: string): void;
+  resetPreset(): Promise<void>;
   save(state: TableState): Promise<void>;
   saveAs(state: TableState, name: string, shared: boolean): Promise<void>;
   remove(): Promise<void>;
@@ -52,6 +60,9 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
   const [warnings, setWarnings] = useState<string[]>([]);
   const [standard, setStandard] = useState<StandardView | null>(null);
   const [canEditStandard, setCanEditStandard] = useState(false);
+  const [presets, setPresets] = useState<ViewPreset[]>([]);
+  const [currentPreset, setCurrentPreset] = useState<string | null>(null);
+  const [canEditPresets, setCanEditPresets] = useState(false);
   const applyRef = useRef(apply);
   applyRef.current = apply;
   const standardRef = useRef<StandardView | null>(null);
@@ -62,16 +73,18 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
   const onRelatedRef = useRef(onRelated);
   onRelatedRef.current = onRelated;
 
-  const use = useCallback((view: SavedView | null) => {
+  const use = useCallback((view: SavedView | null, preset: ViewPreset | null = null) => {
     if (!columns) return;
     const company = standardRef.current;
     const known = mergeColumns(columns, relatedRef.current);
-    // ürünün Standart'ı: dönem tablosunda liste tanımındaki pivotla (K-184)
-    const state = view ? fromDefinition(view.definition, known) : company ? fromDefinition(company.definition, known) : standardState(columns, standardPivot, standardGantt);
+    // ürünün Standart'ı: dönem tablosunda liste tanımındaki pivotla (K-184); hazır görünüm kendi içeriğiyle (K-213)
+    const state = view ? fromDefinition(view.definition, known) : preset ? fromDefinition(preset.definition, known)
+      : company ? fromDefinition(company.definition, known) : standardState(columns, standardPivot, standardGantt);
     applyRef.current(state);
     setCurrentId(view?.id ?? null);
+    setCurrentPreset(view ? null : preset?.name ?? null);
     setBaseline(toDefinition(state));
-    setWarnings(view ? view.warnings : company?.warnings ?? []);
+    setWarnings(view ? view.warnings : preset ? preset.warnings : company?.warnings ?? []);
   }, [columns, standardPivot, standardGantt]);
   const setCompany = (s: StandardView | null) => {
     standardRef.current = s;
@@ -88,11 +101,13 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
         standardRef.current = r.standard ?? null;
         setStandard(r.standard ?? null);
         setCanEditStandard(Boolean(r.can_edit_standard));
+        setPresets(r.presets ?? []);
+        setCanEditPresets(Boolean(r.can_edit_presets));
         if (r.related_columns?.length) {
           relatedRef.current = mergeColumns(relatedRef.current, r.related_columns);
           onRelatedRef.current?.(r.related_columns);
         }
-        use(r.views.find((v) => v.id === r.default_view_id) ?? null);
+        use(r.views.find((v) => v.id === r.default_view_id) ?? null, r.presets?.[0] ?? null);
         setReady(true);
       })
       .catch(() => {
@@ -105,10 +120,26 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
   }, [api, userId, columns, use]);
 
   const current = views.find((v) => v.id === currentId) ?? null;
+  const preset = presets.find((p) => p.name === currentPreset) ?? null;
+  const swapPreset = (p: ViewPreset) => setPresets((ps) => ps.map((x) => (x.name === p.name ? p : x)));
   return {
     ready, error, views, defaultId, currentId, baseline, warnings, companyStandard: standard !== null, canEditStandard,
-    select: (id) => use(views.find((v) => v.id === id) ?? null),
+    presets, currentPreset, canEditPresets,
+    select: (id) => use(views.find((v) => v.id === id) ?? null, id === null ? presets[0] ?? null : null),
+    selectPreset: (name) => use(null, presets.find((p) => p.name === name) ?? null),
+    async resetPreset() {
+      if (!preset) return;
+      const back = await api.resetPreset(preset.name);
+      swapPreset(back);
+      use(null, back);
+    },
     async save(state) {
+      if (!current && preset) {   // hazır görünüm (K-213): yalnız System owner, hazır görünüme yazar
+        if (!canEditPresets) return;
+        swapPreset(await api.savePreset(preset.name, toDefinition(state)));
+        setBaseline(toDefinition(state));
+        return;
+      }
       if (!current) {
         if (!canEditStandard) return;
         setCompany(await api.saveStandard(toDefinition(state)));  // şirket Standart'ı (K-162)
@@ -131,7 +162,7 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
       await api.deleteView(current.id);
       setViews((vs) => vs.filter((v) => v.id !== current.id));
       if (defaultId === current.id) setDefaultId(null);
-      use(null);
+      use(null, presets[0] ?? null);
     },
     async toggleDefault() {
       const next = defaultId === currentId ? null : currentId;
@@ -160,7 +191,7 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
   /** ⚙ menüsünde "Gantt görünümü" (K-208; pivottaki gibi); Gantt açıkken "Gantt ayarları" paneli açar. */
   gantt?: { on: boolean; toggle(): void; openPanel(): void };
 }) {
-  const [confirm, setConfirm] = useState<{ kind: "switch"; id: number | null } | { kind: "delete" } | { kind: "reset" } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "switch"; id: number | null; preset?: string } | { kind: "delete" } | { kind: "reset" } | { kind: "preset" } | null>(null);
   const [saveAs, setSaveAs] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -183,10 +214,13 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
     };
   }, [menuOpen]);
 
+  const preset = views.presets.find((p) => p.name === views.currentPreset) ?? null;
+  const go = (id: number | null, presetName?: string) => (presetName ? views.selectPreset(presetName) : views.select(id));
   const choose = (raw: string) => {
-    const id = raw ? Number(raw) : null;
-    if (dirty) setConfirm({ kind: "switch", id });
-    else views.select(id);
+    const presetName = raw.startsWith("p:") ? raw.slice(2) : undefined;
+    const id = presetName || !raw ? null : Number(raw);
+    if (dirty) setConfirm({ kind: "switch", id, preset: presetName });
+    else go(id, presetName);
   };
   const label = (v: SavedView) => `${v.name}${v.id === views.defaultId ? ` ${T.defaultMark}` : ""}`;  // yalnız ad; varsayılan "Ad *" (K-171)
 
@@ -194,24 +228,30 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
   const isDefault = views.defaultId === views.currentId;
   // Nesne bağlamı (K-100): başkasının görünümü salt okunur; Kaydet ve Sil pasif, nedeni araç ipucunda.
   const notOwner = current && !owner ? tr.authz.viewOwnerOnly : undefined;
-  // Standart (K-162): System owner ve Admin kaydeder; öteki rollerde nedeni ipucunda.
-  const canSave = owner || (!current && views.canEditStandard);
-  const saveReason = notOwner ?? (!current && !views.canEditStandard ? tr.authz.standardOnlyAdmins : undefined);
+  // Standart (K-162): System owner ve Admin kaydeder; öteki rollerde nedeni ipucunda. Hazır görünüm (K-213): yalnız System owner.
+  const canSave = owner || (!current && (preset ? views.canEditPresets : views.canEditStandard));
+  const saveReason = notOwner ?? (preset && !views.canEditPresets ? T.presetOnlyOwner : !current && !preset && !views.canEditStandard ? tr.authz.standardOnlyAdmins : undefined);
   const items: { label: string; disabled: boolean; strong?: boolean; reason?: string; run(): void }[] = [
     { label: T.save, disabled: !(dirty && canSave), strong: dirty && canSave, reason: saveReason, run: () => views.save(state) },
     { label: T.saveAs, disabled: false, run: () => setSaveAs(true) },
-    { label: isDefault && current ? T.removeDefault : T.makeDefault, disabled: isDefault && !current, run: () => views.toggleDefault() },
-    { label: T.deleteView, disabled: !owner, reason: notOwner, run: () => setConfirm({ kind: "delete" }) },
-    ...(!current && views.canEditStandard
+    { label: isDefault && current ? T.removeDefault : T.makeDefault, disabled: Boolean(preset) || (isDefault && !current),
+      reason: preset ? T.presetNoDefault : undefined, run: () => views.toggleDefault() },
+    { label: T.deleteView, disabled: !owner, reason: preset ? T.presetNoDelete : notOwner, run: () => setConfirm({ kind: "delete" }) },
+    ...(preset && views.canEditPresets
+      ? [{ label: T.resetPreset, disabled: !preset.edited, reason: preset.edited ? undefined : T.presetNotEdited, run: () => setConfirm({ kind: "preset" }) }]
+      : []),
+    ...(!current && !preset && views.canEditStandard
       ? [{ label: T.resetStandard, disabled: !views.companyStandard, reason: views.companyStandard ? undefined : T.noCompanyStandard, run: () => setConfirm({ kind: "reset" }) }]
       : []),
   ];
 
   return (
     <div className="sc-viewbar">
-      <select className="sc-input sc-select sc-viewbar-select" aria-label={T.view} value={views.currentId ?? ""}
-              onChange={(e) => choose(e.target.value)}>
-        <option value="">{T.standard}{views.defaultId === null ? ` ${T.defaultMark}` : ""}</option>
+      <select className="sc-input sc-select sc-viewbar-select" aria-label={T.view}
+              value={views.currentId ?? (views.currentPreset ? `p:${views.currentPreset}` : "")} onChange={(e) => choose(e.target.value)}>
+        {views.presets.length > 0
+          ? views.presets.map((p, i) => <option key={p.name} value={`p:${p.name}`}>{p.title}{i === 0 && views.defaultId === null ? ` ${T.defaultMark}` : ""}</option>)
+          : <option value="">{T.standard}{views.defaultId === null ? ` ${T.defaultMark}` : ""}</option>}
         {views.views.map((v) => <option key={v.id} value={v.id}>{label(v)}</option>)}
       </select>
       <button type="button" className="sc-tool-btn" aria-label={T.clearSort} title={T.clearSort}
@@ -283,7 +323,12 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
       {confirm?.kind === "switch" && (
         <ConfirmDialog title={T.switchTitle} message={T.switchMessage} confirmLabel={T.switchConfirm}
                        onCancel={() => setConfirm(null)}
-                       onConfirm={() => { views.select(confirm.id); setConfirm(null); }} />
+                       onConfirm={() => { go(confirm.id, confirm.preset); setConfirm(null); }} />
+      )}
+      {confirm?.kind === "preset" && preset && (
+        <ConfirmDialog title={T.resetPreset} message={T.resetPresetMessage(preset.title)} confirmLabel={T.resetPreset} danger
+                       onCancel={() => setConfirm(null)}
+                       onConfirm={() => { setConfirm(null); void views.resetPreset(); }} />
       )}
       {confirm?.kind === "reset" && (
         <ConfirmDialog title={T.resetStandard} message={T.resetStandardMessage} confirmLabel={T.resetStandard} danger

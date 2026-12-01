@@ -2,7 +2,7 @@
 // step: ekranın geleceği geliştirme adımı (GELISTIRME_ADIMLARI.md); description: docs/05'teki tek satır.
 import type { LucideIcon } from "lucide-react";
 import {
-  Activity, Boxes, CalendarClock, CalendarRange, ChartGantt, ClipboardList, Database, Factory, FileChartColumn, Gauge,
+  Activity, Boxes, CalendarClock, CalendarRange, ClipboardList, Database, Factory, FileChartColumn, Gauge,
   GitCompareArrows, HeartPulse, House, KeyRound, Lightbulb, ListChecks, ListOrdered, Moon, Network, Package, Plug, ScrollText, Send,
   Settings, ShieldCheck, SlidersHorizontal, SlidersVertical, Table2, TriangleAlert, Upload, Users, WandSparkles, Ruler,
 } from "lucide-react";
@@ -54,15 +54,14 @@ export const SCREENS: Screen[] = [
   // 08 Senaryo karşılaştırma ayrı ekran değildir: Raporlar altında rapor olur (K-204, geliştirme 9.7)
   // 09 Çalışma menüde yok (K-207): Çalışma katmanı kalktı; planlama ekranları doğrudan Planlama'nın altında
   { ...W, no: "10", name: "Kaynak doluluk", path: "/planlama/kaynak-doluluk", step: "8.2", icon: Gauge,
-    description: "Kaynak × dönem doluluğu; dünden farkı; detaya iniş." },
+    description: "Kaynak grubu × dönem doluluğu: ısı haritası, kapasite doluluk, özet; detaya iniş." },
   { ...W, no: "11", name: "Ürün bazlı planlama", path: "/planlama/urun-bazli", step: "8.7", icon: Package,
     description: "Ürün × dönem: talep, üretim, stok projeksiyonu, kümülatif eksik." },
   { ...W, no: "12", name: "Kaynak bazlı planlama", path: "/planlama/kaynak-bazli", step: "8.8", icon: Factory,
     description: "Kaynak × dönem: yükü taşıma, alternatif kaynağa ya da fasona aktarma." },
   { ...W, no: "13", name: "Sipariş bazlı planlama", path: "/planlama/siparis-bazli", step: "8.4",
     icon: ClipboardList, description: "Sipariş satırları, planlanan tarih, gecikme ve nedeni; öncelik ve hedef tarih." },
-  { ...W, no: "14", name: "Gantt", path: "/planlama/gantt", step: "8.1", icon: ChartGantt, scenarioBound: true,
-    description: "Satır tablosu, plan dönemleri ve kutu eksenleri (Gantt altyapısı)." },
+  // 14 Gantt ekran olarak kalktı (K-213 madde 10): Gantt her listenin görünüm kipidir (Kaynak doluluk › Isı haritası)
   { ...W, no: "15", name: "Malzeme planı", path: "/planlama/malzeme-plani", step: "8.3", icon: Boxes,
     description: "Malzeme × dönem: brüt ihtiyaç, arz, stok projeksiyonu, eksik." },
   { ...W, no: "16", name: "Öneriler", path: "/planlama/oneriler", step: "8.12", icon: Lightbulb,

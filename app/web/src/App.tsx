@@ -9,7 +9,7 @@ import { ModelConstraints } from "./screens/ModelConstraints";
 import { PriorityManagement } from "./screens/PriorityManagement";
 import { DataLoad } from "./screens/DataLoad";
 import { DataQuality } from "./screens/DataQuality";
-import { GanttScreen } from "./screens/Gantt";
+import { ResourceUtilization } from "./screens/ResourceUtilization";
 import { Parameters } from "./screens/Parameters";
 import { Scenarios } from "./screens/Scenarios";
 import { DataRules } from "./screens/DataRules";
@@ -33,13 +33,15 @@ import { Shell } from "./shell/Shell";
 import { useShell } from "./shell/ShellContext";
 
 /** Yazılmış ekranlar; öteki ekranlar boş sayfasını gösterir. */
-const PAGES: Record<string, ReactNode> = { "02": <DataLoad />, "03": <MasterData />, "29": <TransactionData />, "28": <RawCompare />, "04": <DataRules />, "05": <DataQuality />, "06": <Parameters />, "30": <CapacityManagement />, "31": <ModelConstraints />, "32": <PriorityManagement />, "07": <Scenarios />, "14": <GanttScreen />, "22": <Users />, "23": <Integration />, "24": <SystemHealth />, "25": <SystemOwner />, "26": <AuditLog />, "27": <ValidationRules /> };
+const PAGES: Record<string, ReactNode> = { "02": <DataLoad />, "03": <MasterData />, "29": <TransactionData />, "28": <RawCompare />, "04": <DataRules />, "05": <DataQuality />, "06": <Parameters />, "30": <CapacityManagement />, "31": <ModelConstraints />, "32": <PriorityManagement />, "07": <Scenarios />, "10": <ResourceUtilization />, "22": <Users />, "23": <Integration />, "24": <SystemHealth />, "25": <SystemOwner />, "26": <AuditLog />, "27": <ValidationRules /> };
 
-/** Planlama ekranlarının eski adresi (K-207: "calisma" kalktı): /planlama/calisma/gantt → /planlama/gantt; "Çalışma"nın kendisi ana sayfaya. */
+/** Planlama ekranlarının eski adresi (K-207: "calisma" kalktı): /planlama/calisma/x → /planlama/x; "Çalışma"nın kendisi ve kalkan Gantt ekranı
+ *  (K-213: Gantt her listenin görünümü) ana sayfaya. */
+const GONE = new Set(["gantt"]);
 function OldPlanningPath() {
   const { pathname, search } = useLocation();
-  const rest = pathname.replace(/^\/planlama\/calisma\/?/, "");
-  return <Navigate to={rest ? `/planlama/${rest}${search}` : HOME.path} replace />;
+  const rest = pathname.replace(/^\/planlama\/(calisma\/?)?/, "").replace(/\/$/, "");
+  return <Navigate to={rest && !GONE.has(rest) ? `/planlama/${rest}${search}` : HOME.path} replace />;
 }
 
 /** Senaryoya bağlı ekran (K-177): seçili senaryo yüklenince çizilir, senaryo değişince baştan yüklenir (taslak ve durum sıfırlanır). */
@@ -61,6 +63,7 @@ export function App({ initialMe }: { initialMe?: Me | null }) {
               <Route key={s.no} path={s.path} element={<ScreenGate fn={s.fn} orFn={s.orFn}>{s.scenarioBound ? <ScenarioBound>{PAGES[s.no]}</ScenarioBound> : PAGES[s.no] ?? <Placeholder screen={s} />}</ScreenGate>} />
             ))}
             <Route path="/planlama/calisma/*" element={<OldPlanningPath />} />
+            <Route path="/planlama/gantt" element={<OldPlanningPath />} />
             {/* Ekran 25'in eski adresi (K-104) */}
             <Route path="/yonetim/system-owner" element={<Navigate to="/yonetim/sistem-ayarlari" replace />} />
             {/* Stil örnekleri (K-85): ekran değildir, menüde yoktur */}

@@ -1,9 +1,10 @@
-// Gantt ekranı (14; K-208, 8.1 parça a, b, c): kilitsiz açılış (K-207), Standart Gantt kipinde, görünümler ayrı kapsamda (`?scope=gantt`); Gantt
-// geçişi ⚙ menüsünde; şeridin sağında yakınlaştırma, odak ve huni, tablo düğmelerinde Detay, Açıklama ve PNG; tıklama davranışı (tek tık seçer,
-// Detay açar ve kapatır, sağ tıkta "Detayı göster", çift tık bir şey yapmaz, ✕ ve Esc kapatır, seçim kalır); alt bölme (ilk sekme "Kutu özeti"
-// bilgi kartı); huni (dönem süzgeci; alan süzgecinde alan adı ve "‹"); ayar paneli (bölümler kapalı, satır sütunları, Başlangıç ve Bitiş, alan
-// başına yazı kalınlığı, görünüm "değişti" ve Farklı kaydet); hazır ayar bölümü yok; odak (aynı malzeme, İlişkili ve oklar); sürükle-bırak olayı
-// (bilgi şeridi, plan değişmez); PNG (iz ve dosya); notlar, eski adresin yönlenmesi, End user'a kapalı.
+// Gantt çalışma alanı (K-208, K-213; GanttWorkspace): Planlama › Gantt ekranı K-213 ile kalktı; bileşen Kaynak doluluk › Isı haritası üzerinden
+// denenir (görünümler `?scope=kaynak-doluluk`; hazır görünüm gelmezse Standart Gantt). Kilitsiz açılış (K-207), Gantt geçişi ⚙ menüsünde; şeridin
+// sağında yakınlaştırma, odak ve huni, tablo düğmelerinde Açıklama ve PNG; tıklama davranışı (tek tık seçer, sağ tıkta "Detayı göster" ekranın
+// detayını açar, açıkken tek tık içeriği değiştirir, çift tık bir şey yapmaz, ✕ ve Esc kapatır, seçim kalır); çoklu seçim (Ctrl + tık, satır başlığı;
+// seçim tek satırda; K-213 madde 12) ve detayın yalnız değişen sekmeyi yenilemesi; huni (dönem süzgeci; alan süzgecinde
+// alan adı ve "‹"); ayar paneli (bölümler kapalı, satır sütunları, Başlangıç ve Bitiş, alan başına yazı kalınlığı, görünüm "değişti" ve Farklı
+// kaydet); odak (aynı malzeme, İlişkili ve oklar); sürükle-bırak kapalı; PNG (iz ve dosya); notlar, eski adreslerin yönlenmesi, End user'a kapalı.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -20,13 +21,13 @@ vi.mock("../ui/gantt/ganttImage", () => ({
 
 useTableTestSetup();
 
-const PATH = "/planlama/gantt";
+const PATH = "/planlama/kaynak-doluluk";
 const EXPORT = { title: "Liste", file_slug: "liste", sync_max_rows: 10000, max_rows: 500000, file_hours: 24 };
 const GROUP_COLUMNS = [col("Code", "Kaynak grubu kodu", "text", "text"), col("Name", "Kaynak grubu adı", "text", "text")];
 const GROUPS = [{ Id: 1, Code: "ISL5", Name: "Isıl işlem" }, { Id: 2, Code: "CG-MON", Name: "Montaj" }];
+const PERIOD_ROWS = [{ Id: 1, ResourceGroupId: 1, ResourceGroupCode: "ISL5", Period: "H48 2026", PeriodStart: "2026-11-27", PeriodEnd: "2026-11-29", Capacity: 100, Load: 130.4 }];
 const LOAD_ROWS = [{ Id: 1, SupplyNo: "ÜP-0001", Source: "Plan", MaterialCode: "YM-001", MaterialName: "Gövde", ProductionQuantity: 40, CapacityUsage: 12.5, PeriodStart: "2026-11-27", IsFixed: true, IsManual: false }];
 type Sent = { url: string; method: string; body: Record<string, unknown> };
-const preset = (config: GanttConfig) => ({ name: "isi-haritasi", title: "Isı haritası", config, edited: false, updated_by_name: null, updated_at: null, warnings: [] });
 
 function backend(extra: Record<string, unknown> = {}, standard: GanttConfig = HEAT) {
   const sent: Sent[] = [];
@@ -50,13 +51,19 @@ function backend(extra: Record<string, unknown> = {}, standard: GanttConfig = HE
       rows: (body.filters as unknown[]).length ? GROUPS.slice(0, 1) : (body.sort as { dir: string }[])[0]?.dir === "desc" ? [...GROUPS].reverse() : GROUPS, truncated: false })),
     "/api/master-resource-group/gantt/related": keep((body) => ({ related: body.id === 1 ? [{ source: CL, id: 4, direction: "up" }, { source: CL, id: 5, direction: "down" }] : [] })),
     "/api/master-resource-group/gantt/export-log": keep(() => ({ file_name: "gantt-kaynak-grubu-2026-11-28.png" })),
-    "/api/master-resource-group/gantt": { body: { sources: SOURCES, standard, preset: preset(standard), can_edit_preset: true } },
+    "/api/master-resource-group/gantt": { body: { sources: SOURCES, standard } },
     [`/api/${GP}/columns`]: { body: { chunk_size: 100, columns: GP_COLUMNS, export: EXPORT } },
     [`/api/${GP}/gantt`]: boxes(GP_BOXES),
     [`/api/${CL}/columns`]: { body: { chunk_size: 100, columns: CL_COLUMNS, export: EXPORT, relations: [] } },
     [`/api/${CL}/gantt`]: boxes(CL_BOXES),
     [`/api/${CL}/query`]: keep(() => ({ rows: LOAD_ROWS, filtered: 1, total: 5 })),
     [`/api/${CL}/views`]: { body: { views: [], default_view_id: null } },
+    [`/api/${GP}/views`]: keep(() => ({ views: [], default_view_id: null })),
+    [`/api/${GP}/query`]: keep(() => ({ rows: PERIOD_ROWS, filtered: 1, total: 1 })),
+    ...Object.fromEntries(["capacity-downtime", "capacity-work-patterns"].flatMap((name) => [
+      [`/api/${name}/columns`, { body: { chunk_size: 100, columns: [col("Code", "Kod", "text", "list")], relations: [], scenario_list: true, export: EXPORT } }],
+      [`/api/${name}/views`, { body: { views: [], default_view_id: null } }],
+      [`/api/${name}/query`, keep(() => ({ rows: [], offset: 0, filtered: 0, total: 0 }))]])),
   });
   return sent;
 }
@@ -84,12 +91,12 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>) {
   return screen.getByRole("complementary", { name: "Gantt ayarları" });
 }
 
-describe("Gantt ekranı", () => {
+describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
   it("kilitsiz açılır; Standart Gantt kipindedir; görünümler ayrı kapsamda; kutu isteği satır listesini, Başlangıç ve Bitiş'i ve ayarın alanlarını taşır", async () => {
     const { sent, user } = await openScreen();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Gantt");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Kaynak doluluk");
     expect(rowTitles()).toEqual(["ISL5", "CG-MON"]);
-    expect(last(sent, "/api/master-resource-group/views").url).toContain("scope=gantt");
+    expect(last(sent, "/api/master-resource-group/views").url).toContain("scope=kaynak-doluluk");
     expect(last(sent, "/api/master-resource-group/gantt/rows").body).toMatchObject({ scenario_id: 1, fields: ["Code", "Name"], filters: [] });
     const req = last(sent, `/api/${GP}/gantt`).body;
     expect(req).toMatchObject({ scenario_id: 1, row_list: "master-resource-group", start_field: "PeriodStart", end_field: null });
@@ -129,7 +136,7 @@ describe("Gantt ekranı", () => {
     expect(dirty()).toBeNull();
   });
 
-  it("tek tık seçer, alt bölmeyi açmaz; sağ tık › Detayı göster açar; açıkken tek tık içeriği değiştirir; ✕ kapatır, seçim kalır; Esc de kapatır", async () => {
+  it("tek tık seçer, alt bölmeyi açmaz; sağ tık › Detayı göster ekranın detayını açar; açıkken tek tık içeriği değiştirir; ✕ kapatır, seçim kalır; Esc de kapatır", async () => {
     const { user, sent } = await openScreen();
     const showDetail = async (text: RegExp) => {
       fireEvent.contextMenu(box(text));
@@ -140,18 +147,20 @@ describe("Gantt ekranı", () => {
     expect(detail()).toBeNull();
     await showDetail(/Doluluk: %130,4/);
     await waitFor(() => expect(detail()).toBeTruthy());
-    expect(detail()).toHaveAccessibleName("ISL5 · H48 2026");
+    expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · H48 2026");
     const tabs = within(detail()!).getAllByRole("radio");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Kutu özeti", "Kapasite yükleri"]);
-    const summary = detail()!.querySelector<HTMLElement>("dl.sc-summary")!;
-    expect(within(detail()!).queryByRole("table")).toBeNull();
-    expect([...summary.querySelectorAll(".sc-summary-item")].slice(0, 2).map((e) => e.textContent)).toEqual(["Kapasite:100,00", "Ek mesai:0,00"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Grafik", "Dönem özeti", "Planlı işler", "Duruşlar", "Çalışma düzeni"]);
+    await waitFor(() => expect(last(sent, `/api/${GP}/views`).url).toContain("scope=doluluk-grafik"));
+    await waitFor(() => expect(last(sent, `/api/${GP}/query`).body.filters).toEqual(expect.arrayContaining([{ field: "ResourceGroupCode", op: "in", values: ["ISL5"] }])));
+    // aynı grupta seçim değişince Grafik yeniden okunmaz (detay yalnız içeriği değişen sekmeyi yeniler, K-213 madde 12)
+    const chartReads = sent.filter((s) => s.url.startsWith(`/api/${GP}/`)).length;
     await user.click(box(/Doluluk: %95,0/));
-    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · H49 2026"));
-    await user.click(within(detail()!).getAllByRole("radio")[1]);
+    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · H49 2026"));
+    expect(sent.filter((s) => s.url.startsWith(`/api/${GP}/`)).length).toBe(chartReads);
+    await user.click(within(detail()!).getByRole("radio", { name: "Planlı işler" }));
     expect(await within(detail()!).findByText("ÜP-0001")).toBeInTheDocument();
     expect(last(sent, `/api/${CL}/query`).body.filters).toEqual([
-      { field: "ResourceGroupId", op: "eq", value: 1 }, { field: "PeriodStart", op: "between", from: "2026-11-30", to: "2026-11-30" }]);
+      { field: "ResourceGroupId", op: "eq", value: 1 }, { field: "PeriodKey", op: "in", values: ["2026-11-30"] }]);
     await user.click(within(detail()!).getByRole("button", { name: "Kapat" }));
     await waitFor(() => expect(detail()).toBeNull());
     expect(box(/Doluluk: %95,0/)).toHaveClass("is-picked");
@@ -159,6 +168,43 @@ describe("Gantt ekranı", () => {
     await waitFor(() => expect(detail()).toBeTruthy());
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(detail()).toBeNull());
+  });
+
+  it("çoklu seçim: Ctrl + tık dönem ekler ve çıkarır; satır başlığı grubun bütün dönemleri (Planlı işler süzgeçsiz); başka satır seçimi o gruba taşır", async () => {
+    const { user, sent } = await openScreen();
+    const head = (code: string) => screen.getByRole("button", { name: `${code} satırını seç` });
+    const picked = () => [...document.querySelectorAll<HTMLElement>(".sc-gantt-box.is-picked")].map((b) => b.getAttribute("aria-label")!.match(/%[\d,]+/)?.[0]);
+    await user.click(box(/Doluluk: %130,4/));
+    fireEvent.click(box(/Doluluk: %75,0/), { ctrlKey: true });
+    expect(picked()).toEqual(["%130,4", "%75,0"]);
+    fireEvent.contextMenu(box(/Doluluk: %75,0/));                                  // seçili kutuya sağ tık seçimi korur
+    await user.click(within(await screen.findByRole("menu", { name: "Kutu işlemleri" })).getByRole("menuitem", { name: "Detayı göster" }));
+    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · 2 dönem"));
+    await user.click(within(detail()!).getByRole("radio", { name: "Planlı işler" }));
+    await waitFor(() => expect(last(sent, `/api/${CL}/query`).body.filters).toEqual([
+      { field: "ResourceGroupId", op: "eq", value: 1 }, { field: "PeriodKey", op: "in", values: ["2026-11-27", "2026-12-07"] }]));
+    fireEvent.click(box(/Doluluk: %95,0/), { ctrlKey: true });                     // ekler: üç dönem
+    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · 3 dönem"));
+    fireEvent.click(box(/Doluluk: %130,4/), { ctrlKey: true });                    // çıkarır
+    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · 2 dönem"));
+    expect(picked()).toEqual(["%95,0", "%75,0"]);
+    await waitFor(() => expect(last(sent, `/api/${CL}/query`).body.filters).toEqual([
+      { field: "ResourceGroupId", op: "eq", value: 1 }, { field: "PeriodKey", op: "in", values: ["2026-11-30", "2026-12-07"] }]));
+    await user.click(head("ISL5"));                                                 // satırın tamamı: süzgeçsiz
+    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem"));
+    expect(head("ISL5")).toHaveAttribute("aria-pressed", "true");
+    expect(picked()).toHaveLength(4);
+    await waitFor(() => expect(last(sent, `/api/${CL}/query`).body.filters).toEqual([{ field: "ResourceGroupId", op: "eq", value: 1 }]));
+    fireEvent.click(box(/Doluluk: %100,0/), { ctrlKey: true });                    // başka satır: seçim o gruba geçer, detay yeni grupla
+    await waitFor(() => expect(detail()).toHaveAccessibleName("CG-MON · Montaj · Oca 2027"));
+    expect(picked()).toEqual(["%100,0"]);
+    expect(head("ISL5")).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(last(sent, `/api/${CL}/query`).body.filters).toEqual([
+      { field: "ResourceGroupId", op: "eq", value: 2 }, { field: "PeriodKey", op: "in", values: ["2027-01-01"] }]));
+    fireEvent.contextMenu(head("CG-MON"));                                          // satır başlığının sağ tık menüsü
+    const menu = await screen.findByRole("menu", { name: "Satır işlemleri" });
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Detayı göster"]);
+    expect(head("CG-MON")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("sağ tık menüsünde tek öğe \"Detayı göster\"; çift tık bir şey yapmaz", async () => {
@@ -169,7 +215,7 @@ describe("Gantt ekranı", () => {
     const menu = await screen.findByRole("menu", { name: "Kutu işlemleri" });
     expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Detayı göster"]);
     await user.click(within(menu).getByRole("menuitem", { name: "Detayı göster" }));
-    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Oca 2027"));
+    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · Oca 2027"));
   });
 
   it("huni: açıklama satırı yok; dönem süzgeci yalnız Gantt'a (çip, değişti); alan süzgecinde pencerenin başında alan adı ve listeye dönüş", async () => {
@@ -222,7 +268,7 @@ describe("Gantt ekranı", () => {
     await user.click(within(dialog).getByRole("button", { name: "Kaydet" }));
     await waitFor(() => expect(last(sent, "/api/master-resource-group/views", "POST")).toBeTruthy());
     const post = last(sent, "/api/master-resource-group/views", "POST");
-    expect(post.url).toContain("scope=gantt");
+    expect(post.url).toContain("scope=kaynak-doluluk");
     const gantt = (post.body.definition as { gantt: GanttConfig & { open: boolean } }).gantt;
     expect(gantt.open).toBe(true);
     expect(gantt.axes[0].weights).toEqual({ Utilization: "bold" });
@@ -249,7 +295,7 @@ describe("Gantt ekranı", () => {
     expect(dimmed).toEqual(["WO-5012 · YM-001", "ÜP-0002 · YM-001"]);
   });
 
-  it("sürükle-bırak kapalı: olayı karşılayan ekran yok (8.10); izinli eksende de kutu tutulmaz, imleç değişmez, şerit çıkmaz", async () => {
+  it("sürükle-bırak kapalı: olayı karşılayan ekran yok (8.7 ve 8.8'de açılır); izinli eksende de kutu tutulmaz, imleç değişmez, şerit çıkmaz", async () => {
     const { sent } = await openScreen({ standard: GROUP, wait: "WO-5012" });
     const grid = screen.getByTestId("gantt-grid");
     grid.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 600, width: 1000, height: 600, x: 0, y: 0, toJSON: () => ({}) });
@@ -263,7 +309,7 @@ describe("Gantt ekranı", () => {
     expect(sent.slice(before)).toEqual([]);
   });
 
-  it("PNG menüsü: Ekranda görüneni (2 kat) ve Tümünü (1,5 kat) indir; iz yazılır; Tümü sınırı aşarsa şeritte kaç satırın sığdığı yazar", async () => {
+  it("PNG menüsü: Ekranda görüneni (2 kat) ve Tümünü (1,5 kat) indir; iz yazılır; sınırı aşan görsel kısmi iner (izde partial), şerit çıkmaz", async () => {
     Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
     const { user, sent } = await openScreen();
     Object.defineProperty(screen.getByTestId("gantt-grid"), "clientHeight", { configurable: true, value: 500 });
@@ -278,14 +324,15 @@ describe("Gantt ekranı", () => {
       return vi.mocked(ganttPng).mock.calls.at(-1)!;
     };
     const visible = await pick("Ekranda görüneni indir");
-    expect(visible[1]).toBe("Gantt · Kaynak grubu · Baz");
+    expect(visible[1]).toBe("Kaynak doluluk · Isı haritası · Kaynak grubu · Baz");
     expect(visible[2]).toBe(2);
-    await waitFor(() => expect(last(sent, "/api/master-resource-group/gantt/export-log", "POST")).toBeTruthy());
-    expect(screen.queryByText(/Görsel sınırı/)).toBeNull();
+    await waitFor(() => expect(last(sent, "/api/master-resource-group/gantt/export-log", "POST")?.body).toEqual({ partial: false }));
     const all = await pick("Tümünü indir");
     expect(all[2]).toBe(1.5);
     expect((all[0] as { width: number }).width).toBeGreaterThan((visible[0] as { width: number }).width);   // kaydırmadan bağımsız bütün genişlik
-    expect(await screen.findByText("Görsel sınırı: 2 satırdan 1 satır sığdı.")).toBeInTheDocument();
+    await waitFor(() => expect(last(sent, "/api/master-resource-group/gantt/export-log", "POST")?.body).toEqual({ partial: true }));   // 2 satırdan 1'i sığdı
+    expect(screen.queryByText(/Görsel sınırı/)).toBeNull();                                      // bilgi şeridi yok (K-213)
+    expect(document.querySelector(".sc-alert")).toBeNull();
   });
 
   it("biten planı olmayan senaryoda ve ufuk dışında kalan kutularda not yazar (açıklama kapalıyken de)", async () => {
@@ -295,9 +342,15 @@ describe("Gantt ekranı", () => {
     expect(within(legend).getByText("3 kutu plan ufkunun dışında kaldı")).toBeInTheDocument();
   });
 
-  it("eski adres yeni adrese yönlenir (\"calisma\" kalktı)", async () => {
-    const { view } = await openScreen({ path: "/planlama/calisma/gantt" });
+  it("eski adresler: \"calisma\"lı adres yeni adrese yönlenir; kalkan Gantt ekranının adresleri ana sayfaya gider", async () => {
+    const { view } = await openScreen({ path: "/planlama/calisma/kaynak-doluluk" });
     expect(view.router.state.location.pathname).toBe(PATH);
+    for (const path of ["/planlama/gantt", "/planlama/calisma/gantt"]) {
+      backend();
+      const other = renderApp(path, meAs("Key user"));
+      await waitFor(() => expect(other.router.state.location.pathname).toBe("/ana-sayfa"));
+      other.unmount();
+    }
   });
 
   it("End user'a kapalıdır", async () => {

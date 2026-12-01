@@ -7,10 +7,10 @@
   başlangıcından önceki tarih ilk döneme oturur, ufuktan sonra başlayan kutu dönmez (sayısı `outside`'da), ufkun dışına taşan kutu ufkun sonuna kadar.
 - **Pegging bağları** `POST /api/<satır listesi>/gantt/related`: seçilen kaydın pegging ile doğrudan bağlı olduğu kayıtlar (Pegging tablosundan).
 - **PNG izi** `POST /api/<satır listesi>/gantt/export-log`: görsel tarayıcıda çizilir; burada yalnız iz yazılır ve dosya adı verilir.
-- **Gantt ayarı** (`view.gantt`, hazır ayar): satır alanları satır listesinden, kutu ekseninin alanları kaynağından (ilişkili alanlar dahil) doğrulanır;
+- **Gantt ayarı** (`view.gantt`): satır alanları satır listesinden, kutu ekseninin alanları kaynağından (ilişkili alanlar dahil) doğrulanır;
   kayıtlı ayar açılışta bugünkü listelere uydurulur (kalkan alan atılır, uyarı döner).
-- **Hazır ayar:** ürün varsayılanı kodda (`lists/gantt.py`), System owner'ın düzenlediği hâli `adm.GanttPreset`'te. Yalnız System owner düzenler ve
-  "Ürün varsayılanına dön" ile siler (iz kaydı). Admin şirket standardını seçer (K-162 Standart görünümü), Key user "Farklı kaydet" ile kopyalar.
+- **Standart'ın Gantt'ı** (Planlama › Gantt): hazır görünüm "Isı haritası"nın Gantt'ı (K-213; `lists/presets.py`, `adm.ViewPreset`). Hazır
+  görünümlerin okunması, System owner'ın düzenlemesi ve ürün varsayılanına dönmesi görünüm servisindedir (`services/views.py`).
 """
 import json
 from datetime import date, datetime, timezone
@@ -25,24 +25,19 @@ from app.periods import periods as period_list
 from app.planning import runs
 
 from ..errors import DB_UNAVAILABLE, AppError
-from ..lists import gantt as links, relations
+from ..lists import gantt as links, presets, relations
 from ..lists.definition import ListDefinition, field_title
 from ..lists.query import Builder, ListQueryError, in_values
-from ..lists.request import FilterItem, GanttDefinition, GanttPresetUpdate, RuleSpec, SortItem
+from ..lists.request import FilterItem, GanttDefinition, RuleSpec, SortItem
 from db.models import metadata
 
-from ..permissions import SYSTEM_OWNER, Access, allows
-from ..repositories import audit, export as export_repo, gantt as preset_repo, lists as repo
-from . import authz, lists
-from .auth import CurrentUser
+from ..permissions import Access, allows
+from ..repositories import export as export_repo, lists as repo, presets as preset_repo
+from . import lists
 
 MAX_BOXES = 20_000     # eksen başına (K-208 performans hedefi)
 MAX_FIELDS = 40
 MAX_ROWS = 5_000
-PRESET_OBJECT = "GanttPreset"
-PRESET_CHANGED = "Hazır Gantt ayarı değiştirildi"
-PRESET_RESET = "Hazır Gantt ayarı ürün hâline döndü"   # AuditLog.Action en çok 40
-PRESET_FORBIDDEN = "Hazır Gantt ayarını yalnız System owner değiştirebilir."
 DROPPED = "Gantt ayarı artık geçerli değil; görünümden çıkarıldı."
 
 
@@ -278,27 +273,34 @@ def clean_definition(session: Session, row_b: Builder, raw, warnings: list[str])
     return cleaned.model_dump(mode="json", by_alias=True, exclude_none=False)
 
 
-# --- hazır ayarlar ---------------------------------------------------------------------------------------------------------------------
-def _preset_config(definition: dict) -> dict:
-    """Hazır ayar yalnız ayardır: görünüme ait `open`, `period` ve sürüm saklanmaz."""
-    return {k: v for k, v in definition.items() if k not in ("v", "open", "period")}
+# --- Standart'ın Gantt'ı ----------------------------------------------------------------------------------------------------------------
+def stored_gantt(data: dict) -> dict | None:
+    """Hazır görünümün saklanan içeriğindeki Gantt ayarı: 0087'den kalan satır yalnız Gantt ayarıdır (K-213), yenisi bütün görünüm içeriği."""
+    return data if "axes" in data else data.get("gantt")
 
 
-def _preset_out(session: Session, name: str, row_b: Builder) -> dict:
-    """Hazır ayarın geçerli hâli: System owner'ın düzenlediği (bugünkü listelere uydurulmuş) ya da ürün varsayılanı."""
-    preset = links.PRESETS[name]
+def scenario_or_none(session: Session, user_id: int | None) -> int | None:
+    try:
+        return lists.scenario_of(session, user_id)
+    except AppError:
+        return None
+
+
+def standard_gantt(session: Session, row_list: str, user_id: int | None) -> dict | None:
+    """Planlama › Gantt'ın Standart'ındaki Gantt: hazır görünüm "Isı haritası"nın Gantt'ı; System owner düzenlediyse (bugünkü listelere uydurulmuş)
+    o, yoksa ürün varsayılanı. Görünüme ait `open`, `period` ve sürüm dönmez."""
+    name = presets.GANTT_STANDARD.get(row_list)
+    if name is None:
+        return None
+    gantt = None
     row = preset_repo.get_preset(session, name)
-    warnings: list[str] = []
-    config = None
     if row is not None:
-        cleaned = clean_definition(session, row_b, json.loads(row["Definition"]), warnings)
-        config = _preset_config(cleaned) if cleaned is not None else None
-        if config is None:
-            warnings.append("Düzenlenmiş hazır ayar artık geçerli değil; ürün varsayılanı gösteriliyor.")
-    return {"name": name, "title": preset.title, "config": config or links.product(name), "edited": config is not None,
-            "updated_by_name": row["UpdatedByName"] if row and config else None,
-            "updated_at": row["UpdatedAt"].replace(tzinfo=timezone.utc).isoformat(timespec="seconds") if row and config else None,
-            "warnings": warnings}
+        stored = stored_gantt(json.loads(row["Definition"]))
+        if stored is not None:
+            gantt = clean_definition(session, _validation_builder(session, _lists()[row_list]), stored, [])
+    if gantt is None:
+        gantt = presets.product(name, presets.PresetContext(session, scenario_or_none(session, user_id)))["gantt"]
+    return {k: v for k, v in gantt.items() if k not in ("v", "open", "period")}
 
 
 def _run(session: Session | None, work):
@@ -311,14 +313,12 @@ def _run(session: Session | None, work):
         raise AppError("database_unavailable", DB_UNAVAILABLE, 503) from exc
 
 
-def describe(session: Session | None, row_list: str, role: str | None = None) -> dict:
+def describe(session: Session | None, row_list: str, role: str | None = None, user_id: int | None = None) -> dict:
     """Satır listesinin Gantt bilgisi (`GET /api/<satır listesi>/gantt`): kutu kaynakları (kullanıcının okuyabildikleri; bağ alanı, Başlangıç ve Bitiş
-    olabilen tarih alanları, odak alanları), Standart'ın hazır ayarı (geçerli hâliyle) ve düzenleme hakkı."""
+    olabilen tarih alanları, odak alanları) ve Standart'ın Gantt'ı (hazır görünüm "Isı haritası", K-213)."""
     def work():
         by = _lists()
         labels = lists.labels_of(session)
-        standard = links.STANDARD.get(row_list)
-        preset = _preset_out(session, standard, _validation_builder(session, by[row_list])) if standard else None
         sources = []
         for s, link in links.links(row_list):
             d = by[s]
@@ -330,7 +330,7 @@ def describe(session: Session | None, row_list: str, role: str | None = None) ->
                             "focus": {k: f for k, f in focus.items() if f}, "pegging": s in links.PEGGING_KEYS,
                             "pegging_label": links.PEGGING_LABELS.get(s, links.PEGGING_DEFAULT_LABEL) if s in links.PEGGING_KEYS else None,
                             "fixed": "IsFixed" if "IsFixed" in fields else None})
-        return {"sources": sources, "standard": preset["config"] if preset else None, "preset": preset, "can_edit_preset": role == SYSTEM_OWNER}
+        return {"sources": sources, "standard": standard_gantt(session, row_list, user_id)}
     return _run(session, work)
 
 
@@ -365,54 +365,14 @@ def related(session: Session | None, row_list: str, req: GanttRelatedRequest, us
     return _run(session, work)
 
 
-def export_log(session: Session | None, row_list: str, user_id: int) -> dict:
+def export_log(session: Session | None, row_list: str, user_id: int, partial: bool = False) -> dict:
     """Gantt'ın PNG olarak indirilmesi: görsel tarayıcıda çizilir; burada yalnız iz yazılır ve dosya adı verilir (Üretim akışı gibi). İz yazılamazsa
-    ad dönmez, dosya inmez (K-108)."""
+    ad dönmez, dosya inmez (K-108). partial: görsel sınırına sığmadı, yalnız sığan kısım iniyor (K-213); dosya adında "kismi"."""
     def work():
         defn = _lists()[row_list]
-        file_name = f"gantt-{defn.file_slug}-{lists.today().isoformat()}.png"
+        file_name = f"gantt-{defn.file_slug}-{lists.today().isoformat()}{'_kismi' if partial else ''}.png"
         export_repo.write_audit(session, user_id, row_list, file_name, {"list": row_list, "title": f"Gantt · {defn.title}", "format": "png",
-                                                                          "background": False, "job_id": None})
+                                                                          "background": False, "job_id": None, **({"partial": True} if partial else {})})
         session.commit()
         return {"file_name": file_name}
-    return _run(session, work)
-
-
-def _preset_of(defn: ListDefinition, name: str, user: CurrentUser) -> None:
-    if user.role != SYSTEM_OWNER:
-        authz.record_denial(user, defn.function, Access.WRITE, {"list": defn.name, "reason": "Hazır Gantt ayarı",
-                                                                 "preset": links.PRESETS[name].title if name in links.PRESETS else name})
-        raise AppError("gantt_preset_forbidden", PRESET_FORBIDDEN, 403)
-    preset = links.PRESETS.get(name)
-    if preset is None or preset.row_list != defn.name:
-        raise AppError("gantt_preset_not_found", "Hazır ayar bulunamadı.", 404)
-
-
-def save_preset(session: Session | None, defn: ListDefinition, name: str, body: GanttPresetUpdate, user: CurrentUser) -> dict:
-    """Hazır ayarı düzenler (yalnız System owner); iz aynı işlemde. Dönüş: geçerli hâli."""
-    def work():
-        _preset_of(defn, name, user)
-        data = body.definition.model_dump(mode="json", by_alias=True)
-        row_b = _validation_builder(session, defn)
-        problems = definition_problems(session, row_b, body.definition, "definition.")
-        if problems:
-            raise AppError("validation", "Girilen bilgiler geçersiz.", 422, problems)
-        had = preset_repo.get_preset(session, name) is not None
-        preset_repo.save_preset(session, name, json.dumps(_preset_config(data), ensure_ascii=False), user.id,
-                                session.execute(sa.text("SELECT SYSUTCDATETIME()")).scalar_one())
-        audit.write_audit(session, PRESET_CHANGED, user.id, PRESET_OBJECT, name,
-                          {"preset": links.PRESETS[name].title, "list": defn.name, "Definition": "değişti" if had else "ilk kez düzenlendi"})
-        session.commit()
-        return _preset_out(session, name, row_b)
-    return _run(session, work)
-
-
-def reset_preset(session: Session | None, defn: ListDefinition, name: str, user: CurrentUser) -> dict:
-    """Ürün varsayılanına dön: düzenlenmiş hâl silinir (yalnız System owner)."""
-    def work():
-        _preset_of(defn, name, user)
-        if preset_repo.delete_preset(session, name):
-            audit.write_audit(session, PRESET_RESET, user.id, PRESET_OBJECT, name, {"preset": links.PRESETS[name].title, "list": defn.name})
-        session.commit()
-        return _preset_out(session, name, _validation_builder(session, defn))
     return _run(session, work)
