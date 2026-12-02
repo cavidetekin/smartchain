@@ -166,6 +166,93 @@ def _detail_periods(ctx: PresetContext) -> dict:
         _value(5, "UtilizationWithOvertime", "wavg", "Capacity"), _value(6, "FreeCapacity"), _value(7, "Overload")]))
 
 
+# --- Malzeme planı (8.3, K-214) ------------------------------------------------------------------------------------------------------------
+MP_ROW_LIST, MP_PERIOD_LIST, MP_PEGGING_LIST = "plan-material-summary", "plan-material-period", "plan-pegging"
+STOCK_SCOPE, MATERIAL_SCOPE, MATERIAL_SUMMARY_SCOPE = "stok-haritasi", "malzeme-durumu", "malzeme-ozet"
+MATERIAL_CHART_SCOPE, MATERIAL_PERIOD_SCOPE, MATERIAL_PEGGING_SCOPE = "malzeme-grafik", "malzeme-donem", "malzeme-pegging"
+_MP_COLUMNS = ["LocationCode", "MaterialCode", "MaterialName", "Period", "OpeningStock", "TotalSupply", "TotalRequirement", "ClosingStock", "SafetyStock",
+               "RemainingRequirement", "HasShortage"]
+_STOCK_TIP = ["OpeningStock", "TotalSupply", "TotalRequirement", "ClosingStock", "SafetyStock", "RemainingRequirement"]
+
+
+def stock_rules() -> dict:
+    """Stok haritasının renkleri (K-214 madde 5; sırayla ilk tutan): eksi stok ya da kalan ihtiyaç kiremit · güvenlik stoğu açığı hardal · sıfır stok çok açık
+    nötr · ötekiler açık indigo."""
+    return {"type": "rules", "color": color("indigo-100"), "rules": [
+        g._rule("ClosingStock", "lt", 0, "status-over"),
+        g._rule("RemainingRequirement", "gt", 0, "status-over"),
+        g._rule("SafetyStockShortfall", "gt", 0, "status-risk"),
+        g._rule("ClosingStock", "eq", 0, "lead-50"),
+    ]}
+
+
+def _stock_map(_ctx: PresetContext) -> dict:
+    """Stok haritası: satır Özet listesi (malzeme), kutu malzeme × dönem; kutuda Dönem sonu stok."""
+    gantt = {"row": {"columns": [{"field": "MaterialCode", "sub": "MaterialName", "width": 15.5}]}, "panes": "stacked", "focus": [],
+             "axes": [g._axis(MP_PERIOD_LIST, height=30, info=["ClosingStock"], tip=_STOCK_TIP, color=stock_rules())]}
+    return {"v": 1, "columns": [{"field": "MaterialCode", "width": None}, {"field": "MaterialName", "width": None}], "pinned": 0, "sort": [], "filters": [],
+            "group_by": [], "aggregates": {}, "rules": [], "gantt": {**gantt, "open": True, "period": None}}
+
+
+def _negative_badge() -> list[dict]:
+    return [{"id": "eksi", "enabled": True, "condition": {"op": "lt", "value": 0}, "format": {"fill": color("status-over"), "paint": "badge"}}]
+
+
+def _mp_values(fields: list[str]) -> list[dict]:
+    from .plan_material import MP_AGGREGATES
+    return [{"id": f"d{i}", "field": f, "fn": MP_AGGREGATES.get(f, "sum"), **({"rules": _negative_badge()} if f == "ClosingStock" else {})}
+            for i, f in enumerate(fields, 1)]
+
+
+def _detailed_fields() -> list[str]:
+    from .plan_material import QUANTITIES
+    return list(QUANTITIES)
+
+
+def _material_standard(_ctx: PresetContext) -> dict:
+    return _list_view(_MP_COLUMNS, pivot=_pivot(["MaterialCode"], ["Period"], _mp_values(["TotalSupply", "TotalRequirement", "ClosingStock"])))
+
+
+def _material_detailed(_ctx: PresetContext) -> dict:
+    """Bütün değer alanları, denklem sırasıyla (pivotta en çok 40 değer, K-214)."""
+    return _list_view(_MP_COLUMNS, pivot=_pivot(["MaterialCode"], ["Period"], _mp_values(_detailed_fields())))
+
+
+def _shortages(_ctx: PresetContext) -> dict:
+    """Eksik olan malzeme × dönemler (Eksik = Evet), dönem sırasıyla."""
+    return _list_view(_MP_COLUMNS, filters=[{"field": "HasShortage", "op": "in", "values": [True]}], pivot=_pivot(
+        ["MaterialCode", "Period"], [], _mp_values(["ClosingStock", "RemainingRequirement", "SafetyStockShortfall", "TotalSupply", "TotalRequirement"]),
+        on="columns"))
+
+
+def _material_chart(_ctx: PresetContext) -> dict:
+    """Detayın grafiği: Toplam tedarik ve Toplam ihtiyaç sütun; Dönem sonu stok çizgi; Güvenlik stoğu kesikli çizgi."""
+    return _list_view(_MP_COLUMNS, chart={
+        "v": 1, "open": True, "kind": "xy", "layout": "full", "height": 0.45, "x": {"field": "Period", "bucket": None}, "order": "name",
+        "series": [{"id": "tedarik", "field": "TotalSupply", "fn": "sum", "type": "bar"},
+                   {"id": "ihtiyac", "field": "TotalRequirement", "fn": "sum", "type": "bar"},
+                   {"id": "stok", "field": "ClosingStock", "fn": "sum", "type": "line"},
+                   {"id": "guvenlik", "field": "SafetyStock", "fn": "sum", "type": "line", "line": "dashed"}]})
+
+
+def _material_periods(_ctx: PresetContext) -> dict:
+    """Detayın dönem özeti: bütün değerler satırda, dönemler sütunda."""
+    return _list_view(_MP_COLUMNS, pivot=_pivot(["MaterialCode"], ["Period"], _mp_values(_detailed_fields())))
+
+
+_PEG_COLUMNS = ["SupplyMovementType", "SupplyDocumentNo", "SupplyPeriod", "DemandMovementType", "DemandDocumentNo", "DemandPeriod", "Quantity", "Uom",
+                "ConsumingMaterialCode", "RootOrderNo", "IsFromGeneral"]
+
+
+def _single_level(_ctx: PresetContext) -> dict:
+    return _list_view(_PEG_COLUMNS)
+
+
+def _tree(_ctx: PresetContext) -> dict:
+    """Ağaç (K-214): Üst bağa göre; malzeme ve seviye başta."""
+    return _list_view(["MaterialCode", "Level", *_PEG_COLUMNS], tree="ust-bag")
+
+
 PRESETS: dict[str, Preset] = {p.name: p for p in (
     # Satır listesinin Gantt standardı: Standart'tan Gantt kipine geçince (seçicide hazır görünüm yok; Planlama › Gantt ekranı K-213 ile kalktı)
     Preset("isi-haritasi", "Isı haritası", ROW_LIST, GANTT_SCOPE, heat_map("Utilization"), listed=False),
@@ -180,12 +267,25 @@ PRESETS: dict[str, Preset] = {p.name: p for p in (
     # Kaynak doluluk › detay (8.2c)
     Preset("saat", "Saat", PERIOD_LIST, CHART_SCOPE, _detail_chart),
     Preset("donem-ozeti", "Dönem özeti", PERIOD_LIST, PERIOD_SCOPE, _detail_periods),
+    # Malzeme planı (8.3, K-214)
+    Preset("stok-gantt", "Stok", MP_ROW_LIST, GANTT_SCOPE, _stock_map, listed=False),
+    Preset("stok", "Stok", MP_ROW_LIST, STOCK_SCOPE, _stock_map),
+    Preset("malzeme-standart", "Standart", MP_PERIOD_LIST, MATERIAL_SCOPE, _material_standard),
+    Preset("malzeme-detayli", "Detaylı", MP_PERIOD_LIST, MATERIAL_SCOPE, _material_detailed),
+    Preset("eksikler", "Eksikler", MP_PERIOD_LIST, MATERIAL_SCOPE, _shortages),
+    Preset("stok-grafigi", "Stok", MP_PERIOD_LIST, MATERIAL_CHART_SCOPE, _material_chart),
+    Preset("malzeme-donem-ozeti", "Dönem özeti", MP_PERIOD_LIST, MATERIAL_PERIOD_SCOPE, _material_periods),
+    Preset("tek-seviye", "Tek seviye", MP_PEGGING_LIST, MATERIAL_PEGGING_SCOPE, _single_level),
+    Preset("agac", "Ağaç", MP_PEGGING_LIST, MATERIAL_PEGGING_SCOPE, _tree),
 )}
 # satır listesi → Gantt standardının hazır görünümü
-GANTT_STANDARD = {ROW_LIST: "isi-haritasi"}
+GANTT_STANDARD = {ROW_LIST: "isi-haritasi", MP_ROW_LIST: "stok-gantt"}
 # kapsam → o kapsamı kullanabilen listeler (Gantt standardının `gantt` kapsamı Gantt'ı olan her satır listesindedir)
 SCOPES: dict[str, frozenset[str]] = {UTILIZATION_SCOPE: frozenset({ROW_LIST}), CAPACITY_SCOPE: frozenset({PERIOD_LIST}), SUMMARY_SCOPE: frozenset({SUMMARY_LIST}),
-                                     CHART_SCOPE: frozenset({PERIOD_LIST}), PERIOD_SCOPE: frozenset({PERIOD_LIST})}
+                                     CHART_SCOPE: frozenset({PERIOD_LIST}), PERIOD_SCOPE: frozenset({PERIOD_LIST}),
+                                     STOCK_SCOPE: frozenset({MP_ROW_LIST}), MATERIAL_SCOPE: frozenset({MP_PERIOD_LIST}),
+                                     MATERIAL_SUMMARY_SCOPE: frozenset({MP_ROW_LIST}), MATERIAL_CHART_SCOPE: frozenset({MP_PERIOD_LIST}),
+                                     MATERIAL_PERIOD_SCOPE: frozenset({MP_PERIOD_LIST}), MATERIAL_PEGGING_SCOPE: frozenset({MP_PEGGING_LIST})}
 
 
 def listed(key: str) -> list[Preset]:

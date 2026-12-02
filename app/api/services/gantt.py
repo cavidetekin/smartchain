@@ -27,7 +27,7 @@ from app.planning import runs
 from ..errors import DB_UNAVAILABLE, AppError
 from ..lists import gantt as links, presets, relations
 from ..lists.definition import ListDefinition, field_title
-from ..lists.query import Builder, ListQueryError, in_values
+from ..lists.query import DEFAULT_UNIT_DECIMALS, UNIT, UNIT_DECIMALS, Builder, ListQueryError, in_values
 from ..lists.request import FilterItem, GanttDefinition, RuleSpec, SortItem
 from db.models import metadata
 
@@ -121,9 +121,16 @@ def boxes(session: Session | None, defn: ListDefinition, req: GanttRequest, role
         q = sa.select(*cols, link.label("_row"), when.label("_date"), *extra).where(b.base_clause(), *b.where(req.filters), when.is_not(None), link.is_not(None))
         if req.rows is not None:
             q = q.where(in_values(link, req.rows))
-        q = q.add_columns(*b.related_unit_columns(names)).limit(MAX_BOXES + 1)
-        found = repo.fetch_rows(session, q)
+        q = q.add_columns(*b.related_unit_columns(names))
+        if defn.unit_field:   # miktar alanları satırın biriminin ondalığıyla (K-88; tablodaki gibi `_unit_decimals`)
+            q = q.add_columns(b.table.c[defn.unit_field].label(UNIT))
+        found = repo.fetch_rows(session, q.limit(MAX_BOXES + 1))
         lists._related_decimals(session, b, found)
+        if defn.unit_field:
+            units = repo.read_unit_decimals(session)
+            for r in found:
+                d = units.get(r.pop(UNIT))
+                r[UNIT_DECIMALS] = DEFAULT_UNIT_DECIMALS if d is None else int(d)
         today = lists.today()
         scenario = lists.scenario_of(session, user_id, req)
         plan = period_list.read(session, scenario, today)

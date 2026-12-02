@@ -87,6 +87,8 @@ class ListDefinition:
     # Grafik ilk açıldığında serinin alanı (K-186); boşsa görünür ilk sayı alanı
     chart_value: str | None = None
     calculated: tuple[Mapping, ...] = ()
+    # Ağaç kipinin alan çiftleri (K-214; docs/12 "Ağaç kipi"): {"id", "label", "key", "parent"}; key ve parent listenin alanları
+    trees: tuple[Mapping, ...] = ()
 
     @property
     def sa_table(self) -> sa.FromClause:

@@ -87,6 +87,16 @@ export interface ColumnsResponse {
   chart_value?: string;
   /** Hazır hesaplanan değerler: pivot panelinde seçilince işlenenleriyle birlikte eklenir. */
   calculated_values?: CalculatedValue[];
+  /** Ağaç kipinin alan çiftleri (K-214): kayıt (`key`) ve üst kayıt (`parent`) alanı; çifti olmayan listede yok. */
+  trees?: TreePair[];
+}
+
+/** Ağaç kipinin alan çifti (K-214, docs/08 "Ağaç çiftleri"). */
+export interface TreePair {
+  id: string;
+  label: string;
+  key: string;
+  parent: string;
 }
 
 export interface CalculatedValue {
@@ -275,6 +285,8 @@ export interface ViewDefinition {
   gantt?: GanttViewConfig | null;
   /** Toplam satırı (K-210): açıksa true; kapalıyken anahtar yok. */
   totals?: boolean;
+  /** Ağaç kipi (K-214): seçilen alan çiftinin kimliği; yoksa düz tablo. */
+  tree?: string | null;
 }
 
 export interface SavedView {

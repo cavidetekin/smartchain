@@ -20,7 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.jobs import queue
-from app.planning import demand, derive, movements
+from app.planning import demand, derive, material_periods, movements
 from db.models import (CapacityLoad, DemandFulfillment, MaterialTransaction, Pegging, PlanMetric, PlannedAllocationTransfer, PlannedDemand,
                        PlannedOvertime, PlannedSupply, PlanWarning, SolverLog)
 from .interface import RUN_FAILED, RUN_RUNNING, PlanResult
@@ -154,6 +154,16 @@ def _fill_copies(session: Session, plan_run_id: int) -> None:
                          "WHERE g.PlanRunId = :run"), p)
 
 
+def _bulk(session: Session, table: sa.Table, rows: list[dict]) -> None:
+    """Toplu ekleme, alan kümesine göre gruplu: tek `executemany` ilk satırın alanlarını kullanır, öteki satırlardaki fazla alanlar (ör. üst bağı
+    olan pegging satırının `ParentPeggingId`'si) sessizce düşerdi (K-214 madde 14 b). Satır sırası grup içinde korunur."""
+    groups: dict[tuple, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(tuple(sorted(row)), []).append(row)
+    for group in groups.values():
+        session.execute(sa.insert(table), group)
+
+
 def _insert(session: Session, table: sa.Table, source: list[dict], plan_run_id: int, now) -> dict:
     """Bir tablonun satırları. `ref` verilen satır tek tek yazılır (Id'si bağlar için gerekir), ötekiler toplu. Dönen: ref → Id."""
     own: dict = {}
@@ -165,7 +175,7 @@ def _insert(session: Session, table: sa.Table, source: list[dict], plan_run_id: 
         else:
             bulk.append(src)
     if bulk:
-        session.execute(sa.insert(table), _rows(table, bulk, plan_run_id, now))
+        _bulk(session, table, _rows(table, bulk, plan_run_id, now))
     return own
 
 
@@ -219,7 +229,7 @@ def _pegging(session: Session, plan_run_id: int, rows: list[dict], refs: dict[st
             bulk.append(row)
         count += 1
     if bulk:
-        session.execute(sa.insert(Pegging), _rows(Pegging, bulk, plan_run_id, now))
+        _bulk(session, Pegging, _rows(Pegging, bulk, plan_run_id, now))
     return count
 
 
@@ -248,6 +258,9 @@ def write_outputs(session: Session, plan_run_id: int, result: PlanResult, today:
         _insert(session, PlanWarning, result.warnings, plan_run_id, now)
     _fill_copies(session, plan_run_id)
     demand.summarize(session, plan_run_id)
+    # Malzeme planının önbelleği plan yazılınca kurulur (K-214); bayatsa ya da silinmişse ilk kullanımda yeniden
+    run = session.execute(text("SELECT ScenarioDefinitionId FROM planning.PlanRun WHERE Id = :r"), {"r": plan_run_id}).scalar()
+    material_periods.build(session, plan_run_id, derive.plan_periods(session, run, today))
     if result.metrics:
         session.execute(sa.insert(PlanMetric), [{"PlanRunId": plan_run_id, "MetricCode": k, "Value": v} for k, v in result.metrics.items()])
     if result.solver_log:

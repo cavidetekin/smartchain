@@ -99,6 +99,12 @@ def test_load_writes_three_consistent_plans(db_engine):
             assert q("SELECT COUNT(*) FROM planning.PlannedOvertime o JOIN core.ResourceGroup g ON g.Id = o.ResourceGroupId AND g.VersionTo IS NULL "
                      "WHERE o.PlanRunId = :r AND g.Code = :g", g=d.BOTTLENECK_GROUP)[0][0] > 0
             # 4: transfer ve Genelden pegging'i (arz gerçek genel arz)
+            # üst bağ eksiksiz (K-214 madde 14 b): her bileşen tedarikinin satırı onu tüketen üretimin satırına bağlı; toplu ekleme alanı düşürmez
+            for r in (base, prev, more):
+                assert q("SELECT COUNT(*) FROM planning.Pegging WHERE PlanRunId = :r AND [Level] > 0 AND ParentPeggingId IS NULL", r=r) == [(0,)]
+                assert q("SELECT COUNT(*) FROM planning.Pegging g JOIN planning.Pegging u ON u.Id = g.ParentPeggingId JOIN planning.MaterialTransaction b "
+                         "ON b.Id = g.DemandTransactionId JOIN planning.MaterialTransaction a ON a.Id = u.SupplyTransactionId WHERE g.PlanRunId = :r "
+                         "AND b.PlannedSupplyId <> a.PlannedSupplyId", r=r) == [(0,)]
             general = q("SELECT g.SupplyMovementType, g.SupplyAllocationKey, g.DemandAllocationKey FROM planning.Pegging g WHERE g.PlanRunId = :r AND g.IsFromGeneral = 1")
             assert general and all(t != mv.ALLOCATION_TRANSFER and a is None and k for t, a, k in general)
             # 5: sahibi kapanmış arz bağlanmaz

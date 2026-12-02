@@ -187,10 +187,12 @@
 | `adm.FlowRunDismissal` | Kullanıcının kapattığı zamanlanmış iş bildirimi (K-163); kapatılan çip o kullanıcıda yeniden görünmez. | Sistem |  | 3 |
 | `adm.License` | Çevrimdışı imzalı lisans. | Sistem |  | 4 |
 
-## `cache` · Önbellek: girişlerden hesaplanan ara sonuçlar; veri değildir, silinirse yeniden üretilir (K-184) (2 tablo)
+## `cache` · Önbellek: girişlerden hesaplanan ara sonuçlar; veri değildir, silinirse yeniden üretilir (K-184) (4 tablo)
 
 | Tablo | Açıklama | Sınıf | Versiyonlu | Alan |
 |---|---|---|---|---|
 | `cache.ResourceCapacityDay` | Kaynak grubu × kaynak × gün kapasite ara sonucu (K-184, K-185): dönem tablosu "Kaynak grubu × dönem" bundan toplanır. Grup kaydı o grubun içinde uygulandığı için birden fazla gruba üye kaynak her grubunda ayrı satırdır. Yalnız planlama ufkundaki günler; Baz'ı izleyen senaryoda yalnız Baz'dan farklı çıkan satırlar (gerisi Baz'ın satırlarından okunur). Kümelenmiş anahtar senaryo, kaynak, grup, gün: tek kaynağın yenilenmesi ve senaryonun gün aralığı okuması aynı sıradan. | Önbellek |  | 10 |
 | `cache.PeriodCacheState` | Önbelleğin durumu (K-184): önbellek ve senaryo başına tek satır. Satır yoksa önbellek kurulmamıştır; hesap kodunun sürümü ya da veri versiyonu farklıysa önbellek düşürülüp yeniden kurulur; gün aralığı ufkun gerisinde kaldıysa geçmiş günler temizlenir, ufuk ilerlediyse yalnız eksik günler hesaplanır. | Önbellek |  | 7 |
+| `cache.MaterialPeriod` | Malzeme × dönem ara sonucu (K-214): dönem tablosu "Malzeme × dönem" (`plan-material-period`) ve Malzeme planı özeti bundan okunur. Plan hesabı × lokasyon × malzeme × senaryonun plan dönemi; satırlar planda hareketi olan, Talep karşılamada plana dahil talebi olan ve güvenlik stoğu tanımlı malzemeler. Plan yazılınca ya da ilk kullanımda kurulur, elle değişiklikte o plan hesabının satırları yenilenir (`app/planning/material_periods.py`). Temin süresi ve Temin süresi içinde burada tutulmaz (bugüne bağlı, okurken hesaplanır). | Önbellek |  | 39 |
+| `cache.PlanCacheState` | Plan hesabına bağlı önbelleklerin durumu (K-214): önbellek ve plan hesabı başına tek satır. Satır yoksa önbellek kurulmamıştır; hesap kodunun sürümü ya da dönem aralığı farklıysa o plan hesabının satırları düşürülüp yeniden kurulur. | Önbellek |  | 6 |
 

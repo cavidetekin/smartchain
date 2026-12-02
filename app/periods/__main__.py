@@ -3,6 +3,8 @@
   python -m app.periods status                      önbellek, senaryo, gün aralığı ve satır sayısı
   python -m app.periods rebuild [--scenario <id>]   önbelleği düşürüp girişlerden yeniden kurar (senaryo verilmezse aktif senaryoların hepsi)
   python -m app.periods drop    [--scenario <id>]   önbelleği boşaltır; ilk kullanımda yeniden kurulur
+
+Malzeme planının önbelleği (plan hesabı başına, K-214) rebuild ve drop'ta boşaltılır, ilk kullanımda yeniden kurulur.
 """
 import argparse
 import sys
@@ -47,6 +49,16 @@ def main(argv: list[str] | None = None) -> int:
             for r in state:
                 print(f"  senaryo {r['ScenarioDefinitionId']}: {r['DateFrom']:%d.%m.%Y} – {r['DateTo']:%d.%m.%Y}, {r['Rows']} satır, "
                       f"veri versiyonu {r['DataVersionId']}, hesap sürümü {r['CodeVersion']}")
+        # Malzeme planının önbelleği (K-214): plan hesabı başına; düşürülünce ilk kullanımda (ya da plan yazılınca) yeniden kurulur
+        from app.planning import material_periods
+        if args.command in ("drop", "rebuild"):
+            rows = material_periods.drop(session)
+            session.commit()
+            print(f"{material_periods.CACHE_NAME}: boşaltıldı ({rows} satır; ilk kullanımda yeniden kurulur)")
+        state = material_periods.status(session)
+        print(f"{material_periods.CACHE_NAME}: {len(state)} plan hesabı" if state else f"{material_periods.CACHE_NAME}: boş (ilk kullanımda kurulur)")
+        for r in state:
+            print(f"  plan hesabı {r['PlanRunId']}: {r['DateFrom']:%d.%m.%Y} – {r['DateTo']:%d.%m.%Y}, {r['Rows']} satır, hesap sürümü {r['CodeVersion']}")
     return 0
 
 

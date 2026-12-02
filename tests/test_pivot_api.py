@@ -258,10 +258,18 @@ def test_column_axis_two_fields_periods_and_limits(api, monkeypatch):
     too_many = api.post("/api/materials/pivot", json={"rows": [{"field": "MaterialGroup"}], "columns": [{"field": "Code"}], "values": [{"id": "n", "fn": "count"}]})
     assert too_many.status_code == 422 and too_many.json()["error"]["code"] == "pivot_too_large" and "Sütun sayısı çok fazla" in too_many.json()["error"]["message"]
     from app.api.lists import pivot as pivot_query
-    monkeypatch.setattr(pivot_query, "MAX_VALUE_COLUMNS", 6)
-    wide = api.post(ORDERS + "/pivot", json={"rows": [{"field": "CustomerCode"}], "columns": [{"field": "RequestedDate", "bucket": "month"}],
+    monkeypatch.setattr(pivot_query, "MAX_VALUE_COLUMNS", len(months) * 2 - 1)   # ay sayısı bugüne bağlı (12 haftalık pencere 3 ya da 4 aya düşer)
+    wide =api.post(ORDERS + "/pivot", json={"rows": [{"field": "CustomerCode"}], "columns": [{"field": "RequestedDate", "bucket": "month"}],
                                              "values": [QTY, {"id": "n", "fn": "count"}]})
     assert wide.status_code == 422 and "değer sütunu" in wide.json()["error"]["message"]
+    # değerler satırdayken her değer bir satırdır: yalnız sütun sayısı sayılır (K-214)
+    monkeypatch.setattr(pivot_query, "MAX_VALUE_COLUMNS", 400)
+    months_n = len(api.post(ORDERS + "/pivot", json={"rows": [{"field": "CustomerCode"}], "columns": [{"field": "RequestedDate", "bucket": "month"}],
+                                                      "values": [QTY]}).json()["columns"])
+    monkeypatch.setattr(pivot_query, "MAX_VALUE_COLUMNS", months_n)
+    tall = api.post(ORDERS + "/pivot", json={"rows": [{"field": "CustomerCode"}], "columns": [{"field": "RequestedDate", "bucket": "month"}],
+                                             "values": [QTY, {"id": "n", "fn": "count"}], "values_on": "rows"})
+    assert tall.status_code == 200, tall.text
 
 
 def test_pivot_pickers_share_one_rule(api):

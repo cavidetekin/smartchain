@@ -13,6 +13,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouse
 import { tr } from "../../i18n/tr";
 import { formatCell } from "../../table/DataTable";
 import { RuleIconView } from "../../table/RuleIcon";
+import type { Row } from "../../table/types";
 import { iconColor } from "../../table/rules";
 import { FloatingTip, type TipRow, TipTable, useDelayedTip } from "../Tooltip";
 import {
@@ -76,7 +77,7 @@ function rowGeometry(rowId: number, place: RowPlace, prepared: readonly Prepared
 function boxParts(axis: GanttAxis, box: GanttBox, columns: Columns): { field: string; text: string; weight: number }[] {
   return axis.info.flatMap((f) => {
     const c = columns.get(f);
-    const text = c ? formatCell(c, box.values[f]) : "";
+    const text = c ? formatCell(c, box.values[f], box.values as Row) : "";
     return text ? [{ field: f, text, weight: WEIGHTS[axis.weights[f] ?? "normal"] }] : [];
   });
 }
@@ -84,7 +85,7 @@ function boxParts(axis: GanttAxis, box: GanttBox, columns: Columns): { field: st
 export function tipRows(axis: GanttAxis, box: GanttBox, columns: Columns): TipRow[] {
   const rows: TipRow[] = axis.tip.flatMap((f) => {
     const c = columns.get(f);
-    return c ? [{ key: f, label: c.label, value: formatCell(c, box.values[f]), numeric: c.type === "number" || c.type === "integer" || c.type === "date" }] : [];
+    return c ? [{ key: f, label: c.label, value: formatCell(c, box.values[f], box.values as Row), numeric: c.type === "number" || c.type === "integer" || c.type === "date" }] : [];
   });
   // gerçek tarihler (ufkun dışına taşan kutuda dönemden farklıdır)
   const date = (field: string | null, value: string | null | undefined) => {
@@ -123,7 +124,7 @@ const RowView = memo(function RowView({ place, geos, prepared, time, picked, foc
         const icons = fill ? [] : iconsOf(p.axis, box, p.columns);
         const focus = focusOf?.(g.axis, box) ?? null;
         const drag = dragOf?.(g.axis, box);
-        const label = [...p.axis.tip.map((f) => { const c = p.columns.get(f); return c ? `${c.label}: ${formatCell(c, box.values[f])}` : ""; }).filter(Boolean),
+        const label = [...p.axis.tip.map((f) => { const c = p.columns.get(f); return c ? `${c.label}: ${formatCell(c, box.values[f], box.values as Row)}` : ""; }).filter(Boolean),
           ...parts.map((x) => x.text)].join(" · ") || T.box;
         const ratio = fillRatio(p.axis, box);
         const text = parts.map((x, i) => <span key={x.field} style={{ fontWeight: x.weight }}>{i > 0 ? " · " : ""}{x.text}</span>);

@@ -14,6 +14,7 @@ import { ApiError } from "../api/client";
 import { tr } from "../i18n/tr";
 import { Checkbox, ConfirmDialog, Dialog, TextField } from "../ui";
 import { useFloating } from "../ui/popover";
+import type { ViewChoice } from "../ui/viewMemory";
 import { mergeColumns } from "./related";
 import { listApi, type ListColumn, type SavedView, type StandardView, type ViewDefinition, type ViewPreset } from "./types";
 import { fromDefinition, isDirty, standardState, type TableState, toDefinition } from "./viewState";
@@ -49,7 +50,8 @@ export interface Views {
 /** Görünümleri okur, açılışta varsayılanı uygular; seçim ve kayıt işlemleri tablo durumunu (apply) günceller. */
 export function useViews(list: string, userId: number, columns: ListColumn[] | null,
                          apply: (s: TableState) => void, related: ListColumn[] = [], onRelated?: (columns: ListColumn[]) => void,
-                         standardPivot?: unknown, standardGantt?: GanttConfig | null, viewScope?: string): Views {
+                         standardPivot?: unknown, standardGantt?: GanttConfig | null, viewScope?: string,
+                         remember?: { get(): ViewChoice | undefined; set(choice: ViewChoice): void }): Views {
   const api = useMemo(() => listApi(list, viewScope), [list, viewScope]);
   const [views, setViews] = useState<SavedView[]>([]);
   const [defaultId, setDefaultId] = useState<number | null>(null);
@@ -72,6 +74,8 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
   relatedRef.current = mergeColumns(relatedRef.current, related);
   const onRelatedRef = useRef(onRelated);
   onRelatedRef.current = onRelated;
+  const rememberRef = useRef(remember);
+  rememberRef.current = remember;
 
   const use = useCallback((view: SavedView | null, preset: ViewPreset | null = null) => {
     if (!columns) return;
@@ -107,7 +111,11 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
           relatedRef.current = mergeColumns(relatedRef.current, r.related_columns);
           onRelatedRef.current?.(r.related_columns);
         }
-        use(r.views.find((v) => v.id === r.default_view_id) ?? null, r.presets?.[0] ?? null);
+        // detayda seçilen görünüm korunur (K-214 madde 14 f): bellekte seçim varsa o (silinmişse varsayılan)
+        const kept = rememberRef.current?.get();
+        const keptView = kept?.id != null ? r.views.find((v) => v.id === kept.id) ?? null : null;
+        if (kept && (kept.id == null || keptView)) use(keptView, kept.id == null ? r.presets?.find((p) => p.name === kept.preset) ?? r.presets?.[0] ?? null : null);
+        else use(r.views.find((v) => v.id === r.default_view_id) ?? null, r.presets?.[0] ?? null);
         setReady(true);
       })
       .catch(() => {
@@ -125,8 +133,14 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
   return {
     ready, error, views, defaultId, currentId, baseline, warnings, companyStandard: standard !== null, canEditStandard,
     presets, currentPreset, canEditPresets,
-    select: (id) => use(views.find((v) => v.id === id) ?? null, id === null ? presets[0] ?? null : null),
-    selectPreset: (name) => use(null, presets.find((p) => p.name === name) ?? null),
+    select: (id) => {
+      use(views.find((v) => v.id === id) ?? null, id === null ? presets[0] ?? null : null);
+      remember?.set({ id, preset: id === null ? presets[0]?.name ?? null : null });
+    },
+    selectPreset: (name) => {
+      use(null, presets.find((p) => p.name === name) ?? null);
+      remember?.set({ id: null, preset: name });
+    },
     async resetPreset() {
       if (!preset) return;
       const back = await api.resetPreset(preset.name);
@@ -154,6 +168,7 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
       const saved = await api.createView({ name, is_shared: shared, definition: toDefinition(state) });
       setViews((vs) => [...vs, saved].sort((a, b) => a.name.localeCompare(b.name, "tr")));
       setCurrentId(saved.id);
+      remember?.set({ id: saved.id, preset: null });
       setBaseline(toDefinition(state));
       setWarnings([]);
     },
@@ -180,7 +195,7 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
 
 /** Şeridin sağ yarısı (K-173): görünüm seçici, Sıralamayı temizle, aradaki tablo düğmeleri (children: Grupla, Alanlar, Excel'e aktar) ve en sonda
  *  ⚙ Tablo ayarları (görünüm işleri; 9.3'te Grafik). Kaydedilmemiş değişiklikte ⚙'nin köşesinde nokta. */
-export function ViewBar({ views, state, onClearSort, children, multi, totals, pivot, gantt }: {
+export function ViewBar({ views, state, onClearSort, children, multi, totals, pivot, gantt, tree }: {
   views: Views; state: TableState; onClearSort(): void; children?: ReactNode;
   /** ⚙ menüsünde "Çoklu seçim" (K-171): seçim kutusu kolonunu açar ya da kapatır. */
   multi?: { on: boolean; toggle(): void };
@@ -190,6 +205,8 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
   pivot?: { on: boolean; toggle(): void; openPanel(): void };
   /** ⚙ menüsünde "Gantt görünümü" (K-208; pivottaki gibi); Gantt açıkken "Gantt ayarları" paneli açar. */
   gantt?: { on: boolean; toggle(): void; openPanel(): void };
+  /** ⚙ menüsünde "Ağaç görünümü" (K-214): listede tanımlı çiftler ve "Kapalı"; seçilen çift görünümle saklanır. */
+  tree?: { pairs: readonly { id: string; label: string }[]; value: string | null; choose(id: string | null): void };
 }) {
   const [confirm, setConfirm] = useState<{ kind: "switch"; id: number | null; preset?: string } | { kind: "delete" } | { kind: "reset" } | { kind: "preset" } | null>(null);
   const [saveAs, setSaveAs] = useState(false);
@@ -300,6 +317,20 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
                     {tr.pivot.settings}
                   </button>
                 )}
+              </>
+            )}
+            {tree && (
+              <>
+                <div role="separator" className="sc-popmenu-sep" />
+                <div role="group" className="sc-popmenu-group" aria-label={T.treeView}>
+                  <div role="presentation" className="sc-popmenu-heading">{T.treeView}</div>
+                  {[{ id: null, label: T.treeOff }, ...tree.pairs].map((p) => (
+                    <button key={p.id ?? ""} type="button" role="menuitemradio" aria-checked={tree.value === p.id} className="sc-popmenu-item sc-popmenu-check"
+                            onClick={() => { setMenuOpen(false); if (tree.value !== p.id) tree.choose(p.id); }}>
+                      <span>{p.label}</span><span className="sc-popmenu-mark" aria-hidden="true">{tree.value === p.id ? "✓" : ""}</span>
+                    </button>
+                  ))}
+                </div>
               </>
             )}
             {gantt && (

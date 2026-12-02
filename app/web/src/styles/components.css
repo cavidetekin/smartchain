@@ -358,6 +358,7 @@
 .sc-popmenu-item.is-strong { font-weight: var(--fw-semibold); }
 .sc-popmenu-sep { height: 1px; margin: var(--space-1) 0; background: var(--line); }
 .sc-popmenu-heading { padding: var(--space-1) var(--space-3) 0; color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }  /* "Seçili n satır" (K-171) */
+.sc-popmenu-group { display: flex; flex-direction: column; }  /* menüdeki seçenek grubu (ör. Ağaç görünümü): öğeler tam genişlikte vurgulanır (K-214 madde 14 a) */
 .sc-popmenu-check { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }  /* işaret sağda; ad öteki seçeneklerle aynı hizada */
 /* soluk yalnız "kapalı satır" demektir: satırın tamamı aynı solukta (kalın yazılar da) */
 .sc-table-grid.sc-edit-grid tr.sc-table-row.is-off td.sc-objective-name, .sc-table-grid.sc-edit-grid tr.sc-table-row.is-off td.sc-objective-scope b { color: var(--text-muted); }
@@ -1305,3 +1306,12 @@ tr.is-clickable { cursor: pointer; }
 .sc-tip-table td { color: var(--text); }
 .sc-tip-table td.is-num { text-align: right; white-space: nowrap; }
 .sc-tip-note { margin: var(--space-1) 0 0; color: var(--text); }
+
+/* Ağaç kipi (K-214, docs/12 "Ağaç kipi"): ilk kolonda seviye girintisi ve ▸ / ▾ düğmesi (çocuksuz satırda aynı genişlikte boşluk); süzgece uymayan ata soluk */
+.sc-tree-lead { display: inline-flex; align-items: center; vertical-align: middle; }
+.sc-tree-toggle, .sc-tree-spacer { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.2308rem; height: 1.2308rem; margin-right: var(--space-1); }
+.sc-tree-toggle { padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); cursor: pointer; }
+.sc-tree-toggle:hover { color: var(--text); }
+.sc-tree-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sc-tree-toggle svg { width: 0.9231rem; height: 0.9231rem; }
+.sc-table-grid tr.sc-table-row.is-context td { color: var(--text-muted); }

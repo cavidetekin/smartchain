@@ -15,7 +15,9 @@ from .definition import ListDefinition, columns
 
 GROUP_PERIOD = "plan-resource-group-period"
 CAPACITY_LOAD = "plan-capacity-load"
-ROW_LISTS = ("master-resource-group",)        # Gantt'ın satır tablosu olabilen listeler
+ROW_LISTS = ("master-resource-group", "plan-material-summary")   # Gantt'ın satır tablosu olabilen listeler
+# satır listesi → kutu kaynakları yalnız bunlar (otomatik bağların süzgeci; Stok haritası yalnız malzemenin plan listeleri, K-214)
+ONLY_SOURCES: dict[str, tuple[str, ...]] = {"plan-material-summary": ("plan-material-period", "plan-material-transaction", "plan-planned-supply")}
 # satır listesi → ((kutu kaynağı, bağ alanı), …): doğrudan bağı olmayan özel ilişkiler (8.4'te eklenir)
 SPECIAL_LINKS: dict[str, tuple[tuple[str, str], ...]] = {}
 DATE_TYPES = ("date", "datetime")
@@ -75,7 +77,9 @@ def links(row_list: str) -> tuple[tuple[str, str], ...]:
         if key is not None:
             seen.add(key)
         out.append((d.name, link))
-    return tuple(out) + SPECIAL_LINKS.get(row_list, ())
+    out += SPECIAL_LINKS.get(row_list, ())
+    only = ONLY_SOURCES.get(row_list)
+    return tuple(p for p in out if only is None or p[0] in only)
 
 
 @cache

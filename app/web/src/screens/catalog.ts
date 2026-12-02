@@ -63,7 +63,7 @@ export const SCREENS: Screen[] = [
     icon: ClipboardList, description: "Sipariş satırları, planlanan tarih, gecikme ve nedeni; öncelik ve hedef tarih." },
   // 14 Gantt ekran olarak kalktı (K-213 madde 10): Gantt her listenin görünüm kipidir (Kaynak doluluk › Isı haritası)
   { ...W, no: "15", name: "Malzeme planı", path: "/planlama/malzeme-plani", step: "8.3", icon: Boxes,
-    description: "Malzeme × dönem: brüt ihtiyaç, arz, stok projeksiyonu, eksik." },
+    description: "Malzeme × dönem: stok haritası, malzeme durumu, özet; pegging ve pegging zinciri." },
   { ...W, no: "16", name: "Öneriler", path: "/planlama/oneriler", step: "8.12", icon: Lightbulb,
     description: "Planlı siparişler ve mevcut arz için öneriler." },
   { ...W, no: "17", name: "Pegging", path: "/planlama/pegging", step: "8.5", icon: Network,

@@ -10,7 +10,7 @@ export type PivotFn = "sum" | "avg" | "min" | "max" | "count" | "distinct" | "wa
 export const PERIOD_FNS: PivotFn[] = ["first", "last"];
 export const PIVOT_FNS: PivotFn[] = ["sum", "avg", "min", "max", "count", "distinct", "wavg"];
 export const PIVOT_MAX_AXIS = 3;
-export const PIVOT_MAX_VALUES = 8;
+export const PIVOT_MAX_VALUES = 40;   // K-214 (K-183'te 8)
 export const PIVOT_MAX_DISTINCT = 3;
 
 export const PIVOT_MAX_RULES = 5;
@@ -112,6 +112,8 @@ export interface PivotRequest {
             percent?: boolean; rules?: PivotRule[]; rules_on_totals?: boolean }[];
   totals: PivotTotals;
   sort: PivotSort;
+  /** Değerlerin yeri; yalnız "rows" gönderilir (sütun sınırı satırdaki değerleri saymaz, K-214). */
+  values_on?: "rows";
   scenario_id?: number;
   offset: number;
   limit: number;
@@ -220,7 +222,7 @@ export function pivotRequest(p: PivotConfig, filters: ListFilter[], selection: C
         : { fn: v.fn, ...(v.fn === "count" ? {} : { field: v.field }), ...(v.fn === "wavg" ? { weight: v.weight } : {}) }),
       ...(v.rules?.some((r) => r.enabled) ? { rules: v.rules.filter((r) => r.enabled), ...(v.rules_on_totals ? { rules_on_totals: true } : {}) } : {}),
     })),
-    totals: p.totals, sort: p.sort, ...(weekly && scenarioId ? { scenario_id: scenarioId } : {}), offset, limit,
+    totals: p.totals, sort: p.sort, ...(p.values_on === "rows" ? { values_on: "rows" as const } : {}), ...(weekly && scenarioId ? { scenario_id: scenarioId } : {}), offset, limit,
   };
 }
 

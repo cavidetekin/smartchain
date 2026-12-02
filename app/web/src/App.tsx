@@ -10,6 +10,7 @@ import { PriorityManagement } from "./screens/PriorityManagement";
 import { DataLoad } from "./screens/DataLoad";
 import { DataQuality } from "./screens/DataQuality";
 import { ResourceUtilization } from "./screens/ResourceUtilization";
+import { MaterialPlan } from "./screens/MaterialPlan";
 import { Parameters } from "./screens/Parameters";
 import { Scenarios } from "./screens/Scenarios";
 import { DataRules } from "./screens/DataRules";
@@ -33,7 +34,7 @@ import { Shell } from "./shell/Shell";
 import { useShell } from "./shell/ShellContext";
 
 /** Yazılmış ekranlar; öteki ekranlar boş sayfasını gösterir. */
-const PAGES: Record<string, ReactNode> = { "02": <DataLoad />, "03": <MasterData />, "29": <TransactionData />, "28": <RawCompare />, "04": <DataRules />, "05": <DataQuality />, "06": <Parameters />, "30": <CapacityManagement />, "31": <ModelConstraints />, "32": <PriorityManagement />, "07": <Scenarios />, "10": <ResourceUtilization />, "22": <Users />, "23": <Integration />, "24": <SystemHealth />, "25": <SystemOwner />, "26": <AuditLog />, "27": <ValidationRules /> };
+const PAGES: Record<string, ReactNode> = { "02": <DataLoad />, "03": <MasterData />, "29": <TransactionData />, "28": <RawCompare />, "04": <DataRules />, "05": <DataQuality />, "06": <Parameters />, "30": <CapacityManagement />, "31": <ModelConstraints />, "32": <PriorityManagement />, "07": <Scenarios />, "10": <ResourceUtilization />, "15": <MaterialPlan />, "22": <Users />, "23": <Integration />, "24": <SystemHealth />, "25": <SystemOwner />, "26": <AuditLog />, "27": <ValidationRules /> };
 
 /** Planlama ekranlarının eski adresi (K-207: "calisma" kalktı): /planlama/calisma/x → /planlama/x; "Çalışma"nın kendisi ve kalkan Gantt ekranı
  *  (K-213: Gantt her listenin görünümü) ana sayfaya. */

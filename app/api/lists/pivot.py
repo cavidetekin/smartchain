@@ -122,6 +122,12 @@ class Pivot:
         self.unit_of: dict[int, str] = {}   # değer sırası → taban sorgudaki birim kolonu
         self.checked: set[int] = set()      # birim karışıklığı denetlenen değerler (listenin kendi miktar alanları)
         units: dict[str, str] = {}          # kaynak birim kolonu → taban sorgudaki ad
+        marks: set[str] = set()             # İlk · Son dönem işaretleri: yön ve düzey başına bir pencere (değer başına değil)
+        # Kullanılan toplama düzeyleri (satır öneki i × sütun öneki j): yapraklar her zaman; toplam ve ara toplamlar açıksa onlar; değere göre
+        # sıralamada satır düzeylerinin sütun toplamı. Kullanılmayan düzeyin penceresi kurulmaz (K-214 madde 14 i).
+        rows_i = {self.R} | ({0} if req.totals.rows else set()) | (set(range(1, self.R)) if req.totals.subtotals else set())
+        cols_j = {self.C} | ({0} if req.totals.columns else set()) | (set(range(1, self.C)) if req.totals.subtotals else set())
+        self.levels = {(i, j) for i in rows_i for j in cols_j} | ({(i, 0) for i in range(self.R + 1)} if req.sort.by != "name" else set())
         for k, v in enumerate(req.values):
             if v.kind == "calc" or v.fn == "count":
                 continue
@@ -129,13 +135,17 @@ class Pivot:
             cols.append((sa.func.nullif(src, sa.literal_column("N''")) if b.columns[v.field]["type"] == "text" else src).label(f"a{k}"))
             if v.fn in PERIOD_FNS:
                 # İlk · Son dönem değeri (K-184): her toplama düzeyi (satır öneki i × sütun öneki j) için, o düzeyin hücresinde ana kaydın
-                # ilk (son) dönemindeki değer işaretlenir; hücrenin sonucu işaretli değerlerin toplamıdır (ana kayıtlar arasında toplanır).
+                # ilk (son) dönemindeki satır işaretlenir; hücrenin sonucu işaretli satırların değerlerinin toplamıdır (ana kayıtlar arasında
+                # toplanır). İşaret yön ve kullanılan düzey başına bir kez hesaplanır: aynı yöndeki bütün değerler onu paylaşır (K-214 madde 14 i;
+                # Detaylı'da 28 yerine 2 pencere).
                 master, start = t.c[b.defn.period[0]], t.c[b.defn.period[1]]
+                way = "a" if v.fn == "first" else "d"
                 by = start.asc() if v.fn == "first" else start.desc()
-                for i in range(self.R + 1):
-                    for j in range(self.C + 1):
-                        first = sa.func.row_number().over(partition_by=[*rx[:i], *cx[:j], master], order_by=by) == 1
-                        cols.append(sa.case((first, src)).label(f"f{k}_{i}_{j}"))
+                for i, j in sorted(self.levels):
+                    name = f"n{way}_{i}_{j}"
+                    if name not in marks:
+                        marks.add(name)
+                        cols.append(sa.func.row_number().over(partition_by=[*rx[:i], *cx[:j], master], order_by=by).label(name))
             if v.fn == "wavg":
                 cols.append(t.c[v.weight].label(f"w{k}"))
             if v.fn in NOT_MEASURED or not b.columns[v.field]["decimals_from_unit"]:
@@ -175,7 +185,8 @@ class Pivot:
         if v.fn == "sum":
             return sa.func.sum(a)
         if v.fn in PERIOD_FNS:
-            whens = [(cond, sa.func.sum(src.c[f"f{k}_{i}_{j}"])) for i in range(self.R + 1) for j in range(self.C + 1)
+            way = "a" if v.fn == "first" else "d"
+            whens = [(cond, sa.func.sum(sa.case((src.c[f"n{way}_{i}_{j}"] == 1, a)))) for i, j in sorted(self.levels)
                      if (cond := level(i, j)) is not None]
             return sa.case(*whens)
         if v.fn in ("min", "max"):
@@ -334,8 +345,9 @@ class Pivot:
             close(previous[: self.C - 1], 0)
         if req.totals.columns:
             out.append({"key": [], "level": 0, "total": True})
-        if len(out) * len(req.values) > MAX_VALUE_COLUMNS:
-            raise PivotTooLarge(f"Sütun sayısı çok fazla ({len(out) * len(req.values)} / {MAX_VALUE_COLUMNS} değer sütunu). "
+        drawn = len(out) * (1 if getattr(req, "values_on", "columns") == "rows" else len(req.values))   # değerler satırdaysa her değer bir satırdır (K-214)
+        if drawn > MAX_VALUE_COLUMNS:
+            raise PivotTooLarge(f"Sütun sayısı çok fazla ({drawn} / {MAX_VALUE_COLUMNS} değer sütunu). "
                                 "Daha büyük bir dönem seçin, alan ya da değer çıkarın ya da süzün.")
         return out
 

@@ -38,7 +38,9 @@ export interface FlowNode {
   branch?: FlowBranch;
 }
 
-export interface FlowModel { root: FlowNode; left: FlowBranch; right: FlowBranch }
+/** boxWidth: kutu genişliği (rem; verilmezse SIZE.box.w). Uzun başlıklı kutular (ör. Pegging zinciri: "Satın alma siparişi · SAT-003") için; sütun aralığı
+ *  aynı oranda büyür, başlık sınırı genişlikten hesaplanır. */
+export interface FlowModel { root: FlowNode; left: FlowBranch; right: FlowBranch; boxWidth?: number }
 
 export const SIZE = {
   box: { w: 13, h: 4.4 }, option: { w: 9, h: 2.9 }, more: { w: 9, h: 2.2 },
@@ -63,12 +65,15 @@ export function badgeOf(node: FlowNode): { text: string; w: number } | null {
   return { text, w: text.length * SIZE.badgeChar + SIZE.badgePad * 2 };
 }
 /** Kutunun görünen satırları: kod etikete yer bırakacak kadar kesilir. */
-export function linesOf(node: FlowNode): { title: string; text?: string; meta?: string } {
+/** Kutu genişliğinden başlığın en çok karakter sayısı (varsayılan genişlikte MAX.title). */
+export const titleMaxOf = (boxWidth: number) => (boxWidth === SIZE.box.w ? MAX.title : Math.floor((boxWidth - 1.6) / 0.6));
+
+export function linesOf(node: FlowNode, titleMax: number = MAX.title, boxWidth: number = SIZE.box.w): { title: string; text?: string; meta?: string } {
   if (node.kind === "option") return { title: cut(node.title, MAX.option), text: node.text ? cut(node.text, MAX.option) : undefined };
   if (node.kind === "more") return { title: node.title };
   const badge = badgeOf(node);
-  const room = badge ? Math.floor((SIZE.box.w - 1.6 - badge.w) / 0.6) : MAX.title;
-  return { title: cut(node.title, Math.min(MAX.title, Math.max(4, room))), text: node.text ? cut(node.text, MAX.text) : undefined, meta: node.meta ? cut(node.meta, MAX.meta) : undefined };
+  const room = badge ? Math.floor((boxWidth - 1.6 - badge.w) / 0.6) : titleMax;
+  return { title: cut(node.title, Math.min(titleMax, Math.max(4, room))), text: node.text ? cut(node.text, Math.max(MAX.text, titleMax)) : undefined, meta: node.meta ? cut(node.meta, MAX.meta) : undefined };
 }
 
 export interface Placed {
@@ -84,7 +89,9 @@ export interface Toggle { id: string; node: FlowNode; side: FlowSide; cx: number
 export type Cmd = ["M" | "L", number, number] | ["Q", number, number, number, number];
 export interface Edge { id: string; cmds: Cmd[]; arrow: boolean }
 export interface EdgeLabel { id: string; label?: string; note?: string; x: number; y: number; anchor: "start" | "end" }
-export interface FlowLayout { width: number; height: number; nodes: Placed[]; toggles: Toggle[]; edges: Edge[]; labels: EdgeLabel[]; root: Placed }
+export interface FlowLayout { width: number; height: number; nodes: Placed[]; toggles: Toggle[]; edges: Edge[]; labels: EdgeLabel[]; root: Placed;
+  /** Kutunun başlık ve genişlik sınırı (çizim ve PNG aynı kesimi yapar). */
+  titleMax: number; boxWidth: number }
 
 interface Item { node: FlowNode; depth: number; y: number; kids: Item[]; branch?: FlowBranch; parent?: Item }
 
@@ -115,21 +122,24 @@ function turn(x: number, from: number, to: number): Cmd[] {
 }
 
 export function layoutFlow(model: FlowModel): FlowLayout {
+  const boxW = model.boxWidth ?? SIZE.box.w;
+  const column = SIZE.column + (boxW - SIZE.box.w);
+  const sizeOf = (kind: FlowNode["kind"]) => (kind === "box" ? { w: boxW, h: SIZE.box.h } : SIZE[kind]);
   const right = { y: 0, max: 0, all: [] as Item[] };
   const left = { y: 0, max: 0, all: [] as Item[] };
   const rootRight = lay(model.root, model.right, 0, right);
   const rootLeft = lay(model.root, model.left, 0, left);
   const dyRight = Math.max(0, rootLeft.y - rootRight.y);
   const dyLeft = Math.max(0, rootRight.y - rootLeft.y);
-  const x0 = SIZE.pad + left.max * SIZE.column;
-  const width = SIZE.pad * 2 + (left.max + right.max) * SIZE.column + SIZE.box.w;
+  const x0 = SIZE.pad + left.max * column;
+  const width = SIZE.pad * 2 + (left.max + right.max) * column + boxW;
   const height = SIZE.pad * 2 + Math.max(right.y + dyRight, left.y + dyLeft) - (SIZE.row - SIZE.box.h);
 
   const placed = new Map<Item, Placed>();
   const place = (item: Item, side: FlowSide, dy: number): Placed => {
-    const { w, h } = SIZE[item.node.kind];
+    const { w, h } = sizeOf(item.node.kind);
     // sağda kutular sütunun soluna, solda sağına yaslanır (ara kutu dar olsa da oklar aynı kenardan çıkar)
-    const x = side === "right" ? x0 + item.depth * SIZE.column : x0 - item.depth * SIZE.column + (SIZE.box.w - w);
+    const x = side === "right" ? x0 + item.depth * column : x0 - item.depth * column + (boxW - w);
     const p: Placed = { node: item.node, side: item.depth === 0 ? "root" : side, depth: item.depth, x, cy: SIZE.pad + item.y + dy + SIZE.box.h / 2, w, h,
                         parent: item.parent ? placed.get(item.parent) : undefined };
     placed.set(item, p);
@@ -181,7 +191,8 @@ export function layoutFlow(model: FlowModel): FlowLayout {
   add(root, "left", model.left, kidsOf(left.all, rootLeft));
   for (const i of right.all) if (i.depth > 0) add(placed.get(i)!, "right", i.branch, kidsOf(right.all, i));
   for (const i of left.all) if (i.depth > 0) add(placed.get(i)!, "left", i.branch, kidsOf(left.all, i));
-  return { width, height: Math.max(height, SIZE.box.h + SIZE.pad * 2), nodes, toggles, edges, labels: labels.filter((l) => l.label || l.note), root };
+  return { width, height: Math.max(height, SIZE.box.h + SIZE.pad * 2), nodes, toggles, edges, labels: labels.filter((l) => l.label || l.note), root,
+           titleMax: titleMaxOf(boxW), boxWidth: boxW };
 }
 
 /** Çizgi komutlarından SVG yolu (çizim biriminde). */

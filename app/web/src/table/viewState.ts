@@ -29,6 +29,8 @@ export interface TableState {
   gantt?: GanttViewConfig | null;
   /** Toplam satırı (K-210): açıksa true; görünümle saklanır. */
   totals?: boolean;
+  /** Ağaç kipi (K-214): seçilen alan çiftinin kimliği; yoksa ya da null ise düz tablo. Görünümle saklanır. */
+  tree?: string | null;
 }
 
 /** Tipin varsayılan genişliği (rem; 13 px'te 180 / 120 / 140 / 100 px). */
@@ -68,6 +70,7 @@ export function fromDefinition(def: ViewDefinition, columns: ListColumn[]): Tabl
     above: def.above ? clampAbove(def.above) : null,
     gantt: def.gantt ? normalizeGantt(def.gantt) : null,
     ...(def.totals ? { totals: true } : {}),
+    ...(def.tree ? { tree: def.tree } : {}),
   };
 }
 
@@ -86,6 +89,7 @@ export function toDefinition(s: TableState): ViewDefinition {
     ...(s.above ? { above: s.above } : {}),
     ...(s.gantt ? { gantt: s.gantt } : {}),
     ...(s.totals ? { totals: true } : {}),
+    ...(s.tree ? { tree: s.tree } : {}),
   };
 }
 
@@ -107,6 +111,7 @@ function normalize(def: ViewDefinition): string {
     above: def.above ? [def.above.height, def.above.zoom] : null,
     gantt: def.gantt ? ganttKey(def.gantt) : null,
     totals: Boolean(def.totals),
+    tree: def.tree ?? null,
   });
 }
 

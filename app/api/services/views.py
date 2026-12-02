@@ -304,6 +304,11 @@ def _clean(b: Builder, raw: str, session: Session | None = None) -> tuple[dict, 
             definition["gantt"] = gantt
     if data.get("totals") is True:  # toplam satırı (K-210); kapalıyken anahtar yok
         definition["totals"] = True
+    if data.get("tree"):  # ağaç kipi (K-214): listede tanımlı çift değilse atılır
+        if any(t["id"] == data["tree"] for t in b.defn.trees):
+            definition["tree"] = data["tree"]
+        else:
+            warnings.append("Ağaç görünümünün alan çifti artık yok; düz tabloya dönüldü.")
     if data.get("above"):  # tablonun üstündeki bölme (K-188); bozuksa atılır
         try:
             definition["above"] = AbovePane.model_validate(data["above"]).model_dump(mode="json")

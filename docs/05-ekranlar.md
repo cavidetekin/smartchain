@@ -62,16 +62,16 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 - **09 · Çalışma:** Bir senaryo üzerindeki çalışma alanı: özet metrikler, yapılan değişiklikler, yeniden hesap, yayın. 10–19 numaralı ekranlar bu bağlamda açılır. **Çalışma katmanı kalktı (K-207):** "Çalışma" (çalışma aç / kaydet / at, `Workspace`, `WorkspaceOverride`) yoktur; her şey senaryoya bağlıdır, kişisel deneme için kullanıcı kendi senaryosunu açar. Müdahale aynı planın üstünde, ayrı alanlarda yapılır. Bu metin eski tasarımdır; 8.6 Müdahale altyapısı adımında yeniden ele alınır.
 - **10 · Kaynak doluluk raporu:** Kaynak grubu × dönem doluluğu; detaya iniş. **Geliştirme 8.2 (K-213):** yalnız kaynak grubu düzeyi; sekmeler Isı haritası (Gantt; hazır görünümler Doluluk · Ek mesaili doluluk), Kapasite doluluk (pivot; Standart · Detaylı · Darboğazlar) ve Özet (tablo); detay alttaki panelde (Grafik · Dönem özeti · Planlı işler · Duruşlar · Çalışma düzeni); Isı haritasında çoklu seçim (Ctrl + tık, satır başlığı; K-213 madde 12). Prensip slaytındaki "Dünden farkı" 9.8'de ayrı ekran; gün · hafta · ay seçimi yok (eksen plan dönemleri).
 - **11 · Ürün bazlı planlama:** Ürün × dönem: talep, üretim, stok projeksiyonu, kümülatif eksik; üretim miktarı girilir. Gantt görünümünde sürükle-bırak (59, dönemler arası) ve bölme / birleştirme (60) (eski ekran 14'ten; K-213 madde 13).
-- **12 · Kaynak bazlı planlama:** Kaynak × dönem: yükü taşıma, alternatif kaynağa ya da fasona aktarma, kaynak parametrelerini geçici değiştirme. Gantt görünümünde sürükle-bırak (59, dönemler ve kaynak satırları arası) ve bölme / birleştirme (60) (eski ekran 14'ten; K-213 madde 13).
+- **12 · Kaynak bazlı planlama:** Kaynak × dönem: yükü taşıma, alternatif kaynağa ya da fasona aktarma, kaynak parametrelerini geçici değiştirme. Gantt görünümünde sürükle-bırak (59, dönemler arası; kaynak satırları arası değil, alternatif gruba aktarma sağ tıkla) ve bölme / birleştirme (60) (eski ekran 14'ten; K-213 madde 13).
 - **13 · Sipariş bazlı planlama:** Sipariş satırları, planlanan tarih, gecikme ve nedeni; öncelik, hedef tarih, koruma, manuel pegging.
-- **14 · Gantt (bucket bazlı):** **Ekran olarak kalktı (K-213 madde 10):** Gantt her listenin görünüm kipidir (docs/12 "Gantt standardı"); Kaynak doluluk › Isı haritası Gantt'ı kullanır. Fonksiyon 59 ve 60, 11 Ürün bazlı ve 12 Kaynak bazlı planlamanın Gantt görünümüne taşındı (8.7, 8.8; K-213 madde 13). Aşağıdaki eski metin tasarım kaydıdır. Kaynak ya da sipariş satırlı; dönem sınırına oturan sürükle-bırak, bölme, sabitleme. **Gantt altyapısı (K-208, geliştirme 8.1):** Gantt ayarlanabilir ortak bir altyapıdır (satır tablosu + senaryonun plan dönemleri + bir ya da birden çok kutu ekseni; docs/12 "Gantt standardı"). Bu ekran onun ilk kullananıdır: Standart görünümle açılır (Gantt'ı ısı haritası hazır ayarı); görünümler ve Gantt ayarı kullanıcının (ayar paneli, `view.gantt`; 8.1b); odak, pegging okları, sürükle-bırak olayı ve PNG 8.1c; "Isı haritası" ve "Kaynak grubu" 8.2'de Kaynak doluluk'un sekmeleri olur, "Sipariş" 8.4'te. Mockup'taki sabit iki görünüm (kaynak · sipariş) yerine görünümler ayardır. Sürükle-bırak, bölme ve sabitleme müdahaledir (8.10, 8.11).
+- **14 · Gantt (bucket bazlı):** **Ekran olarak kalktı (K-213 madde 10):** Gantt her listenin görünüm kipidir (docs/12 "Gantt standardı"); Kaynak doluluk › Isı haritası Gantt'ı kullanır. Fonksiyon 59 ve 60'ın ikisi de hem 11 Ürün bazlı hem 12 Kaynak bazlı planlamanın Gantt görünümüne taşındı (8.7, 8.8; 59 her ikisinde yalnız dönemler arası; K-213 madde 13). Aşağıdaki eski metin tasarım kaydıdır. Kaynak ya da sipariş satırlı; dönem sınırına oturan sürükle-bırak, bölme, sabitleme. **Gantt altyapısı (K-208, geliştirme 8.1):** Gantt ayarlanabilir ortak bir altyapıdır (satır tablosu + senaryonun plan dönemleri + bir ya da birden çok kutu ekseni; docs/12 "Gantt standardı"). Bu ekran onun ilk kullananıdır: Standart görünümle açılır (Gantt'ı ısı haritası hazır ayarı); görünümler ve Gantt ayarı kullanıcının (ayar paneli, `view.gantt`; 8.1b); odak, pegging okları, sürükle-bırak olayı ve PNG 8.1c; "Isı haritası" ve "Kaynak grubu" 8.2'de Kaynak doluluk'un sekmeleri olur, "Sipariş" 8.4'te. Mockup'taki sabit iki görünüm (kaynak · sipariş) yerine görünümler ayardır. Sürükle-bırak, bölme ve sabitleme müdahaledir (8.10, 8.11).
 
 ### Ekran listesi
 <sub>24. Ekranlar ve fonksiyonlar · Ekran listesi · 3/4</sub>
 
 #### PLANLAMA
 
-- **15 · Malzeme planı:** Malzeme × dönem: brüt ihtiyaç, arz, stok projeksiyonu, eksik; proje ve ortak stok kırılımı.
+- **15 · Malzeme planı:** Malzeme × dönem: brüt ihtiyaç, arz, stok projeksiyonu, eksik; proje ve ortak stok kırılımı. **8.3 (K-214):** sekmeler Stok haritası (Gantt) · Malzeme durumu (pivot) · Özet (tablo); alttaki detay Grafik · Dönem özeti · Hareketler · Tedarik planı · Pegging; kayıttan açılan Pegging zinciri tam pencerede (docs/12 "Malzeme planı"). Proje ve ortak stok kırılımı (alokasyon dönem tablosu) bekleyen konu.
 - **16 · Öneriler:** Planlı siparişler (üretim, satın alma, fason; yuvarlanmış miktar) ve mevcut arz için öneriler (öne çek, ertele, iptal); onay, ret, bekletme.
 - **17 · Pegging:** Talepten aşağı, arzdan yukarı ağaç; eksikliğin nedeni.
 - **18 · Termin sorgusu ve olay senaryoları:** Ürün, miktar ve tarihle termin; etki analizi (duruş, gecikme, iptal); ürün simülasyonu.
@@ -204,8 +204,8 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 
 #### MALZEME VE ÖNERILER
 
-- **64 · Malzeme planı:** Brüt ihtiyaç, arz, stok projeksiyonu, eksik; proje kırılımı.
-- **65 · Eksik filtresi:** Yalnız eksiği olan malzemeler; temin süresi içindeki eksik ayrıca işaretli.
+- **64 · Malzeme planı:** Brüt ihtiyaç, arz, stok projeksiyonu, eksik; proje kırılımı. 8.3'te malzeme × dönem stok denklemiyle (K-214).
+- **65 · Eksik filtresi:** Yalnız eksiği olan malzemeler; temin süresi içindeki eksik ayrıca işaretli. 8.3'te Eksikler hazır görünümü ve Temin süresi içinde alanı (K-214).
 - **66 · Planlı sipariş kararı:** Onayla, reddet, beklet.
 - **67 · Toplu karar:** Seçilen satırlar topluca onaylanır.
 - **68 · Mevcut arz önerisi kararı:** Öne çek, ertele, iptal önerileri onaylanır ya da reddedilir.
@@ -452,7 +452,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 
 ![Gantt (bucket bazlı)](mockups/m24e-0323-gantt-bucket-bazli.png)
 
-- **Ekran kalktı (K-213 madde 10):** Planlama › Gantt ekranı yoktur; Gantt her listenin görünüm kipidir. Bu bölüm tasarım kaydıdır. Sürükle-bırak (59) ve bölme / birleştirme (60) ekran 11 ve 12'nin Gantt görünümünde (8.7, 8.8; K-213 madde 13).
+- **Ekran kalktı (K-213 madde 10):** Planlama › Gantt ekranı yoktur; Gantt her listenin görünüm kipidir. Bu bölüm tasarım kaydıdır. Sürükle-bırak (59, dönemler arası) ve bölme / birleştirme (60) hem ekran 11'in hem ekran 12'nin Gantt görünümünde (8.7, 8.8; K-213 madde 13).
 - **Gantt altyapısı (K-208, geliştirme 8.1):** Gantt ayarlanabilir ortak bir altyapıdır (satır tablosu + senaryonun plan dönemleri + bir ya da birden çok kutu ekseni; docs/12 "Gantt standardı"). Bu ekran onun ilk kullananıdır: Standart görünümle açılır (Gantt'ı ısı haritası hazır ayarı); görünümler ve Gantt ayarı kullanıcının (ayar paneli, `view.gantt`; 8.1b); odak, pegging okları, sürükle-bırak olayı ve PNG 8.1c; "Isı haritası" ve "Kaynak grubu" 8.2'de Kaynak doluluk'un sekmeleri olur, "Sipariş" 8.4'te. Mockup'taki sabit iki görünüm (kaynak · sipariş) yerine görünümler ayardır. Sürükle-bırak, bölme ve sabitleme müdahaledir (8.10, 8.11).
 
 - **Bucket bazlı:** Çubuklar dönem sınırına oturur; saat düzeyinde çizelgeleme yok.
@@ -464,6 +464,8 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 <sub>24. Ekranlar ve fonksiyonlar · Mockup · 15/25</sub>
 
 ![Malzeme planı](mockups/m24e-0324-malzeme-plani.png)
+
+- **8.3 (K-214):** bu slaytın yapısı standart bileşenlerle kuruldu: Stok haritası (Gantt), Malzeme durumu (pivot), Özet (tablo), alttaki detay ve Pegging zinciri. Proje kırılımı bekleyen konu (alokasyon dönem tablosu).
 
 - **Malzeme listesi:** Eksiği olan malzemeler üstte; satın alma ve üretim aynı listede.
 - **Malzeme × dönem:** Brüt ihtiyaç, açık arz, tedarik planı, stok projeksiyonu ve eksik.

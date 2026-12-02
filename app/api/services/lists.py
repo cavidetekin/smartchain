@@ -120,6 +120,7 @@ def columns(session: Session | None, defn: ListDefinition) -> dict:
                 **({"standard_pivot": dict(defn.standard_pivot)} if defn.standard_pivot else {}),
                 **({"chart_value": defn.chart_value} if defn.chart_value else {}),
                 **({"calculated_values": [dict(c) for c in defn.calculated]} if defn.calculated else {}),
+                **({"trees": [dict(t) for t in defn.trees]} if defn.trees else {}),   # ağaç kipinin çiftleri (K-214)
                 "export": {"title": defn.title or defn.name, "file_slug": defn.file_slug or defn.name,
                            "sync_max_rows": limits["ExportSyncMaxRows"], "max_rows": limits["ExportMaxRows"],
                            "file_hours": limits["ExportFileHours"]}}

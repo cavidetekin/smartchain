@@ -105,7 +105,9 @@ def test_links_standard_and_configs(api):
     assert by["plan-resource-group-period"]["focus"] == {} and by["plan-resource-group-period"]["pegging"] is False
     assert set(info) == {"sources", "standard"}                                                  # hazır görünümler görünüm listesinde (K-213)
     assert info["standard"] == product_gantt("isi-haritasi")                                   # senaryonun eşikleri varsayılan kademelerde
-    assert list(presets.PRESETS) == ["isi-haritasi", "kaynak-grubu", "doluluk", "ek-mesaili-doluluk", "standart", "detayli", "darbogazlar", "saat", "donem-ozeti"]
+    assert list(presets.PRESETS)[:9] == ["isi-haritasi", "kaynak-grubu", "doluluk", "ek-mesaili-doluluk", "standart", "detayli", "darbogazlar", "saat", "donem-ozeti"]
+    assert list(presets.PRESETS)[9:] == ["stok-gantt", "stok", "malzeme-standart", "malzeme-detayli", "eksikler", "stok-grafigi", "malzeme-donem-ozeti",
+                                         "tek-seviye", "agac"]                               # Malzeme planı (K-214; test_material_plan)
     row_fields = set(BY_NAME["master-resource-group"].fields)
     for name, preset in presets.PRESETS.items():
         if preset.list != "master-resource-group":

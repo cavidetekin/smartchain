@@ -17,7 +17,7 @@ export const isGroupable = (c: ListColumn) => c.filter !== "number";
 const isNumber = (c: ListColumn) => c.type === "number" || c.type === "integer";
 const FNS: AggFn[] = ["sum", "avg", "avg_nonzero", "wavg", "min", "max", "count", "none"];
 
-export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggregate }: {
+export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggregate, noGroup }: {
   column: ListColumn;
   columns: ListColumn[];
   state: TableState;
@@ -25,6 +25,8 @@ export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggr
   ruleLimit: boolean;
   onAction(action: ColumnAction): void;
   onAggregate(spec: AggSpec): void;
+  /** Gruplama kullanılmıyor (ağaç kipi, K-214): "Bu alana göre grupla" kapalı, nedeni ipucunda. */
+  noGroup?: string;
 }) {
   const i = state.order.indexOf(column.field);
   const pinned = i < state.pinned;
@@ -32,12 +34,12 @@ export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggr
   const [aggOpen, setAggOpen] = useState(false);
   const [weighted, setWeighted] = useState(current.fn === "wavg");
   const weights = columns.filter((c) => isNumber(c) && c.field !== column.field);
-  const items: { action: ColumnAction; label: string; disabled?: boolean }[] = [
+  const items: { action: ColumnAction; label: string; disabled?: boolean; reason?: string }[] = [
     { action: "left", label: T.moveLeft, disabled: i <= 0 },
     { action: "right", label: T.moveRight, disabled: i >= state.order.length - 1 },
     pinned ? { action: "unpin", label: T.unpin } : { action: "pin", label: T.pinHere },
     { action: "group", label: T.groupByThis,
-      disabled: !isGroupable(column) || state.groupBy.includes(column.field) || state.groupBy.length >= MAX_GROUP_FIELDS },
+      disabled: Boolean(noGroup) || !isGroupable(column) || state.groupBy.includes(column.field) || state.groupBy.length >= MAX_GROUP_FIELDS, reason: noGroup },
     { action: "ruleAdd", label: T.ruleMenuAdd, disabled: ruleLimit },
     { action: "ruleManage", label: T.ruleMenuManage },
     { action: "hide", label: T.hide, disabled: state.order.length <= 1 },
@@ -50,7 +52,7 @@ export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggr
   useEffect(() => ref.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus(), []);
 
   const item = (it: (typeof items)[number]) => (
-    <button key={it.action} type="button" role="menuitem" className="sc-popmenu-item" disabled={it.disabled}
+    <button key={it.action} type="button" role="menuitem" className="sc-popmenu-item" disabled={it.disabled} title={it.reason}
             onClick={() => onAction(it.action)}>
       {it.label}
     </button>

@@ -2477,7 +2477,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş | Değiştiren | Sistem | H | H |  |
 
-## Önbellek (7.8, K-184)
+## Önbellek (7.8, K-184; K-214)
 
 Önbellek tabloları veri değildir: girişlerden hesaplanan ara sonuçtur, kullanıcıya tablo olarak sunulmaz, üzerinde giriş yapılmaz, silinirse yeniden üretilir (`python -m app.periods rebuild`). Ayrı şemada (`cache`) dururlar; yedekten dönüşte boş olmaları sorun değildir. Dış anahtar taşımazlar (yazma ucuz kalsın); bütünlüğü önbellek kodu sağlar (`app/periods/cache.py`).
 
@@ -2515,3 +2515,66 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | DateFrom | date |  | Tutulan ilk gün | Sistem | H | E |  |
 | DateTo | date |  | Tutulan son gün | Sistem | H | E |  |
 | BuiltAt | datetime2 |  | Son tam kurulum zamanı (UTC) | Sistem | H | E |  |
+
+### MaterialPeriod
+<sub>21. Veri modeli · Önbellek</sub>
+
+- Önbellek · versiyonsuz · Faz 1
+- Malzeme × dönem ara sonucu (K-214): dönem tablosu "Malzeme × dönem" (`plan-material-period`) ve Malzeme planı özeti bundan okunur. Plan hesabı × lokasyon × malzeme × senaryonun plan dönemi; satırlar planda hareketi olan, Talep karşılamada plana dahil talebi olan ve güvenlik stoğu tanımlı malzemeler. Plan yazılınca ya da ilk kullanımda kurulur, elle değişiklikte o plan hesabının satırları yenilenir (`app/planning/material_periods.py`). Temin süresi ve Temin süresi içinde burada tutulmaz (bugüne bağlı, okurken hesaplanır).
+
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|
+| PlanRunId | bigint | PK | Plan hesabı | Sistem | H | E |  |
+| LocationId | int | PK | Lokasyon | Sistem | H | E |  |
+| MaterialId | bigint | PK | Malzeme | Sistem | H | E |  |
+| PeriodStart | date | PK | Dönemin ilk günü (senaryonun plan dönemi) | Sistem | H | E |  |
+| PeriodEnd | date |  | Dönemin son günü | Sistem | H | E |  |
+| Uom | nvarchar(10) |  | Malzemenin temel birimi | Sistem | H | E |  |
+| OpeningStock | decimal(18,4) |  | Dönem başı stok: ilk dönemde Stok + Kalitedeki stok, sonra önceki dönemin sonu | Sistem | H | E |  |
+| Stock | decimal(18,4) |  | Stok (yalnız ilk dönemde) | Sistem | H | E |  |
+| QualityStock | decimal(18,4) |  | Kalitedeki stok (yalnız ilk dönemde) | Sistem | H | E |  |
+| PurchaseOrderSupply | decimal(18,4) |  | Satın alma siparişi (malzeme hareketlerinden) | Sistem | H | E |  |
+| PurchasePlanSupply | decimal(18,4) |  | Satın alma planı (tedarik planından, yuvarlanmış miktar) | Sistem | H | E |  |
+| WorkOrderSupply | decimal(18,4) |  | Üretim siparişi (tedarik planı, Kaynak = Sipariş) | Sistem | H | E |  |
+| ProductionPlanSupply | decimal(18,4) |  | Üretim planı (tedarik planı, Kaynak = Plan) | Sistem | H | E |  |
+| SubcontractSupply | decimal(18,4) |  | Fason üretim: üretimin fason kısmı, Toplam tedarik'e ayrıca eklenmez | Sistem | H | E |  |
+| TotalSupply | decimal(18,4) |  | Toplam tedarik: satın alma siparişi + satın alma planı + üretim siparişi + üretim planı | Sistem | H | E |  |
+| FirmOrderDemand | decimal(18,4) |  | Talep · Kesin sipariş (karşılama dönemi) | Sistem | H | E |  |
+| QuoteDemand | decimal(18,4) |  | Talep · Teklif | Sistem | H | E |  |
+| OnHoldDemand | decimal(18,4) |  | Talep · Beklemedeki sipariş | Sistem | H | E |  |
+| ForecastDemand | decimal(18,4) |  | Talep · Tahmin | Sistem | H | E |  |
+| Demand | decimal(18,4) |  | Talep (dört türün toplamı) | Sistem | H | E |  |
+| WorkOrderRequirement | decimal(18,4) |  | Üretim ihtiyacı · Üretim siparişi | Sistem | H | E |  |
+| ProductionPlanRequirement | decimal(18,4) |  | Üretim ihtiyacı · Üretim planı | Sistem | H | E |  |
+| ProductionRequirement | decimal(18,4) |  | Üretim ihtiyacı (iki türün toplamı) | Sistem | H | E |  |
+| TotalRequirement | decimal(18,4) |  | Toplam ihtiyaç: talep + üretim ihtiyacı | Sistem | H | E |  |
+| ClosingStock | decimal(18,4) |  | Dönem sonu stok: dönem başı + toplam tedarik − toplam ihtiyaç | Sistem | H | E |  |
+| SafetyStock | decimal(18,4) |  | Güvenlik stoğu (plan hesabının veri versiyonundaki malzeme kartından) | Sistem | H | E |  |
+| SafetyStockShortfall | decimal(18,4) |  | Güvenlik stoğu açığı: güvenlik stoğu − dönem sonu stok, sıfırın altına inmez | Sistem | H | E |  |
+| RemainingFirmOrder | decimal(18,4) |  | Kalan ihtiyaç · Kesin sipariş (talep satırının boşta kalanı, vade döneminde) | Sistem | H | E |  |
+| RemainingQuote | decimal(18,4) |  | Kalan ihtiyaç · Teklif | Sistem | H | E |  |
+| RemainingOnHold | decimal(18,4) |  | Kalan ihtiyaç · Beklemedeki sipariş | Sistem | H | E |  |
+| RemainingForecast | decimal(18,4) |  | Kalan ihtiyaç · Tahmin | Sistem | H | E |  |
+| RemainingDemand | decimal(18,4) |  | Kalan ihtiyaç · Talep (dört türün toplamı) | Sistem | H | E |  |
+| RemainingWorkOrder | decimal(18,4) |  | Kalan ihtiyaç · Üretim siparişi (üretim ihtiyacı hareketinin boşta kalanı) | Sistem | H | E |  |
+| RemainingProductionPlan | decimal(18,4) |  | Kalan ihtiyaç · Üretim planı | Sistem | H | E |  |
+| RemainingProductionRequirement | decimal(18,4) |  | Kalan ihtiyaç · Üretim ihtiyacı (iki türün toplamı) | Sistem | H | E |  |
+| RemainingRequirement | decimal(18,4) |  | Kalan ihtiyaç (talep + üretim ihtiyacı) | Sistem | H | E |  |
+| LateDemand | decimal(18,4) |  | Geciken talep: vadesi bu dönemde olup sonra karşılanan | Sistem | H | E |  |
+| CumulativeLateDemand | decimal(18,4) |  | Birikimli geciken talep: vadesi bu dönemde ya da önce olan, dönem sonuna kadar karşılanmamış miktar | Sistem | H | E |  |
+| HasShortage | bit |  | Eksik: dönem sonu stok < 0 ya da kalan ihtiyaç > 0 | Sistem | H | E |  |
+
+### PlanCacheState
+<sub>21. Veri modeli · Önbellek</sub>
+
+- Önbellek · versiyonsuz · Faz 1
+- Plan hesabına bağlı önbelleklerin durumu (K-214): önbellek ve plan hesabı başına tek satır. Satır yoksa önbellek kurulmamıştır; hesap kodunun sürümü ya da dönem aralığı farklıysa o plan hesabının satırları düşürülüp yeniden kurulur.
+
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|
+| CacheName | nvarchar(60) | PK | Önbelleğin adı (ör. material-period) | Sistem | H | E |  |
+| PlanRunId | bigint | PK | Plan hesabı | Sistem | H | E |  |
+| CodeVersion | int |  | Hesap kodunun sürümü | Sistem | H | E |  |
+| DateFrom | date |  | İlk dönemin başı | Sistem | H | E |  |
+| DateTo | date |  | Son dönemin sonu | Sistem | H | E |  |
+| BuiltAt | datetime2 |  | Kurulum zamanı (UTC) | Sistem | H | E |  |

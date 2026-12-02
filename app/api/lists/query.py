@@ -233,6 +233,13 @@ class Builder:
             if column_type(col) == "bool":
                 if any(not isinstance(v, bool) for v in values):
                     return bad("Evet/Hayır değeri true ya da false olmalı", "values")
+            elif column_type(col) == "integer":  # liste süzgeçli kimlik alanı (ör. ağaç kipinin kayıt alanı, K-214): sayı ya da sayı metni
+                try:
+                    if any(isinstance(v, bool) for v in values):
+                        raise ValueError
+                    values = [int(v) for v in values]
+                except (TypeError, ValueError):
+                    return bad("Değerler tam sayı olmalı", "values")
             elif any(not isinstance(v, str) for v in values):
                 return bad("Değerler metin olmalı", "values")
             parts = ([in_values(col, values)] if values else []) + ([self.is_empty(col)] if f.empty else [])

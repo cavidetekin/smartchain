@@ -149,7 +149,9 @@ describe("pivot modeli", () => {
     expect(pivotReady(PIVOT)).toBe(true);
     const req = pivotRequest({ ...PIVOT, values_on: "rows", values: [{ id: "d1", field: "OpenQuantity", fn: "sum", decimals: 1 }, { id: "d2", fn: "count", field: "x" }] }, [], null, 3, 0, 100);
     expect(req.values).toEqual([{ id: "d1", fn: "sum", field: "OpenQuantity" }, { id: "d2", fn: "count" }]);   // gösterim ayarı isteğe girmez
-    expect("values_on" in req || "scenario_id" in req).toBe(false);
+    expect(req.values_on).toBe("rows");                                       // satırdaki değerler sütun sınırına girmez (K-214)
+    expect("scenario_id" in req).toBe(false);
+    expect("values_on" in pivotRequest(PIVOT, [], null, undefined, 0, 50)).toBe(false);
     expect(pivotRequest({ ...PIVOT, columns: [{ field: "RequestedDate", bucket: "week" }] }, [], null, 3, 0, 100).scenario_id).toBe(3);
     const fitted = fitPivot({ ...PIVOT, rows: [{ field: "CustomerCode" }, { field: "Gone" }], sort: { by: "d2", dir: "desc" },
                               values: [{ id: "d1", field: "OpenQuantity", fn: "sum" }, { id: "d2", field: "Gone", fn: "distinct" }] }, COLUMNS)!;

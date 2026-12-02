@@ -337,7 +337,7 @@ MIN_WIDTH_REM, MAX_WIDTH_REM = 4.0, 60.0
 
 # --- pivot (K-183) -------------------------------------------------------------------------------------------
 PIVOT_MAX_AXIS = 3
-PIVOT_MAX_VALUES = 8
+PIVOT_MAX_VALUES = 40   # K-214 (K-183'te 8)
 PivotFn = Literal["sum", "avg", "min", "max", "count", "distinct", "wavg", "first", "last"]  # first · last: İlk · Son dönem değeri, yalnız dönem tablosunda (K-184)
 PERIOD_FNS = ("first", "last")
 
@@ -395,6 +395,7 @@ class PivotRequest(BaseModel):
     values: list[PivotValueSpec] = Field(min_length=1, max_length=PIVOT_MAX_VALUES)
     totals: PivotTotals = PivotTotals()
     sort: PivotSort = PivotSort()
+    values_on: Literal["columns", "rows"] = "columns"   # değerlerin yeri: satırdaysa sütun sınırı yalnız sütunları sayar (K-214)
     scenario_id: int | None = None
     offset: int = Field(default=0, ge=0)
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
@@ -585,6 +586,7 @@ class ViewDefinition(BaseModel):
     above: AbovePane | None = None  # tablonun üstündeki bölme (K-188); yoksa varsayılan
     gantt: "GanttDefinition | None" = None  # Gantt görünüm kipi (K-208); yoksa Gantt kurulmamış
     totals: bool | None = None  # toplam satırı açık mı (K-210); kapalıyken saklanmaz
+    tree: str | None = Field(default=None, max_length=40)  # ağaç kipinin alan çifti (K-214); yoksa düz tablo
 
 
 class ViewPresetUpdate(BaseModel):

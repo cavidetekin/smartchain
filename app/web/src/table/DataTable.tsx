@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, memo, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject,
-  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from "react";
 
 import { ApiError, emitNotice, saveBlob } from "../api/client";
@@ -46,6 +46,7 @@ import { RulesPanel } from "./RulesPanel";
 import {
   type AggSpec, type ExportInfo, type ExportScope, type FormatRule, listApi, type GroupNode, type ListColumn, type ListFilter,
   ABOVE_DEFAULT, type AbovePane, type CalculatedValue, clampAbove, MAX_RULES, type RelatedCatalog, type RelationHeading, type Row, setListScenario, type SortItem,
+  type TreePair,
 } from "./types";
 import { PivotGrid, reasonOf } from "./PivotGrid";
 import { emptyPivot, type PivotConfig, pivotExportRequest, pivotReady } from "./pivotModel";
@@ -56,7 +57,9 @@ import { isRelatedField, mergeColumns, withDisplayLabels } from "./related";
 import { type DisplayItem, flatten, useGroupedQuery } from "./useGroupedQuery";
 import { type ListRequest, useListQuery } from "./useListQuery";
 import { useTotals } from "./useTotals";
+import { flattenTree, type TreeItem, useTreeQuery } from "./useTreeQuery";
 import { useViews, ViewBar } from "./ViewBar";
+import { type ViewChoice, ViewMemoryContext } from "../ui/viewMemory";
 import {
   aggregateOf, clampWidth, DEFAULT_WIDTH_REM, dropField, MAX_WIDTH_REM, MIN_WIDTH_REM, moveField, requestAggregates,
   standardState, type TableState, withAggregate, withFilter, withOrder,
@@ -354,7 +357,20 @@ function revealCell(box: HTMLElement, el: HTMLElement) {
   else if (r.right > b.right) box.scrollLeft += r.right - b.right;
 }
 
-const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onSelect, active, ruleText, cellRender, cellWrap, cellClass, rowProps, rowMenu, measure, edit, check, onMenu, onPick }: {
+/** Ağaç kipinde satırın yeri (K-214): girinti, aç / kapat düğmesi, süzgece uymayan ata. */
+interface RowTree {
+  key: string;
+  depth: number;
+  /** Çocuğu yoksa null (düğme yok, hiza korunur). */
+  open: boolean | null;
+  context: boolean;
+  onToggle(key: string): void;
+}
+
+/** Ağaç kipinde seviye başına girinti (rem; docs/12 "Ağaç kipi"). */
+export const TREE_INDENT_REM = 1.25;
+
+const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onSelect, active, ruleText, cellRender, cellWrap, cellClass, rowProps, rowMenu, measure, edit, check, onMenu, onPick, tree }: {
   index: number;
   row: Row | undefined;
   cells: CellSpec[];
@@ -378,11 +394,13 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
   /** Hücre menüsü (sağ tık, K-173) ve kopyalanacak hücrenin seçimi (tıklama). */
   onMenu?: (index: number, col: ListColumn, row: Row, anchor: HTMLElement) => void;
   onPick?: (index: number, field: string) => void;
+  tree?: RowTree;
 }) {
   const extra = row && rowProps ? rowProps(row) : {};  // satırın onClick'i seçimden sonra çalışır (ör. Veri aktarım raporu, K-156)
   return (
     <tr ref={measure} data-index={index} aria-rowindex={index + 2} aria-current={selected || undefined} {...extra}
-        className={row ? [`sc-table-row${selected ? " is-selected" : ""}${picked ? " is-picked" : ""}`, extra.className].filter(Boolean).join(" ") : "is-placeholder"}
+        className={row ? [`sc-table-row${selected ? " is-selected" : ""}${picked ? " is-picked" : ""}${tree?.context ? " is-context" : ""}`, extra.className].filter(Boolean).join(" ") : "is-placeholder"}
+        title={tree?.context ? T.treeContext : undefined}
         aria-selected={row && check ? Boolean(picked) : undefined}
         onMouseDown={row ? (e) => { if (e.shiftKey || e.ctrlKey || e.metaKey) e.preventDefault(); } : undefined}
         onClick={row ? (e) => { if (!onSelect(index, row, e)) extra.onClick?.(e); } : undefined}>
@@ -391,7 +409,7 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
           {row && <input type="checkbox" aria-label={check.label} checked={check.checked} onChange={(e) => check.onChange(e.target.checked)} />}
         </td>
       )}
-      {cells.map(({ col, className, style, numeric }) => {
+      {cells.map(({ col, className, style, numeric }, ci) => {
         const cf = row ? cellFormat(active, row, col.field) : null;
         const editable = Boolean(row && edit?.spec.canEdit(col, row));
         const isCursor = edit?.cursorField === col.field;
@@ -421,9 +439,12 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
               <CellEditorBox spec={edit!.spec.editor(col, row)} label={edit!.spec.label(col, row)} initial={open.initial}
                              onDone={(result) => edit!.onDone(index, col.field, result)} />
             ) : row ? (
-              <RuledValue format={cf?.format} numeric={numeric}>
-                {cellWrap ? cellWrap(col.field, row, content) : content}
-              </RuledValue>
+              <>
+                {tree && ci === 0 && <TreeToggle tree={tree} />}
+                <RuledValue format={cf?.format} numeric={numeric}>
+                  {cellWrap ? cellWrap(col.field, row, content) : content}
+                </RuledValue>
+              </>
             ) : ""}
           </td>
         );
@@ -432,6 +453,21 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
     </tr>
   );
 });
+
+/** İlk kolondaki girinti ve ▸ / ▾ düğmesi (K-214): Enter ve boşluk düğmenin kendisinde; tıklama satırı seçmez. */
+function TreeToggle({ tree }: { tree: RowTree }) {
+  return (
+    <span className="sc-tree-lead" style={{ paddingLeft: `${tree.depth * TREE_INDENT_REM}rem` }}>
+      {tree.open === null ? <span className="sc-tree-spacer" aria-hidden="true" /> : (
+        <button type="button" className="sc-tree-toggle" aria-expanded={tree.open} aria-label={tree.open ? T.treeCollapse : T.treeExpand}
+                title={tree.open ? T.treeCollapse : T.treeExpand}
+                onClick={(e) => { e.stopPropagation(); tree.onToggle(tree.key); }}>
+          {tree.open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        </button>
+      )}
+    </span>
+  );
+}
 
 /** Taslak sıra (K-142): yüklü satırlar Id'ye göre verilen sırayla; sırada olmayan satır sona. Sıra yoksa null. */
 function orderedRows(order: readonly string[] | null, count: number, rowAt: (i: number) => Row | undefined): (Row | undefined)[] | null {
@@ -567,6 +603,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     return found;
   }, [list]);
   const [chunkSize, setChunkSize] = useState(0);
+  const [trees, setTrees] = useState<TreePair[]>([]);
   const [exportInfo, setExportInfo] = useState<ExportInfo | null>(null);
   const [period, setPeriod] = useState<{ table: boolean; scenario?: boolean; standardPivot?: unknown; calculated: CalculatedValue[]; chartValue?: string }>({ table: false, calculated: [] });
   const scenarioRef = useRef(scenario?.id);
@@ -612,12 +649,13 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   useEffect(() => {
     const ctrl = new AbortController();
     listApi(list).columns(ctrl.signal)
-      .then(({ columns: cols, chunk_size, export: info, relations: rels, period_table, scenario_list, standard_pivot, calculated_values, chart_value }) => {
+      .then(({ columns: cols, chunk_size, export: info, relations: rels, period_table, scenario_list, standard_pivot, calculated_values, chart_value, trees: pairs }) => {
         // Dönem tablosu (K-184): istekler seçili senaryoyu taşır; ürünün Standart'ı pivot; hazır hesaplanan değerler
         setListScenario(list, period_table || scenario_list ? scenarioRef.current : undefined);
         setPeriod({ table: Boolean(period_table), scenario: Boolean(scenario_list), standardPivot: standard_pivot, calculated: calculated_values ?? [], chartValue: chart_value });
         setColumns(cols);
         setRelations(rels ?? []);
+        setTrees(pairs ?? []);
         onColumns?.(cols);
         setChunkSize(chunk_size);
         setExportInfo(info);
@@ -629,10 +667,19 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     return () => ctrl.abort();
   }, [list, columnsAttempt]);
 
-  const views = useViews(list, userId, baseColumns, setState, relatedColumns, addRelated, period.standardPivot, ganttSlot?.standard ?? null, viewScope);
+  // detayda seçilen görünüm korunur (K-214 madde 14 f): detay panelinin belleği liste ve kapsam başına
+  const viewMemory = useContext(ViewMemoryContext);
+  const memoryKey = `${list}|${viewScope ?? ""}`;
+  const remember = useMemo(() => (viewMemory ? { get: () => viewMemory.get(memoryKey), set: (c: ViewChoice) => { viewMemory.set(memoryKey, c); } } : undefined),
+                           [viewMemory, memoryKey]);
+  const views = useViews(list, userId, baseColumns, setState, relatedColumns, addRelated, period.standardPivot, ganttSlot?.standard ?? null, viewScope, remember);
   const update = useCallback((fn: (s: TableState) => TableState) => setState((s) => (s ? fn(s) : s)), []);
   const s = state ?? standardState(columns ?? [], period.standardPivot, ganttSlot?.standard ?? null);
   const byField = useMemo(() => new Map((columns ?? []).map((c) => [c.field, c])), [columns]);
+  // Ağaç kipi (K-214): seçilen çift listede tanımlıysa; pivot ya da Gantt açıkken yok. Açıkken gruplama kullanılmaz (görünümde kalır).
+  const treePair = (s.tree ? trees.find((t) => t.id === s.tree) : undefined) ?? null;
+  const treeOn = Boolean(treePair) && !s.pivot?.open && !(ganttSlot && s.gantt?.open);
+  const grouped = s.groupBy.length > 0 && !treeOn;
   /** Kolonun varsayılan genişliği (rem): ipucu ya da tipin varsayılanı; fitHeaders'ta başlık (sıralama ve filtre düğmeleriyle) kesilmesin. */
   const baseWidth = (f: string): number => {
     const c = byField.get(f);
@@ -665,7 +712,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     [s.order, byField]);
   const width = (f: string) => s.widths[f] ?? baseWidth(f);
   const pinnedCount = fit ? 0 : s.pinned;
-  const selRem = multiOn && !s.groupBy.length && !fit ? SELECT_REM : 0;
+  const selRem = multiOn && !grouped && !fit ? SELECT_REM : 0;
   const wrapKey = (wrapFields ?? []).join(",");
   const pinStart = (i: number) => selRem + visible.slice(0, i).reduce((sum, c) => sum + width(c.field), 0);
 
@@ -677,7 +724,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const ruleText = useMemo(() => new Map(active.map((r) => [r.id, describeRule(r, byField)])), [active, byField]);
   // Satır hücrelerinin sabit kısmı; kolon düzeni (sıra, genişlik, sabitleme, gruplu girinti) değişmedikçe aynı.
   // Gruplu görünümde veri satırının ilk hücresi, en alt grubun adıyla aynı hizada başlar (girinti + ok + boşluk).
-  const groupDepth = s.groupBy.length;
+  const groupDepth = grouped ? s.groupBy.length : 0;
   const cellSpecs: CellSpec[] = useMemo(() => {
     const widthOf = (f: string) => s.widths[f] ?? baseWidth(f);
     const cols = s.order.map((f) => byField.get(f)).filter((c): c is ListColumn => Boolean(c));
@@ -738,6 +785,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       return;
     }
     if (pivotOn) setPivot(s.pivot ? { ...s.pivot, open: false } : null);
+    if (s.tree) update((st) => ({ ...st, tree: null }));
     setGantt(s.gantt ? { ...s.gantt, open: true } : ganttSlot?.standard ? normalizeGantt({ ...ganttSlot.standard, period: null }, true) : null);
   };
   const togglePivot = () => {
@@ -751,9 +799,26 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       setPivot(kept && s.pivot ? { ...s.pivot, open: false } : null);
       setPivotPanel(false);
     } else {
+      if (s.tree) update((st) => ({ ...st, tree: null }));
       setPivot(s.pivot ? { ...s.pivot, open: true } : emptyPivot());
       setPivotPanel(true);
     }
+  };
+  /** Ağaç görünümü (K-214): çift seçilince pivot ve Gantt kapanır (ayarları kalır); "Kapalı" düz tabloya döner. */
+  const chooseTree = (id: string | null) => {
+    setPanel(null);
+    if (id) {
+      if (pivotOn) {
+        const kept = views.baseline?.pivot || (s.pivot && (s.pivot.rows.length || s.pivot.values.length));
+        setPivot(kept && s.pivot ? { ...s.pivot, open: false } : null);
+        setPivotPanel(false);
+      }
+      if (ganttOn) {
+        setGantt(s.gantt ? { ...s.gantt, open: false } : null);
+        setGanttPanel(false);
+      }
+    }
+    update((st) => ({ ...st, tree: id }));
   };
   const pivotFields = s.pivot ? [...s.pivot.rows.map((a) => a.field), ...s.pivot.columns.map((a) => a.field),
     ...s.pivot.values.flatMap((v) => [v.field, v.weight].filter((f): f is string => Boolean(f)))] : [];
@@ -817,8 +882,9 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     const last = chartPick.drill[chartPick.drill.length - 1];
     return { label: tr.chart.drillChip(last.keys.length === 1 ? bucketLabel(last.keys[0], last.bucket) : tr.chart.periods(last.keys.length)), clearLabel: tr.chart.clearDrill, clear: () => setChartPick(NO_PICK) };
   }, [chartPick, s.chart?.open, s.chart?.split, s.chart?.x.bucket, s.chart?.facet, s.chart?.kind]);
-  const grouped = s.groupBy.length > 0;
-  const flat = useListQuery(list, grouped ? null : request, chunkSize);
+  const flat = useListQuery(list, grouped || treeOn ? null : request, chunkSize);
+  const treeKeyOp = treePair && byField.get(treePair.key)?.filter === "list" ? "in" : "eq";
+  const treeData = useTreeQuery(list, treeOn ? request : null, treeOn ? treePair : null, chunkSize, treeKeyOp);
   const aggKey = JSON.stringify(requestAggregates(columns ?? [], s));
   const aggregates = useMemo(() => JSON.parse(aggKey) as Record<string, AggSpec>, [aggKey]);
   const g = useGroupedQuery(list, grouped ? request : null, s.groupBy, chunkSize, aggregates);
@@ -829,7 +895,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     ? (g.tree ? { count: g.tree.filtered, aggregates: g.tree.aggregates, mixed_units: g.tree.mixed_units ?? [], unit_decimals: g.tree.unit_decimals ?? {} } : null)
     : flatTotals;
   const shownReload = useRef(reloadKey);
-  const reload = grouped ? g.retry : flat.refresh;
+  const reload = treeOn ? treeData.refresh : grouped ? g.retry : flat.refresh;
   useEffect(() => {
     if (shownReload.current === reloadKey) return;
     shownReload.current = reloadKey;
@@ -856,11 +922,28 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const display: DisplayItem[] | null = useMemo(
     () => (grouped && g.tree ? flatten(g.tree.groups, s.groupBy, collapsed) : null),
     [grouped, g.tree, s.groupBy, collapsed]);
+  // Ağaç kipi: açılışta bütün düğümler açık; çift ya da süzgeç değişince yeniden
+  const [treeClosed, setTreeClosed] = useState<ReadonlySet<string>>(new Set());
+  const treeResetKey = JSON.stringify([s.tree, s.filters, fixed]);
+  useEffect(() => setTreeClosed(new Set()), [treeResetKey]);
+  const toggleTree = useCallback((key: string) => setTreeClosed((c) => {
+    const next = new Set(c);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  }), []);
+  const treeItems: TreeItem[] | null = useMemo(() => (treeOn && treeData.status === "ready" ? flattenTree(treeData.roots, treeClosed) : null),
+    [treeOn, treeData.status, treeData.roots, treeClosed]);
+  /** Satır başına ağaç bilgisi; nesneler ağaç değişmedikçe aynı (satırlar belleğe alınır). */
+  const treeRows = useMemo(() => treeItems?.map((it): RowTree => ({
+    key: it.key, depth: it.depth, open: it.hasChildren ? it.open : null, context: it.context, onToggle: toggleTree,
+  })) ?? null, [treeItems, toggleTree]);
 
-  const count = grouped ? display?.length ?? 0 : flat.filtered;
-  const ordered = orderedRows(grouped ? null : rowOrder ?? null, count, flat.row);
-  const status = grouped ? g.status : flat.status;
-  const rowAtIndex = useCallback((i: number) => (ordered ? ordered[i] : flat.row(i)), [ordered, flat]);
+  const count = treeOn ? treeItems?.length ?? 0 : grouped ? display?.length ?? 0 : flat.filtered;
+  const ordered = orderedRows(grouped || treeOn ? null : rowOrder ?? null, count, flat.row);
+  const treeStatus = treeData.status === "tooMany" ? "ready" : treeData.status;
+  const status = treeOn ? treeStatus : grouped ? g.status : flat.status;
+  const rowAtIndex = useCallback((i: number) => (treeItems ? treeItems[i]?.row : ordered ? ordered[i] : flat.row(i)), [treeItems, ordered, flat]);
   // Hücre imleci yalnız düzenlenebilir kolonu olan tabloda (K-172): öteki tabloda yalnız satır vurgusu
   const gridOn = Boolean(cellEditing) && !grouped && (columns ?? []).some((c) => cellEditing!.editableColumn(c));
   /** İmleç klavyeyle (ya da düzenleyiciden) taşındı: görünür alana getirilir. Fareyle kaydırma imleci geri çekmez (K-172). */
@@ -1021,9 +1104,10 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     }));
     cellEditing.paste(cells);
   };
-  const error = grouped ? g.error : flat.error;
-  const filtered = grouped ? g.tree?.filtered ?? 0 : flat.filtered;
-  const total = grouped ? g.tree?.total ?? 0 : flat.total;
+  const error = treeOn ? treeData.error : grouped ? g.error : flat.error;
+  const filtered = treeOn ? treeData.filtered : grouped ? g.tree?.filtered ?? 0 : flat.filtered;
+  const total = treeOn ? treeData.total : grouped ? g.tree?.total ?? 0 : flat.total;
+  const treeTooMany = treeOn && treeData.status === "tooMany";
 
   const rowPx = Math.round(fontSize * ROW_REM);
   const virtualizer = useVirtualizer({
@@ -1042,11 +1126,11 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   useEffect(() => { revealPending.current = revealId ?? null; }, [revealId, revealN]);
   useEffect(() => {
     const want = revealPending.current;
-    if (want === null || grouped) return;
+    if (want === null || grouped || (treeOn && !treeItems)) return;
     for (let i = 0; i < count; i++) {
       const found = rowAtIndex(i);
       if (!found) {
-        flat.ensure(i, Math.min(count - 1, i + (chunkSize ?? 100) - 1));
+        if (!treeOn) flat.ensure(i, Math.min(count - 1, i + (chunkSize ?? 100) - 1));
         return;
       }
       if (found.Id === want) {
@@ -1084,7 +1168,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const { ensure: ensureFlat } = flat;
   const { ensure: ensureGroup } = g;
   useEffect(() => {
-    if (!items.length) return;
+    if (!items.length || treeOn) return;
     if (!grouped) {
       ensureFlat(first, last);
       return;
@@ -1098,7 +1182,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       leaves.set(it.leaf, cur ? { ...cur, hi: it.index } : { keys: it, lo: it.index, hi: it.index });
     }
     leaves.forEach(({ keys, lo, hi }) => ensureGroup(keys.leaf, keys.keys, lo, hi));
-  }, [first, last, items.length, grouped, display, ensureFlat, ensureGroup]);
+  }, [first, last, items.length, grouped, treeOn, display, ensureFlat, ensureGroup]);
 
   const closePop = useCallback(() => setPop(null), []);
   const closePanel = useCallback(() => setPanel(null), []);
@@ -1211,7 +1295,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       chartPng = url.split(",")[1];
     }
     const result = await listApi(list).export({
-      fields: s.order, widths: s.widths, sort: s.sort, filters: [...fixed, ...s.filters], group_by: s.groupBy, aggregates,
+      fields: s.order, widths: s.widths, sort: s.sort, filters: [...fixed, ...s.filters], group_by: grouped ? s.groupBy : [], aggregates,  // ağaç kipinde düz liste (K-214)
       scope: fixed.length ? { ...scope, rows: "filtered" } : scope,  // "Tümü" sabit filtreyi aşmaz
       rules: active,
       ...(chartSel ? { chart_selection: chartSel } : {}),  // "ekrandaki filtrelerle" kapsamında grafik seçimi de (K-179)
@@ -1346,8 +1430,8 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const colClass = (c: ListColumn, i: number) =>
     [isNumeric(c) ? (fieldHints?.[c.field]?.left ? "sc-num" : "is-num sc-num") : "", pinnedCell(i).className].filter(Boolean).join(" ") || undefined;
 
-  const renderRow = (key: string | number | bigint, index: number, row: Row | undefined) => (
-    <DataRow key={String(key)} index={index} row={row} cells={cellSpecs} selected={Boolean(row) && row!.Id === (selectedRowId !== undefined ? selectedRowId : selectedId)}
+  const renderRow = (key: string | number | bigint, index: number, row: Row | undefined, tree?: RowTree) => (
+    <DataRow key={String(key)} index={index} row={row} tree={tree} cells={cellSpecs} selected={Boolean(row) && row!.Id === (selectedRowId !== undefined ? selectedRowId : selectedId)}
              picked={Boolean(row) && picked.has(String(row!.Id))} onSelect={onRowSelect} active={active} ruleText={ruleText} cellRender={cellRender} cellWrap={cellWrap} cellClass={cellClass} rowProps={rowProps} rowMenu={rowMenu}
              measure={fit ? virtualizer.measureElement : undefined}
              edit={gridOn && cellEditing ? {
@@ -1416,7 +1500,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       )}
       {status === "error" && (
         <Alert tone="error" title={T.loadError}>
-          {error ? reasonOf(error) : ""} <Button size="sm" onClick={grouped ? g.retry : flat.retry}>{T.retry}</Button>
+          {error ? reasonOf(error) : ""} <Button size="sm" onClick={treeOn ? treeData.retry : grouped ? g.retry : flat.retry}>{T.retry}</Button>
         </Alert>
       )}
 
@@ -1435,12 +1519,14 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                    pivot={{ on: pivotOn, toggle: togglePivot, openPanel: () => setPivotPanel(true) }}
                    gantt={ganttSlot && (ganttSlot.standard || s.gantt) ? { on: ganttOn, toggle: toggleGantt, openPanel: () => setGanttPanel(true) } : undefined}
                    multi={fit ? undefined : { on: multiOn, toggle: () => { const next = !multiOn; setMultiOn(next); userPrefs(userId).setMultiSelect(list, next); } }}
-                   totals={pivotOn || ganttOn ? undefined : { on: Boolean(s.totals), toggle: () => update((st) => ({ ...st, totals: !st.totals })) }}>
+                   totals={pivotOn || ganttOn ? undefined : { on: Boolean(s.totals), toggle: () => update((st) => ({ ...st, totals: !st.totals })) }}
+                   tree={trees.length ? { pairs: trees, value: treeOn ? treePair!.id : null, choose: chooseTree } : undefined}>
             {/* Gantt'ta Grupla ve Alanlar yok (K-208 demo 4); tablo ve pivotta var */}
             {!ganttOn && (
               <button type="button" className={`sc-tool-btn${s.groupBy.length ? " has-mark" : ""}`} ref={groupBtnRef} aria-expanded={panel === "group"}
-                      aria-label={T.group(s.groupBy.length)} title={pivotOn ? `${T.group(s.groupBy.length)} · ${tr.pivot.notInPivot}` : T.group(s.groupBy.length)}
-                      disabled={pivotOn} onClick={() => setPanel((p) => (p === "group" ? null : "group"))}><Rows3 aria-hidden="true" /></button>
+                      aria-label={T.group(s.groupBy.length)}
+                      title={pivotOn ? `${T.group(s.groupBy.length)} · ${tr.pivot.notInPivot}` : treeOn ? `${T.group(s.groupBy.length)} · ${T.notInTree}` : T.group(s.groupBy.length)}
+                      disabled={pivotOn || treeOn} onClick={() => setPanel((p) => (p === "group" ? null : "group"))}><Rows3 aria-hidden="true" /></button>
             )}
             {grouped && (
               <div className="sc-btn-group" role="group" aria-label={T.groupToggles}>
@@ -1660,6 +1746,9 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
             {status === "loading" && (
               <tr className="sc-table-state"><td colSpan={visible.length + extraCols}>{T.loading}</td></tr>
             )}
+            {treeTooMany && (
+              <tr className="sc-table-state"><td colSpan={visible.length + extraCols}>{T.treeTooMany}</td></tr>
+            )}
             {status === "ready" && filtered === 0 && (
               <tr className="sc-table-state">
                 <td colSpan={visible.length + extraCols}>
@@ -1672,6 +1761,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
             )}
             {status !== "loading" && paddingTop > 0 && <tr aria-hidden="true" className="sc-table-spacer" style={{ height: paddingTop }} />}
             {status !== "loading" && items.map((it) => {
+              if (treeItems) return renderRow(it.key, it.index, treeItems[it.index]?.row, treeRows?.[it.index]);
               if (!grouped) return renderRow(it.key, it.index, ordered ? ordered[it.index] : flat.row(it.index));
               const d = display?.[it.index];
               if (!d) return null;
@@ -1721,7 +1811,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
             <FilterMenu list={list} column={popColumn} filter={filterOf(popColumn.field)} others={others}
                         onApply={(f) => setFilter(popColumn.field, f)} />
           ) : (
-            <ColumnMenu column={popColumn} columns={columns} state={s} ruleLimit={s.rules.length >= MAX_RULES}
+            <ColumnMenu column={popColumn} columns={columns} state={s} ruleLimit={s.rules.length >= MAX_RULES} noGroup={treeOn ? T.notInTree : undefined}
                         onAction={(a) => columnAction(popColumn.field, a)}
                         onAggregate={(spec) => { update((st) => withAggregate(st, popColumn, spec)); setPop(null); }} />
           )}

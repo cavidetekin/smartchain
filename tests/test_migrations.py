@@ -233,6 +233,27 @@ def test_0089_generalizes_the_gantt_preset_table(scratch):
         engine.dispose()
 
 
+def test_0090_creates_and_drops_the_material_plan_cache(scratch):
+    """K-214 (geçiş 0090): iki önbellek tablosu (`cache.MaterialPeriod`, `cache.PlanCacheState`) kurulur, satır yazılmaz; geri alış ikisini kaldırır."""
+    assert _alembic(scratch, "upgrade", "0090").returncode == 0
+    engine = sa.create_engine(scratch)
+    try:
+        with engine.connect() as c:
+            for name in ("cache.MaterialPeriod", "cache.PlanCacheState"):
+                assert c.execute(sa.text(f"SELECT COUNT(*) FROM {name}")).scalar() == 0
+            pk = [r[0] for r in c.execute(sa.text("SELECT c.name FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id "
+                                                  "JOIN sys.indexes i ON i.object_id = ic.object_id AND i.index_id = ic.index_id "
+                                                  "WHERE i.is_primary_key = 1 AND ic.object_id = OBJECT_ID(N'cache.MaterialPeriod') ORDER BY ic.key_ordinal"))]
+            assert pk == ["PlanRunId", "LocationId", "MaterialId", "PeriodStart"]
+        down = _alembic(scratch, "downgrade", "0089")
+        assert down.returncode == 0, down.stdout + down.stderr
+        with engine.connect() as c:
+            assert c.execute(sa.text("SELECT OBJECT_ID(N'cache.MaterialPeriod')")).scalar() is None
+            assert c.execute(sa.text("SELECT OBJECT_ID(N'cache.PlanCacheState')")).scalar() is None
+    finally:
+        engine.dispose()
+
+
 def test_0077_cleans_user_definitions_and_keeps_renamed_data(scratch):
     """K-198 (geçiş 0077): kalkan alanları kullanan kullanıcı tanımları silinir ve çıktıda listelenir; malzemedeki eski adı kullananlar yeni ada
     çevrilir; malzemede elle girilmiş değer silinir, alttaki değer geçerli olur; arzın sipariş alanları bağlı satırdan doldurulur."""

@@ -133,7 +133,7 @@ export async function flowPng(layout: FlowLayout, options: FlowImageOptions): Pr
     if (n.kind === "more") ctx.setLineDash([unit(3), unit(2)]);
     ctx.stroke();
     ctx.setLineDash([]);
-    const lines = linesOf(n);
+    const lines = linesOf(n, layout.titleMax, layout.boxWidth);
     if (n.kind === "box") {
       ctx.textAlign = "left";
       ctx.fillStyle = tone(t, "text");

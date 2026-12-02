@@ -2,10 +2,11 @@
 // Bileşen veri bilmez: düğümleri, etiketleri ve olayları kullanan ekran verir (Üretim akışı; 8.5'te pegging'in akış görünümü).
 // Konum: dal açılıp kapanınca `anchor` kutusu ekranda yerinde kalır, yeni açılan kutular görünmüyorsa görünecek kadar kayar; `centerKey`
 // değişince seçili kutu ortalanır. Yakınlaştırma bileşenin içindedir (düğmeler `api` ile, Ctrl + tekerlek imlecin olduğu noktaya doğru).
-import { type KeyboardEvent, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { badgeOf, FONT, type FlowLayout, type FlowModel, type FlowNode, type FlowSide, layoutFlow, linesOf, pathOf, type Placed, SIZE, type Toggle, U } from "./flowLayout";
 
+import { FloatingTip, type TipRow, TipTable, useDelayedTip } from "../Tooltip";
 import { ZOOM_STEPS } from "../zoom";
 
 export { ZOOM_STEPS };
@@ -42,7 +43,7 @@ export interface FlowApi {
 
 type Intent = { kind: "fit" } | { kind: "focal"; x: number; y: number } | null;
 
-export function FlowDiagram({ model, label, labels, anchor, centerKey, focusCurrent, api, onZoom, onToggle, onPick, onMore }: {
+export function FlowDiagram({ model, label, labels, anchor, centerKey, focusCurrent, api, onZoom, onToggle, onPick, onMore, tipOf }: {
   model: FlowModel;
   /** Çizimin erişilebilir adı. */
   label: string;
@@ -57,10 +58,13 @@ export function FlowDiagram({ model, label, labels, anchor, centerKey, focusCurr
   /** Yakınlaştırma değişince (düğmelerin durumu için). */
   onZoom?(zoom: number): void;
   onToggle(node: FlowNode, side: FlowSide): void;
-  /** Çift tıklama ya da Enter: kutu seçili olur. */
+  /** Çift tıklama ya da Enter: çizim o kutudan sıfırdan kurulur (ortak kural, K-214 madde 14 d). */
   onPick(node: FlowNode): void;
   onMore(node: FlowNode): void;
+  /** Kutunun ipucu tablosu (K-214 madde 14 c; ~0,6 sn gecikme): verilirse tarayıcının ipucu yerine; satır yoksa ipucu yok. */
+  tipOf?(node: FlowNode): TipRow[] | null;
 }) {
+  const { tip, later, hide } = useDelayedTip<{ x: number; y: number; rows: TipRow[]; label: string }>();
   const layout = useMemo(() => layoutFlow(model), [model]);
   const [zoom, setZoom] = useState(1);
   const [tick, setTick] = useState(0);            // aynı yakınlaştırmada yeniden yerleştir (ör. "Sığdır" iki kez)
@@ -183,14 +187,21 @@ export function FlowDiagram({ model, label, labels, anchor, centerKey, focusCurr
     const w = p.w * U;
     const click = n.kind === "more" ? () => onMore(n) : () => onToggle(n, sideOf(p));
     const full = [n.title, n.text, n.meta, n.badge].filter(Boolean).join(" · ");
-    const lines = linesOf(n);
+    const lines = linesOf(n, layout.titleMax, layout.boxWidth);
     const badge = badgeOf(n);
     const tone = current ? "current" : n.kind === "option" ? "option" : n.tone ?? "box";
+    const rows = tipOf && n.kind === "box" ? tipOf(n) : null;
+    const enter = rows?.length ? (e: MouseEvent<SVGGElement>) => {
+      const box = e.currentTarget.getBoundingClientRect();
+      later({ x: box.left + Math.min(box.width / 2, 120), y: box.bottom, rows, label: full });
+    } : undefined;
     return (
       <g key={n.id} className={`sc-flow-node sc-flow-node--${n.kind} sc-flow-tone--${tone}${current ? " is-current" : ""}`} role="button" tabIndex={0} aria-label={full}
-         aria-current={current || undefined} data-node={n.id} data-tone={tone} onClick={click} onDoubleClick={n.kind === "box" && !current ? () => onPick(n) : undefined}
+         aria-current={current || undefined} data-node={n.id} data-tone={tone} onClick={() => { hide(); click(); }}
+         onDoubleClick={n.kind === "box" && !current ? () => { hide(); onPick(n); } : undefined}
+         onMouseEnter={enter} onMouseLeave={enter ? hide : undefined} onContextMenu={enter ? hide : undefined}
          onKeyDown={press(n.kind === "box" ? () => { if (!current) onPick(n); } : click)}>
-        <title>{full}</title>
+        {!rows?.length && <title>{full}</title>}
         <rect x={x} y={y} width={w} height={p.h * U} rx={n.kind === "box" ? 5 : (p.h * U) / 2} />
         {n.kind === "box" ? (
           <>
@@ -258,6 +269,7 @@ export function FlowDiagram({ model, label, labels, anchor, centerKey, focusCurr
           {layout.toggles.map(toggle)}
         </svg>
       </div>
+      {tip && <FloatingTip x={tip.x} y={tip.y} label={tip.label}><TipTable rows={tip.rows} /></FloatingTip>}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { tr } from "../i18n/tr";
 import { loadPaneRatio, savePaneRatio } from "../prefs";
 import { Segment } from "./fields";
 import { OverflowTabs } from "./OverflowTabs";
+import { type ViewMemory, ViewMemoryContext } from "./viewMemory";
 
 const MIN_RATIO = 0.15;
 const MAX_RATIO = 0.85;
@@ -59,6 +60,7 @@ export function MasterDetail<K extends string>({ id, master, detail, onClose, hi
   const open = detail !== null;
   const opener = useRef<HTMLElement | null>(null);
   const [expanded, setExpanded] = useState(false);  // ana tablo tek satırlık şeritte; DataTable durumu korunsun diye bağlı kalır
+  const views = useRef<ViewMemory>(new Map());     // detayda seçilen görünüm (K-214 madde 14 f): içerik değişince korunur
 
   useEffect(() => {
     if (!open) {
@@ -124,6 +126,7 @@ export function MasterDetail<K extends string>({ id, master, detail, onClose, hi
                  aria-valuenow={Math.round(ratio * 100)} aria-valuemin={MIN_RATIO * 100} aria-valuemax={MAX_RATIO * 100}
                  onMouseDown={onMouseDown} onKeyDown={onKeyDown} onDoubleClick={() => apply(DEFAULT_RATIO, true)} />
           )}
+          <ViewMemoryContext.Provider value={views.current}>
           <section className={`sc-md-pane sc-md-detail${detail.renderBody ? " sc-md-detail--strip" : ""}`} style={{ flexGrow: expanded ? 1 : 1 - ratio }} aria-label={detail.title}>
             {detail.renderBody ? (
               <>
@@ -149,6 +152,7 @@ export function MasterDetail<K extends string>({ id, master, detail, onClose, hi
               </>
             )}
           </section>
+          </ViewMemoryContext.Provider>
         </>
       )}
     </div>
