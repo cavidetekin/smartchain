@@ -80,6 +80,7 @@ def run_status(session, plan_run_id):
                                 "WHERE Id = :id"), {"id": plan_run_id}).first()
 
 
+@pytest.mark.slow
 def test_job_writes_fixture_plan(db_session, baz, job_settings):
     plan_run_id, job = baz()
     assert run_status(db_session, plan_run_id).Status == "Sırada"
@@ -103,6 +104,7 @@ def test_job_writes_fixture_plan(db_session, baz, job_settings):
                               {"id": plan_run_id}).scalar() == 0
 
 
+@pytest.mark.slow
 def test_rerun_unpublished_replaces_outputs(db_session, baz, job_settings):
     plan_run_id, job = baz()
     run_plan_job(job["Id"], job["Attempt"], 180)

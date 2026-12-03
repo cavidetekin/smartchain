@@ -10,6 +10,7 @@ import logging
 from datetime import datetime
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from . import events
@@ -69,6 +70,26 @@ def _select(session: Session, settings: JobSettings, where: str, params: dict, o
     params = {"queued": STATUS_QUEUED, "running": STATUS_RUNNING, "support": SUPPORT_NAME,
               "timeout": settings.heartbeat_timeout_seconds, **params}
     return [dict(r) for r in session.execute(text(sql), params).mappings()]
+
+
+def _deadlock(exc: DBAPIError) -> bool:
+    """SQL Server kilitlenme kurbanı (1205, SQLSTATE 40001)."""
+    text_ = str(getattr(exc, "orig", exc))
+    return "1205" in text_ or "40001" in text_
+
+
+def _read(session: Session, settings: JobSettings, where: str, params: dict, order: str = "j.Id") -> list[dict]:
+    """Yalnız okuyan kuyruk sorgusu (iş durumu, liste, değişenler). Kilitlenme kurbanı olursa (1205; ör. okuma, iş sürecinin yazdığı satırla
+    çakıştı) bir kez yeniden denenir (K-217): SQL Server işlemi zaten geri almıştır, oturum geri alınıp sorgu tekrarlanır; ikincisi de düşerse hata
+    çağırana gider. Kilit tutan yazma işlemlerinde kullanılmaz (geri alış kilidi de bırakırdı)."""
+    try:
+        return _select(session, settings, where, params, order)
+    except DBAPIError as exc:
+        if not _deadlock(exc):
+            raise
+        log.warning("İş kuyruğu okuması kilitlenme kurbanı oldu (1205); bir kez yeniden deneniyor")
+        session.rollback()
+        return _select(session, settings, where, params, order)
 
 
 def _lock(session: Session) -> None:
@@ -301,7 +322,7 @@ def requeue(session: Session, job_id: int, attempt: int, settings: JobSettings) 
 
 
 def get_job(session: Session, job_id: int, settings: JobSettings) -> dict | None:
-    rows = _select(session, settings, "j.Id = :id", {"id": job_id})
+    rows = _read(session, settings, "j.Id = :id", {"id": job_id})
     return rows[0] if rows else None
 
 
@@ -315,11 +336,11 @@ def list_jobs(session: Session, settings: JobSettings, user_id: int | None = Non
         params["user"] = user_id
     order = ("CASE j.Status WHEN :running THEN 0 WHEN :queued THEN 1 ELSE 2 END, "
              "j.Channel, q.QueuePosition, j.EndedAt DESC, j.Id DESC")
-    return _select(session, settings, where, params, order)
+    return _read(session, settings, where, params, order)
 
 
 def changed_since(session: Session, settings: JobSettings, since: datetime) -> list[dict]:
-    return _select(session, settings, "j.UpdatedAt > :since", {"since": since}, "j.UpdatedAt, j.Id")
+    return _read(session, settings, "j.UpdatedAt > :since", {"since": since}, "j.UpdatedAt, j.Id")
 
 
 def counters(session: Session, settings: JobSettings) -> dict:

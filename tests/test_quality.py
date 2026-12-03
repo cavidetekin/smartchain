@@ -80,6 +80,7 @@ def deep_supplier_row(engine):
 
 # ------------------------------------------------------------------ kontrol
 
+@pytest.mark.slow
 def test_tracked_rules_run_on_core_and_identity_continues(eng):
     """Durum 6 (MS.NO_LEADTIME) core'da: Yeni, Yüksek (MAM-002'nin ağacında); ikinci kontrolde Açık, ilk görülme korunur. Durum 7 Normal."""
     stats = check(eng)
@@ -108,6 +109,7 @@ def test_tracked_rules_run_on_core_and_identity_continues(eng):
     assert not warning(eng, "SO.DELIVERED")  # takip Hayır olan kural core'da çalışmaz
 
 
+@pytest.mark.slow
 def test_removed_problem_deletes_even_ignored_and_change_reopens(eng, people):
     row = deep_supplier_row(eng)
     check(eng)
@@ -143,6 +145,7 @@ def test_partial_scope_keeps_other_tables(eng):
     assert stats["rules"] < 15                                                                              # yalnız Stok'u okuyan kurallar
 
 
+@pytest.mark.slow
 def test_importance_follows_the_demand_chain(eng):
     """Talebi gelen malzemenin uyarısı Yüksek olur: durum 7'nin malzemesine sipariş açılınca Normal → Yüksek."""
     check(eng)
@@ -273,6 +276,7 @@ def test_api_list_ignore_summary_and_permissions(eng, people):
     assert client.post("/api/data-quality/999999999/demand-chain", headers=end).status_code == 404
 
 
+@pytest.mark.slow
 def test_go_to_record_filters_every_target_list(eng, people):
     """Kayda git (K-174) hedef listeyi kaydın anahtarıyla süzer: her hedef listede Id süzgeci tek satır, o kaydı verir (bileşik anahtarlı Malzeme
     tedarikçisi dahil). Hedefler uyarı çıkabilen bütün tablolar (entegrasyon tabloları); RecordKey kaydın core Id'si."""

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+import testdb
+
 from test_installer import ROOT, setup_db
 
 MASTER = setup_db.odbc_string("localhost", "master", encrypt="yes", trust_server_certificate=True)
@@ -97,12 +99,12 @@ UNREACHABLE = ("mssql+pyodbc://@127.0.0.1,1/Smartchain_olmayan_test?driver=ODBC+
 
 
 def run_pytest(*args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "SMARTCHAIN_TEST_DB_URL": UNREACHABLE, "SMARTCHAIN_DB_CONNECT_TIMEOUT": "1", "PYTHONIOENCODING": "utf-8"}
-    env.pop("PYTEST_CURRENT_TEST", None)
+    env = testdb.child_env(SMARTCHAIN_TEST_DB_URL=UNREACHABLE, SMARTCHAIN_DB_CONNECT_TIMEOUT="1", PYTHONIOENCODING="utf-8")   # xdist değişkenleri aktarılmaz (K-217)
     return subprocess.run([sys.executable, "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", *args],
                           cwd=Path(ROOT), env=env, capture_output=True, timeout=300)
 
 
+@pytest.mark.slow
 def test_skipped_database_tests_fail_the_run():
     r = run_pytest("tests/test_users_api.py::test_unknown_user")
     out = r.stdout.decode("utf-8", "replace")
@@ -110,6 +112,7 @@ def test_skipped_database_tests_fail_the_run():
     assert "1 skipped" in out and "Veritabanı testleri atlandı" in out
 
 
+@pytest.mark.slow
 def test_running_without_database_is_explicit():
     r = run_pytest("tests/test_health.py", "-m", "not db")
     assert r.returncode == 0, r.stdout.decode("utf-8", "replace")

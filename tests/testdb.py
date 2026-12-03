@@ -1,6 +1,8 @@
 """Testlerin veritabanı (K-103): bütün veritabanı testleri adı _test ile biten ayrı veritabanında koşar.
 
 Bağlantı SMARTCHAIN_TEST_DB_URL'den gelir; yoksa geliştirme bağlantısından türetilir (aynı sunucu, ad + _test).
+Paralel koşuda (pytest-xdist, K-217) her işçinin kendi veritabanı vardır: ad _test ekinin önüne işçi adı girer (Smartchain_test → Smartchain_gw0_test);
+ad yine _test ile biter, korumalar (K-103, installer/setup_db.py, db/guard.py) değişmez.
 Oturum başında veritabanı yoksa açılır, şemaya getirilir, önceki koşunun artıkları silinir, sentetik veri yoksa yüklenir.
 conftest.py bunu uygulamayı import etmeden önce çağırır; bu yüzden burada üst düzeyde uygulama import edilmez.
 """
@@ -17,6 +19,7 @@ from sqlalchemy.exc import ArgumentError
 ROOT = Path(__file__).resolve().parents[1]
 OVERRIDE = "SMARTCHAIN_TEST_DB_URL"
 SUFFIX = "_test"
+WORKER = "PYTEST_XDIST_WORKER"   # xdist işçisinde işçinin adı (gw0, gw1…); ana süreçte ve sıralı koşuda yok
 # Ad yanlışsa uygulama buna bağlanır: koşu zaten başlamaz, geliştirme bağlantısına düşülmez.
 NOWHERE = "mssql+pyodbc://@127.0.0.1,1/Reddedildi_test?driver=ODBC+Driver+18+for+SQL+Server&trusted_connection=yes"
 SYNTHETIC_MATERIALS = 202  # 6.5'te ALT-099 ve MAM-011 (K-174)
@@ -42,20 +45,42 @@ def _wrong(name: str) -> WrongTestDatabase:
                              f"{OVERRIDE} ile test veritabanını verin (K-103).")
 
 
+def worker_db(name: str, environ: Mapping[str, str] = os.environ) -> str:
+    """İşçinin veritabanı adı (K-217): xdist işçisinde _test ekinin önüne işçi adı girer (Smartchain_migration_test → Smartchain_migration_gw0_test);
+    sıralı koşuda ad aynı kalır. Ad _test ile bitmiyorsa dokunulmaz (koruma onu zaten reddeder)."""
+    worker = environ.get(WORKER)
+    if not worker or not is_test_name(name):
+        return name
+    return f"{name[:-len(SUFFIX)]}_{worker}{name[-len(SUFFIX):]}"
+
+
+def child_env(**extra: str) -> dict[str, str]:
+    """Kendi içinde pytest (ya da test altyapısını) açan testlerin çocuk süreç ortamı: xdist değişkenleri aktarılmaz (çocuk kendini işçi sanıp
+    başka veritabanı adı türetmesin, K-217); PYTEST_CURRENT_TEST de çıkar."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_XDIST_") and k != "PYTEST_CURRENT_TEST"}
+    env.update(extra)
+    return env
+
+
 def resolve(dev_url: str, environ: Mapping[str, str] = os.environ) -> str:
-    """Test bağlantısı: önce SMARTCHAIN_TEST_DB_URL, yoksa geliştirme bağlantısından türetilir."""
+    """Test bağlantısı: önce SMARTCHAIN_TEST_DB_URL, yoksa geliştirme bağlantısından türetilir. xdist işçisinde ad işçiye göredir (worker_db)."""
     explicit = environ.get(OVERRIDE)
     if explicit:
         name = _name(explicit)
         if not is_test_name(name):
             raise _wrong(name or explicit.split("?")[0])
-        return explicit
+        return _with_worker(explicit, name, environ)
     name = _name(dev_url)
     if not name:
         raise WrongTestDatabase(f"Testler durdu: geliştirme bağlantısından veritabanı adı çıkarılamadı. {OVERRIDE} verin (K-103).")
     if is_test_name(name):
-        return dev_url
-    return make_url(dev_url).set(database=f"{name}{SUFFIX}").render_as_string(hide_password=False)
+        return _with_worker(dev_url, name, environ)
+    return _with_worker(make_url(dev_url).set(database=f"{name}{SUFFIX}").render_as_string(hide_password=False), f"{name}{SUFFIX}", environ)
+
+
+def _with_worker(url: str, name: str, environ: Mapping[str, str]) -> str:
+    own = worker_db(name, environ)
+    return url if own == name else make_url(url).set(database=own).render_as_string(hide_password=False)
 
 
 def _setup_db():

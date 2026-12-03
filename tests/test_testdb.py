@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 import pytest
+from sqlalchemy.engine import make_url
 from sqlalchemy import text
 
 from app.api.settings import get_settings
@@ -30,6 +31,30 @@ def test_derived_name_already_test_stays():
 
 def test_override_wins():
     assert testdb.resolve(DEV, {testdb.OVERRIDE: url("Baska_test")}) == url("Baska_test")
+
+
+def test_parallel_worker_gets_its_own_database():
+    """K-217: xdist işçisinde ad _test ekinin önüne işçi adı girer; ad yine _test ile biter (korumalar değişmez)."""
+    worker = {testdb.WORKER: "gw2"}
+    out = testdb.resolve(DEV, worker)
+    assert "/Smartchain_gw2_test?" in out and "TrustServerCertificate=yes" in out
+    same = lambda a, b: (make_url(a).database, dict(make_url(a).query)) == (make_url(b).database, dict(make_url(b).query))  # noqa: E731
+    assert same(testdb.resolve(url("Smartchain_test"), worker), url("Smartchain_gw2_test"))
+    assert same(testdb.resolve(DEV, {**worker, testdb.OVERRIDE: url("Baska_test")}), url("Baska_gw2_test"))
+    assert testdb.worker_db("Smartchain_migration_test", worker) == "Smartchain_migration_gw2_test"
+    assert testdb.worker_db("Smartchain_migration_test", {}) == "Smartchain_migration_test"
+    assert testdb.worker_db("Smartchain", worker) == "Smartchain"          # _test ile bitmeyen ada dokunulmaz; koruma onu reddeder
+    assert all(testdb.is_test_name(testdb.worker_db(n, worker)) for n in ("Smartchain_test", "SmartchainIntegration_test", "Smartchain_install_test"))
+    with pytest.raises(testdb.WrongTestDatabase):
+        testdb.resolve(DEV, {**worker, testdb.OVERRIDE: url("Smartchain")})
+
+
+def test_child_env_drops_xdist_variables(monkeypatch):
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
+    monkeypatch.setenv("PYTEST_XDIST_TESTRUNUID", "abc")
+    env = testdb.child_env(EXTRA="1")
+    assert "PYTEST_XDIST_WORKER" not in env and "PYTEST_XDIST_TESTRUNUID" not in env and "PYTEST_CURRENT_TEST" not in env
+    assert env["EXTRA"] == "1" and env["PATH"] == os.environ["PATH"]
 
 
 @pytest.mark.parametrize("name", ["Smartchain", "smartchain", "SMARTCHAIN", "master", "Smartchain_test_yedek", "test_Smartchain", "Smartchain_install"])
@@ -96,8 +121,7 @@ def test_child_process_sees_test_database(db_engine):
 
 
 def run_pytest(override: str, *args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, testdb.OVERRIDE: override, "PYTHONIOENCODING": "utf-8"}
-    env.pop("PYTEST_CURRENT_TEST", None)
+    env = testdb.child_env(**{testdb.OVERRIDE: override, "PYTHONIOENCODING": "utf-8"})   # xdist değişkenleri aktarılmaz (K-217)
     return subprocess.run([sys.executable, "-m", "pytest", "-q", "--no-header", "-p", "no:cacheprovider", *args],
                           cwd=testdb.ROOT, env=env, capture_output=True, timeout=300)
 

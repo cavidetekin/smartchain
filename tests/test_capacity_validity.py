@@ -170,6 +170,7 @@ def _state(db_engine, scenario: int) -> dict:
                               {"n": CACHE.name, "s": scenario}).mappings().one())
 
 
+@pytest.mark.slow
 def test_transfer_refreshes_only_what_changed(db_engine, world, clean):  # noqa: F811
     """Aktarım (K-188): yeni veri versiyonu açılır; izni değişen kaynak iznin aralığında, eşleşmesi değişen kaynak bütün günlerde yenilenir; önbellek
     yeni versiyona çekilir ve sonraki okumada baştan kurulmaz. Önbellek aktarımdan önce bayatsa dokunulmaz (ilk kullanımda baştan kurulur)."""
@@ -215,6 +216,7 @@ def test_transfer_refreshes_only_what_changed(db_engine, world, clean):  # noqa:
             _sql(c, "DELETE FROM adm.DataVersion WHERE Id >= :v", v=version)
 
 
+@pytest.mark.slow
 def test_orphan_entry_is_a_quality_warning(db_engine, world, clean):  # noqa: F811
     """`SC.CAP_ORPHAN`: aktarımın kapattığı (güncel veride olmayan) kaynağa Baz'da girilmiş, geçerli ve bitmemiş kayıt uyarıdır; bitmiş kayıt ve izleyen
     senaryonun kaydı uyarı vermez. Kayıt silinince uyarı kalkar."""

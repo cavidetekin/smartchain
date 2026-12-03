@@ -3,11 +3,13 @@ import threading
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.jobs import queue
 from app.jobs.constants import (CHANNEL_INTERACTIVE, CHANNEL_NIGHT, STATUS_CANCELLED, STATUS_DONE, STATUS_FAILED,
                                 STATUS_QUEUED, STATUS_RUNNING, TYPE_NIGHT_SCENARIO, TYPE_WORKSPACE)
+from app.jobs.settings import JobSettings
 
 pytestmark = pytest.mark.db
 
@@ -156,3 +158,48 @@ def test_list_jobs_filters_by_user(db_session, job_settings, test_users):
     assert [j["Id"] for j in mine] == a  # önce çalışan, sonra sıradaki
     assert [j["Status"] for j in mine] == [STATUS_RUNNING, STATUS_QUEUED]
     assert {j["Id"] for j in queue.list_jobs(db_session, job_settings)} == set(a + b)
+
+
+# --- kilitlenmede bir kez yeniden deneme (K-217): yalnız okuyan sorgular; veritabanısız ---
+
+class _DeadlockOnce:
+    """İlk `n` sorguda SQL Server kilitlenme hatası (1205), sonra boş sonuç veren oturum."""
+
+    def __init__(self, n: int):
+        self.n, self.calls, self.rollbacks = n, 0, 0
+
+    def execute(self, *_a, **_k):
+        self.calls += 1
+        if self.calls <= self.n:
+            raise DBAPIError("SELECT", {}, Exception("('40001', '[40001] Transaction (Process ID 75) was deadlocked ... (1205)')"))
+        return self
+
+    def mappings(self):
+        return []
+
+    def rollback(self):
+        self.rollbacks += 1
+
+
+def test_read_retries_once_on_deadlock():
+    s = _DeadlockOnce(1)
+    assert queue.get_job(s, 1, JobSettings()) is None
+    assert (s.calls, s.rollbacks) == (2, 1)
+    s = _DeadlockOnce(1)
+    assert queue.list_jobs(s, JobSettings()) == [] and s.calls == 2
+
+
+def test_read_gives_up_after_second_deadlock_and_other_errors_pass():
+    s = _DeadlockOnce(2)
+    with pytest.raises(DBAPIError):
+        queue.get_job(s, 1, JobSettings())
+    assert (s.calls, s.rollbacks) == (2, 1)
+
+    class Broken(_DeadlockOnce):
+        def execute(self, *_a, **_k):
+            self.calls += 1
+            raise DBAPIError("SELECT", {}, Exception("Invalid column name 'X'. (207)"))
+    b = Broken(0)
+    with pytest.raises(DBAPIError):
+        queue.get_job(b, 1, JobSettings())
+    assert (b.calls, b.rollbacks) == (1, 0)

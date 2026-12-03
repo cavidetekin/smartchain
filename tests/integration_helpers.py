@@ -9,7 +9,7 @@ from app.data.synthetic.sql import write_sql
 
 import testdb
 
-DATABASE = "SmartchainIntegration_test"
+DATABASE = testdb.worker_db("SmartchainIntegration_test")   # paralel koşuda işçinin kendi kopyası (K-217)
 KEY = "IntegrationDatabase"
 
 

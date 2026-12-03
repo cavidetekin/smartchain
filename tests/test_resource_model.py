@@ -44,6 +44,7 @@ def _members(engine, **match) -> list[tuple[int, int]]:
     return [tuple(r) for r in _sql(engine, f"SELECT ResourceGroupId, ResourceId FROM core.ResourceGroupMember WHERE VersionTo IS NULL AND {where}", **match)]
 
 
+@pytest.mark.slow
 def test_no_capacity_check_reads_work_patterns_and_the_critical_group(eng):
     """K-185: ne kendisinde ne grubunda geçerli çalışma düzeni olan kaynak; bütün gruplar için çıkar. Önem: Yüksek = aktif kritik gruba üye ve
     talep zincirinde; kritik olmayan (ya da pasif) grupta Normal. Gruba çalışma düzeni girilince uyarı kalkar; bitmiş kayıt sayılmaz."""

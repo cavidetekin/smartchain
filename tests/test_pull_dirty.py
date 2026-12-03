@@ -58,6 +58,7 @@ def findings_of(engine, batch_id):
     return Counter(tuple(r) for r in rows if r.CheckCode not in FILE_LEVEL)
 
 
+@pytest.mark.slow
 def test_excel_and_sql_give_identical_results(integration_db, tmp_path: Path):  # noqa: F811
     engine = integration_db
     ds = generate()

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+import testdb
+
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = ROOT / "installer"
 PS1 = sorted(INSTALLER.glob("*.ps1"))
@@ -234,7 +236,7 @@ def test_runtime_requirements_match_dev_environment():
         if line and not line.startswith("#"):
             name, version = line.split("==")
             pins[name.split("[")[0]] = version
-    assert "pytest" not in pins and "httpx" not in pins
+    assert not {"pytest", "httpx", "pytest-xdist", "execnet"} & set(pins)   # test paketleri pakete girmez (K-217: paralel koşu yalnız geliştirmede)
     for name, version in pins.items():
         assert md.version(name) == version, f"{name}: geliştirme {md.version(name)}, paket {version}"
 
@@ -257,8 +259,9 @@ def test_settings_read_config_file(tmp_path, monkeypatch):
 # --- Veritabanı adımı, yerel SQL Server'da (geçici veritabanı açılır ve silinir) ---
 
 @pytest.mark.db
+@pytest.mark.slow
 def test_setup_db_on_local_server(monkeypatch):
-    name = "Smartchain_install_test"  # silinir; koruma: setup_db.refuse_in_tests, tests/test_db_guard.py
+    name = testdb.worker_db("Smartchain_install_test")  # silinir; koruma: setup_db.refuse_in_tests, tests/test_db_guard.py; paralelde işçinin adı (K-217)
     monkeypatch.setenv("SMARTCHAIN_DB_URL", os.environ.get("SMARTCHAIN_DB_URL", ""))  # migrate değiştirir, test sonunda geri gelir
     conn = dict(encrypt="yes", trust_server_certificate=True)
     master = setup_db.odbc_string("localhost", "master", **conn)

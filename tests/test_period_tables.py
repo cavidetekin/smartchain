@@ -340,6 +340,7 @@ def test_related_fields_calculated_value_and_weighted_default(api, db_engine, wo
 
 
 @pytest.mark.db
+@pytest.mark.slow
 def test_scenario_comes_from_the_request_or_the_user(api, db_engine, world, clean):
     """Dönemler isteğin senaryosundan; verilmezse kullanıcının seçili senaryosu, o da yoksa Baz. Baz'ı izleyen senaryo yalnız farkını tutar."""
     # ilk tam dönem: ufuk hafta sonunda başlarsa ilk dönem çalışma günü olmayan kısa haftadır (verimlilik boş çıkar); test haftanın gününe bağlı olmasın

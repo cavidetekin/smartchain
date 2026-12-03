@@ -24,3 +24,5 @@ argon2-cffi==25.1.0
 # Test
 pytest>=8.0
 httpx>=0.27
+# Paralel test koşusu (K-217; zincirde -n 4 --dist worksteal): yalnız geliştirme ortamında, kurulum paketine girmez
+pytest-xdist==3.8.0

@@ -79,6 +79,7 @@ def stored(db_engine, scenario: int, level: str, record_id: int) -> list[tuple]:
 
 # ------------------------------------------------------------------ listeler ve sentetik kayıtlar
 
+@pytest.mark.slow
 def test_lists_and_synthetic_priorities(api, db_engine, world, ids):  # noqa: F811
     """Listeler ana verinin listelerinden türetilir; "Öncelik grubu" ve "ERP önceliği" ayrı kolonlar; Sipariş'te yalnız açık satırlar ve hesaplanan iki
     alan; sentetik kayıtlar (docs/11) ve "Kısıtsız kapasite" senaryosundaki fark; kayıt defteri."""

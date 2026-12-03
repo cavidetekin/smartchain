@@ -8,6 +8,7 @@ from app.data.synthetic.dataset import generate
 from app.data.synthetic.load import ResetRefused, reset
 from app.transfer import engine as transfer
 
+import testdb
 from test_validation_references import put
 from validation_helpers import clean
 
@@ -33,9 +34,15 @@ def transferred(db_engine):
         transfer.run_transfer(s, None)
         s.commit()
     yield db_engine, before
+    # Sıfırlamayı denemeyen testlerin temizliği: aktarım geri alınır (tam sıfırlama sentetik veriyi baştan yüklerdi, ~35 sn; K-217)
+    with db_engine.begin() as c:
+        for (version,) in c.execute(sa.text("SELECT Id FROM adm.DataVersion WHERE ISNULL(IsSynthetic, 0) = 0 ORDER BY Id DESC")).all():
+            testdb.undo_transfer(c, version)
+    assert counts(db_engine) == before
     clean(db_engine)
 
 
+@pytest.mark.slow
 def test_reset_removes_transfers_and_reopens_synthetic_rows(transferred):
     eng, before = transferred
     after_transfer = counts(eng)
@@ -46,6 +53,7 @@ def test_reset_removes_transfers_and_reopens_synthetic_rows(transferred):
     assert counts(eng) == {**before, "real_versions": 0, "rs": 0, "closed": 0}
 
 
+@pytest.mark.slow
 def test_reset_removes_records_bound_to_real_locations(transferred):
     """Sentetik olmayan lokasyona bağlı fabrika takvimi, tedarikçi limiti ve malzeme blokajı kayıtları lokasyonla birlikte silinir (K-194): geçiş 0073
     çok lokasyonlu veritabanında takvim kayıtlarını her lokasyona kopyalar; sıfırlama o kopyalar yüzünden durmaz. Sentetik lokasyonun kayıtları kalır."""
@@ -79,7 +87,6 @@ def test_reset_without_confirmation_changes_nothing(transferred):
     snapshot = counts(eng)
     assert reset(eng, generate(), lambda preview: False) is None
     assert counts(eng) == snapshot
-    reset(eng, generate(), lambda preview: True)  # temizlik
 
 
 def test_reset_refuses_pinned_version(transferred):
@@ -92,4 +99,3 @@ def test_reset_refuses_pinned_version(transferred):
     assert counts(eng) == snapshot
     with eng.begin() as c:
         c.execute(sa.text("UPDATE adm.DataVersion SET IsPinned = 0 WHERE ISNULL(IsSynthetic, 0) = 0"))
-    reset(eng, generate(), lambda preview: True)  # temizlik

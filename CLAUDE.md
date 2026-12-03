@@ -7,7 +7,10 @@ Tedarik zincirindeki orta ölçekli, sipariş odaklı üreticiler için ERP'den 
 - **Tek kaynak `docs/`.** Değişiklik önce docs'ta (karar, sözleşme, prensip), sonra kodda (K-54). Docs ile kod çelişirse dur ve sor.
 - **Sıra `GELISTIRME_ADIMLARI.md`.** Adımlar sırayla, ekran ekran ve fonksiyon fonksiyon ilerler. Sıradaki adım dışında iş yapma; kapsam büyütme.
 - **Motor en son.** Optimizasyon, çözüm motoru ve simülasyonlar Aşama 10'da. O zamana kadar ekranlar plan fikstürüyle ve sahte motorla çalışır; motor arayüzü baştan sabittir.
-- **Commit kuralı:** testler geçmeden commit ve push yapılmaz. Sıra: `npm run build` → `SMARTCHAIN_SKIP_WEB_TESTS=1` ile pytest → `npm test` → `tsc` (build önce: internetsizlik testi taze derlemeyi tarar; değişkenle pytest arayüz testlerini atlar, onlar `npm test`te bir kez koşar). Komut zincirinde biri başarısız olursa zincir durur (`&&`, `set -e`); başarısızlık incelenmeden devam edilmez.
+- **Commit kuralı:** testler geçmeden commit ve push yapılmaz. Sıra: `npm run build` → `SMARTCHAIN_SKIP_WEB_TESTS=1 python -m pytest -n 4 --dist worksteal` → `npm test` → `tsc` (build önce: internetsizlik testi taze derlemeyi tarar; değişkenle pytest arayüz testlerini atlar, onlar `npm test`te bir kez koşar; pytest dört işçiyle paralel, her işçinin kendi test veritabanı `Smartchain_gwN_test`, K-217). Komut zincirinde biri başarısız olursa zincir durur (`&&`, `set -e`); başarısızlık incelenmeden devam edilmez.
+  - Geliştirme ve düzeltme sırasında tam zincir koşulmaz: yalnız değişen yerlerin testleri (ilgili pytest dosyaları, ilgili arayüz testleri) ve `tsc` koşulur.
+  - Tam zincir (build → pytest → npm test → tsc) yalnız adımın kapanışında, commit'ten önce bir kez koşar.
+  - Kapanış zincirinde test düşerse zincir baştan koşmaz: düşen testler düzeltilir, yalnız onlar (ve aynı dosyalar) yeniden koşturulur; geçince commit ve push.
 - **Dosya kodlaması:** dosyalar her zaman UTF-8 (BOM'suz) yazılır. PowerShell'de dosya yazarken ve okurken kodlama açıkça belirtilir (Windows PowerShell 5.1 varsayılanı ANSI'dir, `-Encoding utf8` ise BOM ekler; yazmada `[IO.File]::WriteAllText(yol, metin, (New-Object Text.UTF8Encoding $false))`, okumada `[IO.File]::ReadAllText(yol, [Text.Encoding]::UTF8)`). Mümkünse dosya düzenlemesi Python ya da düzenleme aracıyla yapılır.
 - **Bitti tanımı:** prensip slaytı ve mockup okundu → API, ekran ve test yazıldı → sentetik veriyle çalışıyor → docs'ta "uygulandı" işlendi → demo yapıldı. Biri eksikse adım kapanmaz (K-55).
 - **Görsel kontrol (arayüz değişikliğinden sonra, kullanıcıya vermeden önce):** etkilenen her ekranı ve durumu (boş, dolu, değişmiş, hata, pencerenin hâlleri) tarayıcıda Playwright ile açıp ekran görüntüsü al; mockup ve docs/12 standardıyla karşılaştır, hizalama ve tutarlılık hatalarını kendin düzelt. Raporda neleri açıp kontrol ettiğini listele. Görsel kontrolde geliştirme veritabanına sahte veri yazılmaz; sahte durumlar (ör. "alttaki değer değişti") test veritabanında (`Smartchain_test`) ya da ayrı bir görsel kontrol veritabanında kurulur (K-172). Playwright yalnız geliştirme ortamındadır (`.venv`), ürün paketine girmez.
@@ -90,8 +93,10 @@ python -m app.data.synthetic reset   # aktarımları geri alıp temiz sentetik h
 python -m app.periods status                       # dönem tablosu önbelleği (K-184): senaryo, gün aralığı, satır sayısı
 python -m app.periods rebuild [--scenario <id>]    # önbelleği düşürüp girişlerden yeniden kurar
 python -m app.periods drop [--scenario <id>]       # önbelleği boşaltır; ilk kullanımda yeniden kurulur
-python -m pytest                                   # testler (performans testleri hariç); Smartchain_test'te, başka veritabanı için SMARTCHAIN_TEST_DB_URL
-python -m pytest -m perf                           # performans testleri (ayrıca; ortanca ölçüm, docs/08)
+python -m pytest                                   # testler sıralı (performans testleri hariç); Smartchain_test'te, başka veritabanı için SMARTCHAIN_TEST_DB_URL
+python -m pytest -n 4 --dist worksteal             # paralel (K-217; zincirdeki hâl): işçi başına Smartchain_gwN_test
+python -m pytest -m "not slow" tests/test_x.py    # geliştirmede ilgili testler, yavaşlar hariç
+python -m pytest -m perf                           # performans testleri (ayrıca, sıralı; ortanca ölçüm, docs/08)
 powershell -File installer\build.ps1               # internetsiz kurulum paketi (dist\), yalnız geliştirmede
 cd app/web; npm ci; npm run dev                    # arayüz (http://localhost:5173; API 8000'de açık olmalı)
 cd app/web; npm test; npm run build                # arayüz testleri ve derleme (docs/12)

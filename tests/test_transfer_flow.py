@@ -35,6 +35,7 @@ def dirty(db_engine, tmp_path_factory):
     clean(db_engine)
 
 
+@pytest.mark.slow
 def test_dirty_data_end_to_end(dirty):
     """Temiz hâl core'da (sentetik v0): kirli verinin aktarımında temiz satırlar değişmez; H1–H4 ve Hatalı örnekler aktarılmaz (docs/11)."""
     with Session(dirty) as s:

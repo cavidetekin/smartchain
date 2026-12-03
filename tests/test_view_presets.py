@@ -59,6 +59,7 @@ def rules(definition):
             for r in definition["gantt"]["axes"][0]["color"]["rules"]]
 
 
+@pytest.mark.slow
 def test_presets_head_the_selector_with_product_rules(people):
     """Kapsamın seçicisinde iki hazır görünüm, sırasıyla; Gantt açık; renk kuralları senaryonun eşikleriyle (Baz'da varsayılan kademeler)."""
     out = listed(people)
@@ -109,6 +110,7 @@ def test_utilization_threshold_is_the_group_target(people):
     assert by.get("TORNA") == pytest.approx(0.85) and by.get("ISL5") == pytest.approx(0.9) and len(by) == 4
 
 
+@pytest.mark.slow
 def test_only_system_owner_edits_and_resets(people, db_engine):
     product = listed(people)["presets"][0]["definition"]
     edited = copy.deepcopy(product)
@@ -159,6 +161,7 @@ def test_edited_preset_survives_a_product_update(people, monkeypatch):
     assert back["panes"] == "stacked" and back["axes"][0]["height"] == 40
 
 
+@pytest.mark.slow
 def test_legacy_gantt_only_row_and_gantt_standard(people, db_engine):
     """0087'den kalan satır yalnız Gantt ayarıdır: ürün varsayılanının Gantt'ının yerine geçer. Satır listesinin Gantt standardı "Isı haritası"
     hazır görünümünden gelir (seçicide hazır görünüm yok)."""
@@ -258,6 +261,7 @@ def test_group_summary_matches_the_period_list(people):
 CL = "/api/plan-capacity-load"
 
 
+@pytest.mark.slow
 def test_capacity_loads_filter_by_period_keys(people):
     """Kaynak doluluk detayı (K-213 madde 12): Planlı işler seçilen dönemlerin hepsine `PeriodKey` (dönem başının ISO tarihi; yalnız süzmede,
     kolonlarda yok) süzgeciyle süzülür; aradaki dönem gelmez."""

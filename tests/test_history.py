@@ -68,6 +68,7 @@ def material_id(s, code="T-OK"):
     return core_rows(s, "Material", "Code = :c AND LocationId = :l", c=code, l=loc_id(s, L1))[0]["Id"]
 
 
+@pytest.mark.slow
 def test_transfer_writes_created_changed_closed(s, actor):
     v1 = transfer.run_transfer(s, actor.id)["data_version"]
     mid = material_id(s)
@@ -114,6 +115,7 @@ def test_location_changes(s):
     assert [c["ChangeType"] for c in changes(s, "Location", loc_id(s, "TL-2"), v)] == ["Kapandı"]
 
 
+@pytest.mark.slow
 def test_backfill_from_versions(s):
     transfer.run_transfer(s, None)
     mid = material_id(s)
@@ -137,11 +139,25 @@ def people(db_engine):
                 END_USER: ensure_user(c, "pytest.fc.end", END_USER, "Gecmis End")}
 
 
+def ensure_created_rows(conn) -> None:
+    """Sentetik müşterilerin "Kayıt oluştu" satırı: sentetik yükleme geçmiş yazmaz; eski test veritabanında bu satırlar geçiş 0055'in doldurmasından
+    kalmıştı. Yeni kurulan test veritabanında (ör. paralel koşunun işçi veritabanı, K-217) eksikse doldurmanın yazacağı satır yazılır (backfill ile aynı)."""
+    fc, dv, t = history.FIELD_CHANGE, history.DATA_VERSION, core_table("Customer")
+    starts = sa.select(t.c.Id, sa.func.min(t.c.VersionFrom).label("V")).group_by(t.c.Id).subquery("fc_first")
+    key = sa.cast(starts.c.Id, sa.Unicode(60))
+    sel = (sa.select(sa.literal("Customer"), key, sa.literal(history.CREATED), starts.c.V, sa.func.coalesce(dv.c.CreatedAt, sa.func.sysutcdatetime()),
+                     sa.literal(history.TRANSFER), dv.c.CreatedBy)
+           .select_from(starts.outerjoin(dv, dv.c.Id == starts.c.V))
+           .where(~sa.exists().where(fc.c.TableName == "Customer", fc.c.RecordKey == key, fc.c.ChangeType == history.CREATED)))
+    conn.execute(sa.insert(fc).from_select(["TableName", "RecordKey", "ChangeType", "DataVersionId", "At", "Source", "UserId"], sel))
+
+
 @pytest.fixture
 def api(db_engine, people):
     with db_engine.begin() as c:  # sentetik yeniden yüklemelerden birikmiş artık: silinmiş veri versiyonunun "Kapandı" satırları sayfayı doldurmasın
         c.execute(sa.text("DELETE FROM adm.FieldChange WHERE TableName = N'Customer' AND ChangeType = N'Kapandı' "
                           "AND DataVersionId NOT IN (SELECT Id FROM adm.DataVersion)"))
+        ensure_created_rows(c)
     client = TestClient(create_app(), raise_server_exceptions=False)
     yield client
     with db_engine.begin() as c:  # artık kalmasın: testin manuel değeri ve geçmiş satırları

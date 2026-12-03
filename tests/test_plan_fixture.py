@@ -68,6 +68,7 @@ def test_allocation_rules_match_the_database(db_engine):
 
 
 @pytest.mark.db
+@pytest.mark.slow
 def test_load_writes_three_consistent_plans(db_engine):
     with Session(db_engine) as s:
         try:
@@ -131,6 +132,7 @@ def test_load_writes_three_consistent_plans(db_engine):
 
 
 @pytest.mark.db
+@pytest.mark.slow
 def test_broken_plan_is_refused(db_engine):
     """Tutarlılık denetimi düşerse yükleme hiçbir şey bırakmaz (fikstürde bir talep fazla karşılanmış)."""
     import copy

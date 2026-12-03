@@ -338,6 +338,7 @@ def test_sync_is_idempotent_and_keeps_owner_values(db_engine):
 
 
 @pytest.mark.db
+@pytest.mark.slow
 def test_synthetic_load_writes_label_only_when_empty(db_engine):
     where = "WHERE TableName = N'Material' AND FieldName = N'AdditionalText1'"
     def label():
@@ -347,7 +348,7 @@ def test_synthetic_load_writes_label_only_when_empty(db_engine):
     try:
         with db_engine.begin() as c:
             c.execute(text(f"UPDATE adm.FieldDefinition SET Label = NULL {where}"))
-        load(db_engine, data)
+        load(db_engine, data, plans=False)   # etiket plan fikstürüne bağlı değil; fikstürü sonraki yükleme kurar (K-217)
         assert label() == "Malzeme sınıfı"
         with db_engine.begin() as c:
             c.execute(text(f"UPDATE adm.FieldDefinition SET Label = N'pytest Özel' {where}"))

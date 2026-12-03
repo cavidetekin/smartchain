@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 
 os.environ.setdefault("SMARTCHAIN_LOG_DIR", tempfile.mkdtemp(prefix="smartchain-logs-"))
@@ -73,9 +74,20 @@ _skipped_db_tests: list[str] = []
 
 
 def pytest_configure(config):
-    """Test veritabanının adı _test ile bitmiyorsa hiçbir test çalışmaz (K-103)."""
+    """Test veritabanının adı _test ile bitmiyorsa hiçbir test çalışmaz (K-103). Performans testleri paralel koşmaz (K-217): süre ölçerler,
+    işçiler aynı makinede birbirinin ölçümünü bozar."""
     if TEST_DB_ERROR:
         pytest.exit(TEST_DB_ERROR, returncode=2)
+    expr = config.getoption("markexpr", "") or ""
+    if config.getoption("numprocesses", None) and re.search(r"(?<!not )perf", expr):
+        raise pytest.UsageError("Performans testleri paralel koşmaz (K-217): -n olmadan çalıştırın (python -m pytest -m perf).")
+
+
+def pytest_itemcollected(item):
+    """Veritabanı fixture'ını (db_engine) kullanan test kendiliğinden "db" işaretlidir (K-217): "-m 'not db'" onu seçmez, atlanırsa koşu
+    başarısız olur (K-103)."""
+    if "db_engine" in getattr(item, "fixturenames", ()) and item.get_closest_marker("db") is None:
+        item.add_marker(pytest.mark.db)
 
 
 def pytest_runtest_logreport(report):

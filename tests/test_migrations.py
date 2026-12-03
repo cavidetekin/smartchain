@@ -17,10 +17,10 @@ from sqlalchemy.engine import make_url
 
 import testdb
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.slow]   # modül ölçekli hazırlık yavaş (K-217)
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "Smartchain_migration_test"
+NAME = testdb.worker_db("Smartchain_migration_test")   # paralel koşuda işçinin kendi deneme veritabanı (K-217)
 
 
 def _alembic(url: str, *args: str) -> subprocess.CompletedProcess:
@@ -29,11 +29,21 @@ def _alembic(url: str, *args: str) -> subprocess.CompletedProcess:
                           encoding="utf-8", errors="replace", timeout=900)
 
 
+SNAPSHOT = f"{NAME[:-len(testdb.SUFFIX)]}_snap{testdb.SUFFIX}"   # anlık görüntünün adı da _test ile biter
+BASE = "0076"   # testlerin en erken başlangıcı (0077 testi); deneme veritabanı bir kez buraya kadar kurulur (K-217)
+
+
+def _master(url: str):
+    return sa.create_engine(make_url(url).set(database="master"), isolation_level="AUTOCOMMIT")
+
+
 def _drop(url: str) -> None:
-    assert testdb.is_test_name(NAME)
-    master = sa.create_engine(make_url(url).set(database="master"), isolation_level="AUTOCOMMIT")
+    assert testdb.is_test_name(NAME) and testdb.is_test_name(SNAPSHOT)
+    master = _master(url)
     try:
         with master.connect() as conn:
+            if conn.execute(sa.text("SELECT DB_ID(:n)"), {"n": SNAPSHOT}).scalar() is not None:
+                conn.execute(sa.text(f"DROP DATABASE [{SNAPSHOT}]"))       # anlık görüntü varken veritabanı düşürülemez
             if conn.execute(sa.text("SELECT DB_ID(:n)"), {"n": NAME}).scalar() is not None:
                 conn.execute(sa.text(f"ALTER DATABASE [{NAME}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE"))
                 conn.execute(sa.text(f"DROP DATABASE [{NAME}]"))
@@ -41,16 +51,43 @@ def _drop(url: str) -> None:
         master.dispose()
 
 
-@pytest.fixture
-def scratch(db_engine):
-    """Boş deneme veritabanı; test sonunda düşürülür (önceki koşudan kaldıysa baştan açılır)."""
+@pytest.fixture(scope="module")
+def template(db_engine):
+    """Deneme veritabanı modülde bir kez boştan BASE'e kadar kurulur ve anlık görüntüsü alınır (K-217): her test görüntüye döner (birkaç saniye),
+    kendi başlangıcına oradan ileri gider. Eskiden her test boş veritabanını baştan kuruyordu (test başına ~35 sn). Modül sonunda ikisi de düşürülür
+    (önceki koşudan kaldıysa baştan açılır)."""
     url = make_url(os.environ["SMARTCHAIN_DB_URL"]).set(database=NAME).render_as_string(hide_password=False)
     _drop(url)
     assert testdb.ensure_database(url, timeout=30)
+    up = _alembic(url, "upgrade", BASE)
+    assert up.returncode == 0, up.stdout + up.stderr
+    master = _master(url)
+    try:
+        with master.connect() as conn:
+            data = conn.execute(sa.text("SELECT name FROM sys.master_files WHERE database_id = DB_ID(:n) AND type = 0"), {"n": NAME}).scalar_one()
+            folder = conn.execute(sa.text("SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400))")).scalar_one()
+            conn.execute(sa.text(f"CREATE DATABASE [{SNAPSHOT}] ON (NAME = [{data}], FILENAME = N'{folder}{SNAPSHOT}.ss') AS SNAPSHOT OF [{NAME}]"))
+    finally:
+        master.dispose()
     try:
         yield url
     finally:
         _drop(url)
+
+
+@pytest.fixture
+def scratch(template):
+    """Temiz deneme veritabanı, BASE geçişinde: anlık görüntüye döndürülür (önceki testin verisi ve geçişleri gider)."""
+    master = _master(template)
+    try:
+        with master.connect() as conn:
+            conn.execute(sa.text(f"ALTER DATABASE [{NAME}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE"))
+            conn.execute(sa.text(f"RESTORE DATABASE [{NAME}] FROM DATABASE_SNAPSHOT = N'{SNAPSHOT}'"))
+            conn.execute(sa.text(f"ALTER DATABASE [{NAME}] SET MULTI_USER"))
+    finally:
+        master.dispose()
+    assert _version(template) == BASE
+    yield template
 
 
 def _tables(url: str) -> set[str]:

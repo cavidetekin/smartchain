@@ -116,8 +116,9 @@ def test_every_scenario_has_every_warning_with_start_values(db_engine, client, p
         "ORDER_LATE": "above", "OTIF_RATE": "below", "FILL_RATE": "below", "MAT_SHORTAGE": "below", "MAT_BELOW_SAFETY": "below", "MAT_EXCESS": "above",
         "PURCHASE_LATE": "above", "SHELF_LIFE": "below", "CAP_OVERLOAD": "above", "CAP_OVER_TARGET": "above", "CAP_LOW_LOAD": "below", "OVERTIME_USE": "above"}
     with db_engine.connect() as c:
+        # motor testlerinin senaryosu ("Motor testi …") eşiksiz doğrudan eklenir; paralel koşuda o modülün hazırlığı bu test sırasında açık olabilir (K-217)
         counts = c.execute(sa.text("SELECT s.Name, COUNT(w.Id), COUNT(DISTINCT w.WarningCode) FROM param.ScenarioDefinition s LEFT JOIN param.WarningThreshold w "
-                                   "ON w.ScenarioDefinitionId = s.Id GROUP BY s.Name")).all()
+                                   "ON w.ScenarioDefinitionId = s.Id WHERE s.Name NOT LIKE N'Motor testi%' GROUP BY s.Name")).all()
         assert counts and all((n, k) == (len(cat.WARNINGS), len(cat.WARNINGS)) for _, n, k in counts), counts   # geçiş her senaryoya yazar
         defined = dict(c.execute(sa.text("SELECT Code, Category FROM param.WarningDefinition")).all())
         assert {w.code: w.category for w in cat.WARNINGS}.items() <= defined.items()

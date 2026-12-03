@@ -13,7 +13,7 @@ from app.data.synthetic.dataset import generate
 from app.data.synthetic.load import LOAD_ORDER, SyntheticLockError, load, unload
 from app.engine.submit import submit_plan_run
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.slow]   # modül ölçekli hazırlık yavaş (K-217)
 
 
 def counts(conn, version):
@@ -36,6 +36,18 @@ def ds():
 @pytest.fixture(scope="module")
 def loaded(db_engine, ds):
     return load(db_engine, ds)
+
+
+@pytest.fixture(scope="module")
+def reloaded(db_engine, ds, loaded):
+    """Yeniden yükleme bir kez (K-217): önceki versiyona bir plan koşusu bağlanır, sonra yeniden yüklenir; iki test aynı yeniden yüklemenin sonucunu
+    denetler (eskiden her biri ayrı yüklüyordu)."""
+    old = loaded["data_version_id"]
+    with Session(db_engine) as s:
+        run_id, _ = submit_plan_run(s, data_version_id=old, scenario_definition_id=loaded["scenario_definition_id"])
+    again = load(db_engine, ds)
+    loaded.update(again)
+    return {"old": old, "run_id": run_id, "again": again}
 
 
 def test_load_writes_every_table(db_engine, ds, loaded):
@@ -102,11 +114,8 @@ def test_load_writes_every_table(db_engine, ds, loaded):
         assert limit == d.LIMIT_QTY
 
 
-def test_reload_replaces_previous_version_and_its_plans(db_engine, ds, loaded):
-    old = loaded["data_version_id"]
-    with Session(db_engine) as s:
-        run_id, _ = submit_plan_run(s, data_version_id=old, scenario_definition_id=loaded["scenario_definition_id"])
-    again = load(db_engine, ds)
+def test_reload_replaces_previous_version_and_its_plans(db_engine, ds, reloaded):
+    old, run_id, again = reloaded["old"], reloaded["run_id"], reloaded["again"]
     assert again["removed_versions"] == [old] and again["data_version_id"] != old
     with db_engine.connect() as c:
         assert c.execute(text("SELECT COUNT(*) FROM adm.DataVersion WHERE Id = :v"), {"v": old}).scalar() == 0
@@ -116,17 +125,15 @@ def test_reload_replaces_previous_version_and_its_plans(db_engine, ds, loaded):
                              "GROUP BY Code HAVING COUNT(*) > 1) x")).scalar()
         assert dup == 0
         assert c.execute(text("SELECT COUNT(*) FROM core.Location WHERE Code = :c"), {"c": d.LOCATION_CODE}).scalar() == 1
-    loaded.update(again)
 
 
-def test_reload_keeps_warning_thresholds_complete(db_engine, ds, loaded):
+def test_reload_keeps_warning_thresholds_complete(db_engine, ds, reloaded):
     """Uyarı eşikleri (K-190, geçiş 0069): yeniden yüklemede sentetik senaryolar eşikleriyle birlikte silinip Baz'dan kopyalanır; her senaryoda her uyarı
     tek satırdır, sentetik fark yerindedir, sahipsiz satır kalmaz. Yükleme senaryoya bağlı her param tablosunu kapsar (yeni tablo unutulursa
     senaryo silinirken yabancı anahtar hatası verir)."""
     from app.data.synthetic.load import PARAM_CHILDREN
     from app.params import catalog as cat, scenario_tables
     assert scenario_tables.model_tables() <= set(PARAM_CHILDREN)
-    loaded.update(load(db_engine, ds))
     with db_engine.connect() as c:
         per = c.execute(text("SELECT s.Name, COUNT(w.Id), COUNT(DISTINCT w.WarningCode) FROM param.ScenarioDefinition s LEFT JOIN param.WarningThreshold w "
                              "ON w.ScenarioDefinitionId = s.Id WHERE s.IsSynthetic = 1 OR s.IsBase = 1 GROUP BY s.Name")).all()
@@ -168,7 +175,10 @@ def test_lock_stops_without_deleting(db_engine, ds, loaded, kind):
     finally:
         with db_engine.begin() as c:
             c.execute(text(delete), {"id": rid})
-    loaded.update(load(db_engine, ds))  # kilit kalkınca yeniden çalışır
+    # kilit kalkınca yeniden çalışır: yükleme hiçbir şey silmeden durduğu için (anlık görüntü aynı) her durumda ayrıca yüklemek gerekmez;
+    # bir kez, son durumda denenir (K-217)
+    if kind == list(LOCK_CASES)[-1]:
+        loaded.update(load(db_engine, ds))
 
 
 def test_health_ok_with_synthetic_data(db_engine, loaded):

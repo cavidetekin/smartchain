@@ -55,6 +55,7 @@ def validated(db_engine, tmp_path_factory):
     clean(db_engine)
 
 
+@pytest.mark.slow
 def test_every_builtin_rule_has_a_finding(validated):
     codes = {code for _t, code, *_ in validated["found"]}
     builtin = {r.code for r in cat.catalog() if r.kind == cat.BUILTIN_KIND}

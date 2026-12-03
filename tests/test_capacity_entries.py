@@ -283,6 +283,7 @@ def test_cell_changes_are_all_or_nothing_and_leave_history(api, db_engine, world
 
 # --- izleyen senaryo: fark, geçersiz yapma, farkı kaldırma ---------------------------------------------------------------------------------------
 
+@pytest.mark.slow
 def test_follower_changes_a_base_row_through_a_difference_row(api, db_engine, world, people, clean):
     """İzleyen senaryoda Baz satırı değişince fark satırı oluşur (yalnız değişen alanlar); Baz değişmez; değer Baz'a dönünce fark kalkar;
     Baz satırı silinemez, geçersiz yapılır; "Senaryo farkını kaldır" Baz'a döndürür; Baz'daki değişiklik izleyen senaryoya akar."""

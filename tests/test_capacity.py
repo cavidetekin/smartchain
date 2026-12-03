@@ -452,6 +452,7 @@ def test_computation_matches_the_python_reference(db_engine, world, clean):
 
 # --- tetikleyiciler: her biri ayrı test -----------------------------------------------------------------------------------
 
+@pytest.mark.slow
 def test_trigger_entry_changed_on_a_resource(db_engine, world, clean):
     """Kaynağa giriş eklendi, tarih aralığı değişti (eski ve yeni aralık), bitişi açıldı, silindi: yalnız o kaynak ve o günler yenilenir."""
     base, r1, g1 = world["base"], world["r1"], world["g1"]
@@ -542,6 +543,7 @@ def test_trigger_factory_calendar_changed(db_engine, world, clean):
     same_as_scratch(db_engine, world, base)
 
 
+@pytest.mark.slow
 def test_trigger_transfer_changed(db_engine, world, clean):
     """Aktarım: çalışan izni (o kaynak, o günler) ve grup eşleşmesi (o kaynak, bütün günler); veri senaryodan bağımsız olduğu için Baz'da ve
     Baz'ı izlemeyen senaryoda yenilenir, izleyen senaryo Baz'dan okur."""
@@ -582,6 +584,7 @@ def test_trigger_transfer_changed(db_engine, world, clean):
         same_as_scratch(db_engine, world, sid)
 
 
+@pytest.mark.slow
 def test_trigger_base_change_reaches_followers(db_engine, world, clean):
     """Baz'daki değişiklik Baz'ı izleyen senaryolarda aynı kaynak ve günleri de yeniler; izlemeyen senaryoya dokunulmaz."""
     base, follower, free, r1, r2, g1 = world["base"], world["follower"], world["free"], world["r1"], world["r2"], world["g1"]
@@ -619,6 +622,7 @@ def test_trigger_base_change_reaches_followers(db_engine, world, clean):
         same_as_scratch(db_engine, world, sid)
 
 
+@pytest.mark.slow
 def test_trigger_new_scenario_and_detach(db_engine, world, clean):
     """Yeni senaryonun önbelleği ilk kullanımda kurulur (kendi girişi yoksa boş); Baz'dan ayrılınca düşer ve tamamını kendisi tutacak biçimde
     baştan kurulur; sonra Baz'daki değişiklik ona ulaşmaz."""
@@ -646,8 +650,9 @@ def test_trigger_new_scenario_and_detach(db_engine, world, clean):
             s.commit()
         assert stored(db_engine, sid) == {} and state(db_engine, sid) == 0                   # Baz'dan ayrıldı: önbelleği düştü
         assert ensure(db_engine, world, sid) == {sid: "built"}                               # artık Baz kurulmaz; senaryo tamamını kendisi tutar
-        assert len(stored(db_engine, sid)) == same_as_scratch(db_engine, world, sid) == total
-        assert all(stored(db_engine, sid)[k][2] == 10.0 for k in own)                        # farkı tam kopyaya işlendi
+        full = stored(db_engine, sid)                                                        # bir kez okunur (anahtar başına okumak 3 dk sürüyordu, K-217)
+        assert len(full) == same_as_scratch(db_engine, world, sid) == total
+        assert all(full[k][2] == 10.0 for k in own)                                          # farkı tam kopyaya işlendi
 
         before = stored(db_engine, sid)
         efficiency(db_engine, base, r1, 50, world["start"], None)                            # ayrıldıktan sonra Baz değişikliği ulaşmaz
