@@ -14,7 +14,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { tr } from "../i18n/tr";
 import { useShell } from "../shell/ShellContext";
 import { DataTable } from "../table/DataTable";
-import type { PivotTarget } from "../table/PivotGrid";
+import { pivotPeriods, type PivotTarget } from "../table/PivotGrid";
 import { useRowMenu } from "../table/rowMenu";
 import { listApi, type ListFilter, type Row } from "../table/types";
 import { type DetailTab, MasterDetail, OverflowTabs } from "../ui";
@@ -101,8 +101,7 @@ export function ResourceUtilization() {
   };
   const fromPivot = (t: PivotTarget) => {
     const g = groups.byCode.get(String(t.row.ResourceGroupCode ?? ""));
-    const period = t.column?.Period ?? t.row.Period;
-    return g ? ofGroup(g.Id, period != null ? [{ label: String(period) }] : null) : null;
+    return g ? ofGroup(g.Id, pivotPeriods(t)) : null;
   };
   const fromRow = (r: Row) => ofGroup(Number(r.ResourceGroupId ?? r.Id));
   const rowMenu = useRowMenu((r) => T.rowActions(String(r.ResourceGroupCode ?? "")), (r) => [{ label: T.detailShow, onClick: () => open(fromRow(r)) }]);
@@ -113,7 +112,8 @@ export function ResourceUtilization() {
                       onDetail={(p) => open(fromGantt(p))} onPick={(p) => { if (pick) open(fromGantt(p)); }} />
     : tab === "capacity"
       ? <DataTable key="capacity" list={PERIOD_LIST} viewScope="kapasite-doluluk" toolbarLead={lead} reloadKey={version}
-                   pivotMenu={(t, anchor) => { const p = fromPivot(t); if (p) setMenu({ target: p, anchor }); }} />
+                   pivotMenu={(t, anchor) => { const p = fromPivot(t); if (p) setMenu({ target: p, anchor }); }}
+                   pivotSelect={(t) => { if (pick) open(fromPivot(t)); }} />
       : (
         <>
           <DataTable key="summary" list="plan-resource-group-summary" viewScope="doluluk-ozet" toolbarLead={lead} reloadKey={version} rowMenu={rowMenu.rowMenu}

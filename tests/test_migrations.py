@@ -254,6 +254,30 @@ def test_0090_creates_and_drops_the_material_plan_cache(scratch):
         engine.dispose()
 
 
+
+def test_0091_adds_fulfillment_columns_and_empties_the_cache(scratch):
+    """K-216 (geçiş 0091): `cache.MaterialPeriod`'a Zamanında karşılanan, Geciken karşılanan, Vadesi gelen talep; önbellek boşaltılır (ilk kullanımda
+    yeni kodla kurulur); geri alış kolonları kaldırır."""
+    assert _alembic(scratch, "upgrade", "0090").returncode == 0
+    engine = sa.create_engine(scratch)
+    cols = "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(N'cache.MaterialPeriod')"
+    try:
+        with engine.begin() as c:
+            c.execute(sa.text("INSERT INTO cache.PlanCacheState (CacheName, PlanRunId, CodeVersion, DateFrom, DateTo, BuiltAt) "
+                              "VALUES (N'material-period', 1, 1, '2026-11-30', '2027-03-01', SYSUTCDATETIME())"))
+        up = _alembic(scratch, "upgrade", "0091")
+        assert up.returncode == 0, up.stdout + up.stderr
+        with engine.connect() as c:
+            assert {"OnTimeFulfilled", "LateFulfilled", "DueDemand"} <= {r[0] for r in c.execute(sa.text(cols))}
+            assert c.execute(sa.text("SELECT COUNT(*) FROM cache.PlanCacheState")).scalar() == 0
+        down = _alembic(scratch, "downgrade", "0090")
+        assert down.returncode == 0, down.stdout + down.stderr
+        with engine.connect() as c:
+            assert not {"OnTimeFulfilled", "LateFulfilled", "DueDemand"} & {r[0] for r in c.execute(sa.text(cols))}
+    finally:
+        engine.dispose()
+
+
 def test_0077_cleans_user_definitions_and_keeps_renamed_data(scratch):
     """K-198 (geçiş 0077): kalkan alanları kullanan kullanıcı tanımları silinir ve çıktıda listelenir; malzemedeki eski adı kullananlar yeni ada
     çevrilir; malzemede elle girilmiş değer silinir, alttaki değer geçerli olur; arzın sipariş alanları bağlı satırdan doldurulur."""

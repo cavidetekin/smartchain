@@ -180,7 +180,7 @@ describe("daraltılmış menü", () => {
     await user.keyboard("{Enter}");
     const panel = within(menu()).getByRole("menu", { name: "Planlama" });
     expect(within(panel).getByRole("menuitem", { name: "Kaynak doluluk" })).toHaveFocus();
-    expect(panel.querySelectorAll("a[role=menuitem]")).toHaveLength(9);  // 10–19 (14 Gantt kalktı, K-213), doğrudan Planlama'nın altında; kilit yok (K-207)
+    expect(panel.querySelectorAll("a[role=menuitem]")).toHaveLength(10);  // 10–19 (14 Gantt kalktı, K-213) ve 33 Talep karşılama (K-216), doğrudan Planlama'nın altında; kilit yok (K-207)
     await user.click(within(panel).getByRole("menuitem", { name: "Yayın" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Yayın");
   });

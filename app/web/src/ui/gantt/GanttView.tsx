@@ -10,7 +10,7 @@ import { listApi, type ListColumn, type ListFilter, type Row, type SortItem } fr
 import { Alert } from "../Alert";
 import { type DragOf, type FocusOf, Gantt, type GanttApi, type GanttAxisData, type GanttMove } from "./Gantt";
 import {
-  axisFields, boxKey, type Columns, type FocusKey, focusField, type GanttAxis, type GanttBox, type GanttConfig, type GanttPeriod, type GanttRow, type GanttSource,
+  axisFields, boxKey, type Columns, emptyBox, type FocusKey, focusField, type GanttAxis, type GanttBox, type GanttConfig, type GanttPeriod, type GanttRow, type GanttSource,
   type GanttViewConfig,
 } from "./ganttModel";
 
@@ -127,7 +127,8 @@ export function GanttView({ rowList, rowLabels, config, sources, filters, sort, 
       const columnsOf = (i: number): Columns => new Map<string, ListColumn>([...base.get(config.axes[i].source)!, ...(answers[i].related_columns ?? [])].map((c) => [c.field, c]));
       setState({ status: "ready", error: null, loaded: {
         config, key, rows, rowsTruncated: found.truncated, periods: answers[0]?.periods ?? [], today: answers[0]?.today ?? null,
-        data: config.axes.map((_, i) => ({ columns: columnsOf(i), boxes: answers[i].boxes })),
+        // "Boş kutuyu çizme" (K-216): kutu bilgisi alanlarının hepsi boş ya da 0 olan kutu çizilmez
+        data: config.axes.map((a, i) => ({ columns: columnsOf(i), boxes: a.empty === "hide" ? answers[i].boxes.filter((b) => !emptyBox(a, b.values)) : answers[i].boxes })),
         outside: answers.reduce((n, a) => n + a.outside, 0), truncated: answers.some((a) => a.truncated), noPlan: answers.some((a) => a.no_plan),
       } });
     })().catch((e: unknown) => {

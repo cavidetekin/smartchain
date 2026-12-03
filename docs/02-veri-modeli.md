@@ -2521,6 +2521,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 
 - Önbellek · versiyonsuz · Faz 1
 - Malzeme × dönem ara sonucu (K-214): dönem tablosu "Malzeme × dönem" (`plan-material-period`) ve Malzeme planı özeti bundan okunur. Plan hesabı × lokasyon × malzeme × senaryonun plan dönemi; satırlar planda hareketi olan, Talep karşılamada plana dahil talebi olan ve güvenlik stoğu tanımlı malzemeler. Plan yazılınca ya da ilk kullanımda kurulur, elle değişiklikte o plan hesabının satırları yenilenir (`app/planning/material_periods.py`). Temin süresi ve Temin süresi içinde burada tutulmaz (bugüne bağlı, okurken hesaplanır).
+- Talep karşılama (K-216): Zamanında karşılanan + Geciken karşılanan = Talep (karşılama döneminde); Vadesi gelen talep vade döneminde. Karşılanmayan talep ayrı kolon değildir: Kalan ihtiyaç · Talep (vadesi bu dönemde olup peg edilmemiş talep).
 
 | ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
 |---|---|---|---|---|---|---|---|
@@ -2563,6 +2564,9 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | LateDemand | decimal(18,4) |  | Geciken talep: vadesi bu dönemde olup sonra karşılanan | Sistem | H | E |  |
 | CumulativeLateDemand | decimal(18,4) |  | Birikimli geciken talep: vadesi bu dönemde ya da önce olan, dönem sonuna kadar karşılanmamış miktar | Sistem | H | E |  |
 | HasShortage | bit |  | Eksik: dönem sonu stok < 0 ya da kalan ihtiyaç > 0 | Sistem | H | E |  |
+| OnTimeFulfilled | decimal(18,4) |  | Zamanında karşılanan: bu dönemde karşılanan, vadesi bu dönem ya da sonra olan talep (K-216) | Sistem | H | E |  |
+| LateFulfilled | decimal(18,4) |  | Geciken karşılanan: bu dönemde karşılanan, vadesi daha önceki bir dönemde olan talep (K-216) | Sistem | H | E |  |
+| DueDemand | decimal(18,4) |  | Vadesi gelen talep: vadesi bu dönemde olan plana dahil talebin miktarı (K-216) | Sistem | H | E |  |
 
 ### PlanCacheState
 <sub>21. Veri modeli · Önbellek</sub>

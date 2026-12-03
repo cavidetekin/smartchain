@@ -15,10 +15,11 @@ import { describeRule, iconColor, RULE_OPS, ruleKind } from "../../table/rules";
 import { listApi, type FormatRule, type ListColumn, type RelatedCatalog, type RelationHeading, type RuleCondition } from "../../table/types";
 import { ColorPicker } from "../ColorPicker";
 import { FieldSelect } from "../FieldSelect";
+import { SettingsAside } from "../SettingsAside";
 import { Checkbox, NumberField, Segment, SelectField } from "../fields";
 import { tokenColor } from "../palette";
 import {
-  CYCLE, FOCUS_KEYS, type FocusKey, focusName, type GanttAxis, type GanttColor, type GanttIcon, type GanttRule, type GanttSource, type GanttViewConfig, type GanttWeight,
+  CYCLE, FOCUS_KEYS, type FocusKey, focusName, type GanttAxis, type GanttColor, type GanttIcon, type GanttRule, type GanttSeparator, type GanttSource, type GanttViewConfig, type GanttWeight,
   MAX_AXES, MAX_AXIS_FIELDS, MAX_COLOR_RULES, MAX_ICONS, MAX_ROW_COLUMNS, newAxis,
 } from "./ganttModel";
 
@@ -183,6 +184,14 @@ function AxisBody({ axis, index, sources, info, axes, onChange }: {
           </ul>
         )}
         {adder("info")}
+        {axis.info.length > 1 && (
+          <Segment<GanttSeparator> label={T.separator} value={axis.separator} onChange={(separator) => set({ separator })}
+                                  options={[{ value: "dot", label: T.separators.dot }, { value: "slash", label: T.separators.slash }]} />
+        )}
+        <label className="sc-check">
+          <input type="checkbox" checked={axis.empty === "hide"} onChange={(e) => set({ empty: e.target.checked ? "hide" : "show" })} />
+          <span>{T.hideEmpty}</span>
+        </label>
       </div>
       <div className="sc-field sc-gantt-fields" role="group" aria-label={T.tip}>
         <span className="sc-field-label">{T.tip}</span>
@@ -334,7 +343,7 @@ export function GanttPanel({ gantt, rowList, rowColumns, sources, onChange, onCl
   const toggleFocus = (k: FocusKey, on: boolean) => onChange({ ...gantt, focus: FOCUS_KEYS.filter((x) => (x === k ? on : gantt.focus.includes(x))) });
 
   return (
-    <aside className="sc-chart-panel sc-pivot-panel sc-gantt-panel" aria-label={tr.gantt.settings}>
+    <SettingsAside label={tr.gantt.settings} className="sc-pivot-panel sc-gantt-panel">
       <div className="sc-pivot-panel-head">
         <span>{tr.gantt.settings}</span>
         <button type="button" className="sc-tool-btn" aria-label={T.close} title={T.close} onClick={onClose}><X aria-hidden="true" /></button>
@@ -419,6 +428,6 @@ export function GanttPanel({ gantt, rowList, rowColumns, sources, onChange, onCl
           <Plus aria-hidden="true" />{T.addAxis}
         </button>
       </Section>
-    </aside>
+    </SettingsAside>
   );
 }

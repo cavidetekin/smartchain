@@ -527,7 +527,7 @@ export interface GanttContext {
   addRelated(column: ListColumn): void;
 }
 
-export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, pivotMenu, toolbarLead, toolbarEnd, compact = false, gantt: ganttSlot, viewScope, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu }: {
+export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, pivotMenu, pivotSelect, toolbarLead, toolbarEnd, compact = false, gantt: ganttSlot, viewScope, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu }: {
   list: string;
   /** Alana göre hücre içeriği (ör. rozet); Excel düz metin kalır. */
   cellRender?: CellRender;
@@ -541,8 +541,10 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   reloadKey?: number;
   /** Sabit filtre (ör. tek parti, K-129): her sorguya eklenir, etiketlerde görünmez, kaldırılamaz; Excel de yalnız bu satırları alır. */
   baseFilters?: ListFilter[];
-  /** Pivotta sağ tık (K-213): satır başlığı ve hücre (ör. "Detayı göster"). */
+  /** Pivotta sağ tık (K-213, K-215): satır başlığı ve hücre (ör. "Detayı göster"); menü bütün seçimle açılır. */
   pivotMenu?(target: PivotTarget, anchor: HTMLElement): void;
+  /** Pivotta seçim değişti (K-215: tek tık, Ctrl + tık, satır başlığı); ekran detay açıksa içeriği seçime geçirir. */
+  pivotSelect?(target: PivotTarget): void;
   /** Şeridin solunda: ekranın sekmeleri ve tablo seçimi (K-168, K-173). */
   toolbarLead?: ReactNode;
   /** Araç çubuğunun başında (ör. tablo içi düzenlemenin Kaydet ve Vazgeç'i, K-132). */
@@ -1655,7 +1657,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
              style={chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` }) : undefined}>
           <PivotGrid list={list} columns={columns} pivot={s.pivot} filters={chartFilters} selection={chartSel} chunkSize={chunkSize ?? 100}
                      reloadKey={reloadKey} onFilter={(field, anchor) => openPop("filter", field, anchor)} isFiltered={(field) => Boolean(filterOf(field))}
-                     onWidths={(widths) => setPivot({ ...s.pivot!, widths })} onMenu={pivotMenu} />
+                     onWidths={(widths) => setPivot({ ...s.pivot!, widths })} onMenu={pivotMenu} onSelect={pivotSelect} />
           {pivotPanel && (
             <PivotPanel pivot={s.pivot} columns={columns} baseColumns={baseColumns!} relations={relations} loadRelated={loadRelated} onRelated={addRelated}
                         periodTable={period.table} calculated={period.calculated}

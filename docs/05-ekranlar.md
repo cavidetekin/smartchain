@@ -72,6 +72,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 #### PLANLAMA
 
 - **15 · Malzeme planı:** Malzeme × dönem: brüt ihtiyaç, arz, stok projeksiyonu, eksik; proje ve ortak stok kırılımı. **8.3 (K-214):** sekmeler Stok haritası (Gantt) · Malzeme durumu (pivot) · Özet (tablo); alttaki detay Grafik · Dönem özeti · Hareketler · Tedarik planı · Pegging; kayıttan açılan Pegging zinciri tam pencerede (docs/12 "Malzeme planı"). Proje ve ortak stok kırılımı (alokasyon dönem tablosu) bekleyen konu.
+- **33 · Talep karşılama** (8.4, K-216; yeni okuma ekranı; uygulandı): Siparişlerin ve tahminlerin plandaki karşılanması: malzeme × dönem karşılama haritası (Gantt; Zamanında / Geciken / Talep, durum renkleri), sipariş ve tahmin satırları (durum, gecikme), müşteri ve proje toplamları; detay Karşılama detayı · Pegging, talepten Pegging zinciri. Menüde Malzeme planı'nın altında. Mockup `plans/8.4-mockups/siparis-bazli.html`. Sipariş bazlı planlama (13) ayrı ekrandır (8.9).
 - **16 · Öneriler:** Planlı siparişler (üretim, satın alma, fason; yuvarlanmış miktar) ve mevcut arz için öneriler (öne çek, ertele, iptal); onay, ret, bekletme.
 - **17 · Pegging:** Talepten aşağı, arzdan yukarı ağaç; eksikliğin nedeni.
 - **18 · Termin sorgusu ve olay senaryoları:** Ürün, miktar ve tarihle termin; etki analizi (duruş, gecikme, iptal); ürün simülasyonu.

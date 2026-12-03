@@ -498,6 +498,8 @@ class GanttAxis(BaseModel):
     stack: Literal["below", "beside"] = "below"         # aynı döneme düşen kutular
     info: list[str] = Field(default=[], max_length=GANTT_MAX_FIELDS)   # kutu bilgisi
     weights: dict[str, GanttWeight] = {}                # kutu bilgisindeki alanın yazı kalınlığı (yoksa Normal)
+    separator: Literal["dot", "slash"] = "dot"          # kutu bilgisi ayracı: " · " ya da " / " (K-216)
+    empty: Literal["show", "hide"] = "show"             # hide: kutu bilgisi alanlarının hepsi boş ya da 0 olan kutu çizilmez (K-216)
     tip: list[str] = Field(default=[], max_length=GANTT_MAX_FIELDS)
     color: Annotated[GanttColorSingle | GanttColorField | GanttColorRules, Field(discriminator="type")]
     icons: list[GanttIcon] = Field(default=[], max_length=GANTT_MAX_ICONS)

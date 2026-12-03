@@ -3,7 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity, Boxes, CalendarClock, CalendarRange, ClipboardList, Database, Factory, FileChartColumn, Gauge,
-  GitCompareArrows, HeartPulse, House, KeyRound, Lightbulb, ListChecks, ListOrdered, Moon, Network, Package, Plug, ScrollText, Send,
+  GitCompareArrows, HeartPulse, House, KeyRound, Lightbulb, ListChecks, ListOrdered, Moon, Network, Package, PackageCheck, Plug, ScrollText, Send,
   Settings, ShieldCheck, SlidersHorizontal, SlidersVertical, Table2, TriangleAlert, Upload, Users, WandSparkles, Ruler,
 } from "lucide-react";
 
@@ -59,11 +59,14 @@ export const SCREENS: Screen[] = [
     description: "Ürün × dönem: talep, üretim, stok projeksiyonu, kümülatif eksik." },
   { ...W, no: "12", name: "Kaynak bazlı planlama", path: "/planlama/kaynak-bazli", step: "8.8", icon: Factory,
     description: "Kaynak × dönem: yükü taşıma, alternatif kaynağa ya da fasona aktarma." },
-  { ...W, no: "13", name: "Sipariş bazlı planlama", path: "/planlama/siparis-bazli", step: "8.4",
+  { ...W, no: "13", name: "Sipariş bazlı planlama", path: "/planlama/siparis-bazli", step: "8.9",
     icon: ClipboardList, description: "Sipariş satırları, planlanan tarih, gecikme ve nedeni; öncelik ve hedef tarih." },
   // 14 Gantt ekran olarak kalktı (K-213 madde 10): Gantt her listenin görünüm kipidir (Kaynak doluluk › Isı haritası)
   { ...W, no: "15", name: "Malzeme planı", path: "/planlama/malzeme-plani", step: "8.3", icon: Boxes,
     description: "Malzeme × dönem: stok haritası, malzeme durumu, özet; pegging ve pegging zinciri." },
+  // 33 Talep karşılama (K-216): yeni okuma ekranı; Sipariş bazlı planlama (13) ayrı ekran, 8.9
+  { ...W, no: "33", name: "Talep karşılama", path: "/planlama/talep-karsilama", step: "8.4", icon: PackageCheck,
+    description: "Siparişlerin ve tahminlerin karşılanması: karşılama haritası, sipariş ve tahmin satırları, müşteri ve proje toplamları." },
   { ...W, no: "16", name: "Öneriler", path: "/planlama/oneriler", step: "8.12", icon: Lightbulb,
     description: "Planlı siparişler ve mevcut arz için öneriler." },
   { ...W, no: "17", name: "Pegging", path: "/planlama/pegging", step: "8.5", icon: Network,

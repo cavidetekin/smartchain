@@ -278,7 +278,8 @@ class Chain:
 
 
 def start_rows(chain: Chain, kind: str, record_id: int) -> list[dict]:
-    """Başlangıç kaydının belgesi: hareket; tedarik planı kaydının girişi; pegging satırının tedarik tarafı."""
+    """Başlangıç kaydının belgesi: hareket; tedarik planı kaydının girişi; pegging satırının tedarik tarafı; Talep karşılama satırının karşılama
+    hareketleri (`demand`, K-216; karşılaması yoksa bulunamaz)."""
     s = chain.s
     if kind == "transaction":
         found = chain.movements([record_id])
@@ -287,6 +288,9 @@ def start_rows(chain: Chain, kind: str, record_id: int) -> list[dict]:
     elif kind == "pegging":
         sid = s.execute(sa.text("SELECT SupplyTransactionId FROM planning.Pegging WHERE PlanRunId = :r AND Id = :i"), {"r": chain.run, "i": record_id}).scalar()
         found = chain.movements([sid]) if sid else []
+    elif kind == "demand":
+        found = chain._rows(f"t.MainMovement = N'{mv.MAIN_DEMAND}' AND t.DemandFulfillmentId IN (SELECT f.Id FROM planning.DemandFulfillment f "
+                            f"WHERE f.PlanRunId = {chain.run} AND f.PlannedDemandId = {int(record_id)})")
     else:
         found = []
     found = [m for m in found if m["MainMovement"] != mv.MAIN_TRANSFER]
@@ -295,7 +299,7 @@ def start_rows(chain: Chain, kind: str, record_id: int) -> list[dict]:
     return chain.document(found[0])
 
 
-def build(chain: Chain, kind: str, record_id: int, depth: int = 3) -> dict:
+def build(chain: Chain, kind: str, record_id: int, depth: int = 1) -> dict:   # açılışta her yönde 1 seviye (K-215)
     root = chain.node(start_rows(chain, kind, record_id))
     depth = max(1, min(int(depth), MAX_DEPTH))
     chain.grow(root, "left", depth)

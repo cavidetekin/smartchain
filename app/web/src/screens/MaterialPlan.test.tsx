@@ -144,7 +144,7 @@ describe("Malzeme planı", () => {
     await user.click(within(await screen.findByRole("menu", { name: "ÜP-000071 işlemleri" })).getByRole("menuitem", { name: "Pegging zincirini göster" }));
     const dialog = await screen.findByRole("dialog", { name: "Pegging zinciri" });
     expect(within(detail()!).queryByRole("radio", { name: "Pegging zinciri" })).toBeNull();     // detayda sekme yok
-    expect(last(sent, "/api/plan-flow")!.body).toMatchObject({ start: { kind: "pegging", id: 77 }, depth: 3 });
+    expect(last(sent, "/api/plan-flow")!.body).toMatchObject({ start: { kind: "pegging", id: 77 }, depth: 1 });
     await waitFor(() => expect(dialog).toHaveTextContent("Üretim planı · MAM-001 · ÜP-000071 · 40 AD"));
     expect(dialog.querySelector('[data-node="r"]')?.getAttribute("aria-label")).toContain("Üretim planı · MAM-001");
     expect(dialog.querySelector('[data-node="r/r0"]')?.getAttribute("aria-label")).toContain("Satın alma siparişi · HAM-012");
@@ -159,7 +159,7 @@ describe("Malzeme planı", () => {
     fireEvent.mouseLeave(need);
     // çift tık: zincir o kaydın belgesinden (bir hareketi) sıfırdan kurulur
     await user.dblClick(need);
-    await waitFor(() => expect(last(sent, "/api/plan-flow")!.body).toMatchObject({ start: { kind: "transaction", id: 90 }, depth: 3 }));
+    await waitFor(() => expect(last(sent, "/api/plan-flow")!.body).toMatchObject({ start: { kind: "transaction", id: 90 }, depth: 1 }));
     await waitFor(() => expect(dialog).toHaveTextContent("ÜP-000090"));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Pegging zinciri" })).toBeNull());

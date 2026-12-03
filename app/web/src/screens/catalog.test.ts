@@ -4,11 +4,12 @@ import { describe, expect, it } from "vitest";
 import { childrenOf, GROUPS, SCREENS } from "./catalog";
 
 describe("ekran kataloğu", () => {
-  it("32 ekranın 08, 09 ve 14 dışındakileri birer kez içerir", () => {
-    // 08 Senaryo karşılaştırma ayrı ekran değildir: Raporlar altında rapor olur (K-204); 09 Çalışma kalktı (K-207); 14 Gantt kalktı (K-213: her listenin görünümü)
+  it("33 ekranın 08, 09 ve 14 dışındakileri birer kez içerir", () => {
+    // 08 Senaryo karşılaştırma ayrı ekran değildir: Raporlar altında rapor olur (K-204); 09 Çalışma kalktı (K-207); 14 Gantt kalktı (K-213: her listenin görünümü);
+    // 33 Talep karşılama yeni okuma ekranı (K-216)
     const nos = SCREENS.map((s) => s.no).sort();
-    expect(nos).toEqual(Array.from({ length: 32 }, (_, i) => String(i + 1).padStart(2, "0")).filter((n) => !["08", "09", "14"].includes(n)));
-    expect(new Set(SCREENS.map((s) => s.path)).size).toBe(29);
+    expect(nos).toEqual(Array.from({ length: 33 }, (_, i) => String(i + 1).padStart(2, "0")).filter((n) => !["08", "09", "14"].includes(n)));
+    expect(new Set(SCREENS.map((s) => s.path)).size).toBe(30);
   });
 
   it("grup sırası K-82'deki gibi", () => {
@@ -16,9 +17,9 @@ describe("ekran kataloğu", () => {
     expect(SCREENS[0]).toMatchObject({ no: "01", name: "Ana sayfa", group: null });
   });
 
-  it("planlama ekranları (10–19) doğrudan Planlama'nın altında, kilitsiz; adreslerinde \"calisma\" yok (K-207)", () => {
+  it("planlama ekranları (10–19 ve 33) doğrudan Planlama'nın altında, kilitsiz; adreslerinde \"calisma\" yok (K-207)", () => {
     const planning = SCREENS.filter((s) => s.group === "planlama");
-    expect(planning.map((s) => s.no)).toEqual(["10", "11", "12", "13", "15", "16", "17", "18", "19"]);
+    expect(planning.map((s) => s.no)).toEqual(["10", "11", "12", "13", "15", "33", "16", "17", "18", "19"]);   // 33 Talep karşılama Malzeme planı'nın altında (K-216)
     expect(planning.every((s) => !s.parent && !s.requiresWorkspace && /^\/planlama\/[a-z-]+$/.test(s.path))).toBe(true);
     expect(SCREENS.some((s) => s.path === "/planlama/gantt")).toBe(false);
   });

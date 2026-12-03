@@ -15,6 +15,7 @@ import {
   valueLabel, valueName,
 } from "./pivotModel";
 import { RuleDialog } from "./RuleDialog";
+import { SettingsAside } from "../ui/SettingsAside";
 import { RuledValue } from "./RuleIcon";
 import { cellStyle, describeCondition, newRuleId } from "./rules";
 import type { CalculatedValue, FormatRule, ListColumn, RelatedCatalog, RelationHeading } from "./types";
@@ -244,7 +245,7 @@ export function PivotPanel({ pivot, columns, baseColumns, relations, usedFields,
   );
 
   return (
-    <aside className="sc-chart-panel sc-pivot-panel" aria-label={T.settings}>
+    <SettingsAside label={T.settings} className="sc-pivot-panel">
       <div className="sc-pivot-panel-head">
         <span>{T.settings}</span>
         <button type="button" className="sc-tool-btn" aria-label={T.closePanel} title={T.closePanel} onClick={onClose}><X aria-hidden="true" /></button>
@@ -363,6 +364,6 @@ export function PivotPanel({ pivot, columns, baseColumns, relations, usedFields,
                       }} />
         );
       })()}
-    </aside>
+    </SettingsAside>
   );
 }

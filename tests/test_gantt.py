@@ -106,8 +106,10 @@ def test_links_standard_and_configs(api):
     assert set(info) == {"sources", "standard"}                                                  # hazır görünümler görünüm listesinde (K-213)
     assert info["standard"] == product_gantt("isi-haritasi")                                   # senaryonun eşikleri varsayılan kademelerde
     assert list(presets.PRESETS)[:9] == ["isi-haritasi", "kaynak-grubu", "doluluk", "ek-mesaili-doluluk", "standart", "detayli", "darbogazlar", "saat", "donem-ozeti"]
-    assert list(presets.PRESETS)[9:] == ["stok-gantt", "stok", "malzeme-standart", "malzeme-detayli", "eksikler", "stok-grafigi", "malzeme-donem-ozeti",
-                                         "tek-seviye", "agac"]                               # Malzeme planı (K-214; test_material_plan)
+    assert list(presets.PRESETS)[9:18] == ["stok-gantt", "stok", "malzeme-standart", "malzeme-detayli", "eksikler", "stok-grafigi", "malzeme-donem-ozeti",
+                                           "tek-seviye", "agac"]                             # Malzeme planı (K-214; test_material_plan)
+    assert list(presets.PRESETS)[18:] == ["karsilama-gantt", "karsilama", "talep-siparis-standart", "talep-tahmin-standart", "talep-musteri-standart",
+                                          "talep-proje-standart", "karsilama-detayi", "talep-agac", "talep-tek-seviye"]   # Talep karşılama (K-216)
     row_fields = set(BY_NAME["master-resource-group"].fields)
     for name, preset in presets.PRESETS.items():
         if preset.list != "master-resource-group":

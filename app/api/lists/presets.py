@@ -253,6 +253,81 @@ def _tree(_ctx: PresetContext) -> dict:
     return _list_view(["MaterialCode", "Level", *_PEG_COLUMNS], tree="ust-bag")
 
 
+# --- Talep karşılama (8.4, K-216) ------------------------------------------------------------------------------------------------------------
+DM_ROW_LIST, DEMAND_LIST, FULFILLMENT_LIST = "plan-demand-material", "plan-planned-demand", "plan-demand-fulfillment"
+CUSTOMER_LIST, PROJECT_LIST = "plan-demand-customer", "plan-demand-project"
+FULFILLMENT_MAP_SCOPE, ORDER_SCOPE, FORECAST_SCOPE = "karsilama-haritasi", "talep-siparis", "talep-tahmin"
+CUSTOMER_SCOPE, PROJECT_SCOPE, FULFILLMENT_SCOPE, DEMAND_PEGGING_SCOPE = "talep-musteri", "talep-proje", "karsilama-detayi", "talep-pegging"
+_FULFILL_TIP = ["OnTimeFulfilled", "LateFulfilled", "DueDemand", "RemainingDemand", "LateDemand", "Demand"]
+
+
+def fulfillment_rules() -> dict:
+    """Karşılama haritasının renkleri (K-216; sırayla ilk tutan): karşılanmayan talep kiremit · geciken karşılama ya da sonra karşılanacak talep hardal ·
+    talep ya da erken karşılama yeşil. Talep ve karşılama yoksa kutu çizilmez (eksende "Boş kutuyu çizme")."""
+    return {"type": "rules", "color": color("lead-100"), "rules": [
+        g._rule("RemainingDemand", "gt", 0, "status-over"),
+        g._rule("LateFulfilled", "gt", 0, "status-risk"),
+        g._rule("LateDemand", "gt", 0, "status-risk"),
+        g._rule("DueDemand", "gt", 0, "status-ok"),
+        g._rule("OnTimeFulfilled", "gt", 0, "status-ok"),
+    ]}
+
+
+def _fulfillment_map(_ctx: PresetContext) -> dict:
+    """Karşılama haritası: satır talep özeti (malzeme), kutu malzeme × dönem; kutuda Zamanında / Geciken / Talep."""
+    gantt = {"row": {"columns": [{"field": "MaterialCode", "sub": "MaterialName", "width": 15.5}]}, "panes": "stacked", "focus": [],
+             "axes": [g._axis(MP_PERIOD_LIST, height=30, info=["OnTimeFulfilled", "LateFulfilled", "DueDemand"], separator="slash", empty="hide",
+                              tip=_FULFILL_TIP, color=fulfillment_rules())]}
+    return {"v": 1, "columns": [{"field": "MaterialCode", "width": None}, {"field": "MaterialName", "width": None}], "pinned": 0, "sort": [], "filters": [],
+            "group_by": [], "aggregates": {}, "rules": [], "gantt": {**gantt, "open": True, "period": None}}
+
+
+def _badge(rid: str, field: str, values: list[str], tone: str) -> dict:
+    return {"id": rid, "field": field, "enabled": True, "condition": {"op": "in", "values": values}, "format": {"fill": color(tone), "paint": "badge"}}
+
+
+def _positive(rid: str, field: str, tone: str) -> dict:
+    return {"id": rid, "field": field, "enabled": True, "condition": {"op": "gt", "value": 0},
+            "format": {"fill": color(f"{tone}-bg"), "color": color(f"{tone}-text")}}
+
+
+def demand_rules() -> list[dict]:
+    """Talep satırlarının durum renkleri (K-216): Durum rozeti; Geciken > 0 hardal, Karşılanmayan > 0 kiremit hücre."""
+    return [_badge("karsilanmayan", "Status", ["Karşılanmayan", "Kısmen karşılanmayan"], "status-over"),
+            _badge("geciken", "Status", ["Geciken"], "status-risk"),
+            _badge("zamaninda", "Status", ["Zamanında"], "status-ok"),
+            _badge("dahil-degil", "Status", ["Plana dahil değil"], "lead-100"),
+            _positive("geciken-miktar", "LateQuantity", "status-risk"),
+            _positive("karsilanmayan-miktar", "UnmetQuantity", "status-over")]
+
+
+# Durum ve miktarlar başta: tablo ekrana sığmadığında da görünür (görsel kontrol)
+_ORDER_COLUMNS = ["OrderNo", "LineNo", "MaterialCode", "CustomerCode", "DueDate", "Status", "DemandQuantity", "FulfilledQuantity", "OnTimeQuantity", "LateQuantity",
+                  "UnmetQuantity", "OnTimePct", "DelayPeriods", "LastFulfillmentPeriod", "DuePeriod", "DemandType", "ProjectCode", "MaterialName", "Uom"]
+_FORECAST_COLUMNS = [c for c in _ORDER_COLUMNS if c not in ("OrderNo", "LineNo")]
+
+
+def _orders(_ctx: PresetContext) -> dict:
+    return _list_view(_ORDER_COLUMNS, rules=demand_rules())
+
+
+def _forecasts(_ctx: PresetContext) -> dict:
+    return _list_view(_FORECAST_COLUMNS, rules=demand_rules())
+
+
+def _owner_view(code: str, name: str) -> Callable[[PresetContext], dict]:
+    def build(_ctx: PresetContext) -> dict:
+        return _list_view([code, name, "OrderQuantity", "ForecastQuantity", "DemandQuantity", "FulfilledQuantity", "OnTimeQuantity", "LateQuantity",
+                           "UnmetQuantity", "OnTimePct", "DemandCount", "Uom"],
+                          rules=[_positive("geciken-miktar", "LateQuantity", "status-risk"), _positive("karsilanmayan-miktar", "UnmetQuantity", "status-over")])
+    return build
+
+
+def _fulfillments(_ctx: PresetContext) -> dict:
+    return _list_view(["OrderNo", "LineNo", "DemandType", "CustomerCode", "ProjectCode", "MaterialCode", "Period", "DuePeriod", "Quantity", "Uom", "Status",
+                       "DelayPeriods"], rules=[_badge("geciken", "Status", ["Geciken"], "status-risk"), _badge("zamaninda", "Status", ["Zamanında"], "status-ok")])
+
+
 PRESETS: dict[str, Preset] = {p.name: p for p in (
     # Satır listesinin Gantt standardı: Standart'tan Gantt kipine geçince (seçicide hazır görünüm yok; Planlama › Gantt ekranı K-213 ile kalktı)
     Preset("isi-haritasi", "Isı haritası", ROW_LIST, GANTT_SCOPE, heat_map("Utilization"), listed=False),
@@ -277,15 +352,29 @@ PRESETS: dict[str, Preset] = {p.name: p for p in (
     Preset("malzeme-donem-ozeti", "Dönem özeti", MP_PERIOD_LIST, MATERIAL_PERIOD_SCOPE, _material_periods),
     Preset("tek-seviye", "Tek seviye", MP_PEGGING_LIST, MATERIAL_PEGGING_SCOPE, _single_level),
     Preset("agac", "Ağaç", MP_PEGGING_LIST, MATERIAL_PEGGING_SCOPE, _tree),
+    # Talep karşılama (8.4, K-216)
+    Preset("karsilama-gantt", "Karşılama", DM_ROW_LIST, GANTT_SCOPE, _fulfillment_map, listed=False),
+    Preset("karsilama", "Karşılama", DM_ROW_LIST, FULFILLMENT_MAP_SCOPE, _fulfillment_map),
+    Preset("talep-siparis-standart", "Standart", DEMAND_LIST, ORDER_SCOPE, _orders),
+    Preset("talep-tahmin-standart", "Standart", DEMAND_LIST, FORECAST_SCOPE, _forecasts),
+    Preset("talep-musteri-standart", "Standart", CUSTOMER_LIST, CUSTOMER_SCOPE, _owner_view("CustomerCode", "CustomerName")),
+    Preset("talep-proje-standart", "Standart", PROJECT_LIST, PROJECT_SCOPE, _owner_view("ProjectCode", "ProjectName")),
+    Preset("karsilama-detayi", "Standart", FULFILLMENT_LIST, FULFILLMENT_SCOPE, _fulfillments),
+    Preset("talep-agac", "Ağaç", MP_PEGGING_LIST, DEMAND_PEGGING_SCOPE, _tree),
+    Preset("talep-tek-seviye", "Tek seviye", MP_PEGGING_LIST, DEMAND_PEGGING_SCOPE, _single_level),
 )}
 # satır listesi → Gantt standardının hazır görünümü
-GANTT_STANDARD = {ROW_LIST: "isi-haritasi", MP_ROW_LIST: "stok-gantt"}
+GANTT_STANDARD = {ROW_LIST: "isi-haritasi", MP_ROW_LIST: "stok-gantt", DM_ROW_LIST: "karsilama-gantt"}
 # kapsam → o kapsamı kullanabilen listeler (Gantt standardının `gantt` kapsamı Gantt'ı olan her satır listesindedir)
 SCOPES: dict[str, frozenset[str]] = {UTILIZATION_SCOPE: frozenset({ROW_LIST}), CAPACITY_SCOPE: frozenset({PERIOD_LIST}), SUMMARY_SCOPE: frozenset({SUMMARY_LIST}),
                                      CHART_SCOPE: frozenset({PERIOD_LIST}), PERIOD_SCOPE: frozenset({PERIOD_LIST}),
                                      STOCK_SCOPE: frozenset({MP_ROW_LIST}), MATERIAL_SCOPE: frozenset({MP_PERIOD_LIST}),
                                      MATERIAL_SUMMARY_SCOPE: frozenset({MP_ROW_LIST}), MATERIAL_CHART_SCOPE: frozenset({MP_PERIOD_LIST}),
-                                     MATERIAL_PERIOD_SCOPE: frozenset({MP_PERIOD_LIST}), MATERIAL_PEGGING_SCOPE: frozenset({MP_PEGGING_LIST})}
+                                     MATERIAL_PERIOD_SCOPE: frozenset({MP_PERIOD_LIST}), MATERIAL_PEGGING_SCOPE: frozenset({MP_PEGGING_LIST}),
+                                     FULFILLMENT_MAP_SCOPE: frozenset({DM_ROW_LIST}), ORDER_SCOPE: frozenset({DEMAND_LIST}),
+                                     FORECAST_SCOPE: frozenset({DEMAND_LIST}), CUSTOMER_SCOPE: frozenset({CUSTOMER_LIST}),
+                                     PROJECT_SCOPE: frozenset({PROJECT_LIST}), FULFILLMENT_SCOPE: frozenset({FULFILLMENT_LIST}),
+                                     DEMAND_PEGGING_SCOPE: frozenset({MP_PEGGING_LIST})}
 
 
 def listed(key: str) -> list[Preset]:

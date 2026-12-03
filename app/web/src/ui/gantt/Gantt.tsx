@@ -19,7 +19,7 @@ import { FloatingTip, type TipRow, TipTable, useDelayedTip } from "../Tooltip";
 import {
   type AxisLayout, boxKey, colorOf, type Columns, fillRatio, fitZoom, type GanttAxis, type GanttBox, type GanttConfig, type GanttPeriod, type GanttRange,
   type GanttRow, headerRem, iconsOf, inRange, layoutBoxes, legendOf, type LegendItem, periodHeader, placeBox, type PlacedBox, placeRow, PX,
-  ROW_COLUMN_MAX, ROW_COLUMN_MIN, type RowPlace, textOn, timeAxis, type TimeAxis, valueColors, WEIGHTS,
+  ROW_COLUMN_MAX, ROW_COLUMN_MIN, type RowPlace, SEPARATORS, textOn, timeAxis, type TimeAxis, valueColors, WEIGHTS,
 } from "./ganttModel";
 
 const T = tr.gantt;
@@ -125,9 +125,9 @@ const RowView = memo(function RowView({ place, geos, prepared, time, picked, foc
         const focus = focusOf?.(g.axis, box) ?? null;
         const drag = dragOf?.(g.axis, box);
         const label = [...p.axis.tip.map((f) => { const c = p.columns.get(f); return c ? `${c.label}: ${formatCell(c, box.values[f], box.values as Row)}` : ""; }).filter(Boolean),
-          ...parts.map((x) => x.text)].join(" · ") || T.box;
+          parts.map((x) => x.text).join(SEPARATORS[p.axis.separator])].filter(Boolean).join(" · ") || T.box;
         const ratio = fillRatio(p.axis, box);
-        const text = parts.map((x, i) => <span key={x.field} style={{ fontWeight: x.weight }}>{i > 0 ? " · " : ""}{x.text}</span>);
+        const text = parts.map((x, i) => <span key={x.field} style={{ fontWeight: x.weight }}>{i > 0 ? SEPARATORS[p.axis.separator] : ""}{x.text}</span>);
         const on = picked?.has(g.key) ?? false;
         return (
           <button key={g.key} type="button" data-box={g.key} aria-label={label} aria-pressed={on}
@@ -331,7 +331,7 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
           if (!inView(bx, bw)) continue;
           const fill = p.axis.look === "fill" && p.axis.fill !== null;
           boxes.push({ x: bx, y: y + (g.top * px) / PX, w: bw, h: (g.height * px) / PX, color: colorOf(p.axis, box, p.columns, p.byValue),
-                       text: boxParts(p.axis, box, p.columns).map((t) => t.text).join(" · "), fill: fill ? { ratio: fillRatio(p.axis, box), vertical: g.stretch } : null,
+                       text: boxParts(p.axis, box, p.columns).map((t) => t.text).join(SEPARATORS[p.axis.separator]), fill: fill ? { ratio: fillRatio(p.axis, box), vertical: g.stretch } : null,
                        dim: focusOf?.(g.axis, box) === "off" });
         }
       });

@@ -381,8 +381,8 @@ def test_pegging_chain(api, db_engine, world):
     child = root["left"][0]
     again = post(api, "/api/plan-flow", start={"kind": "transaction", "id": int(child["ref"].split(":")[1].split(",")[0])}, depth=3)["root"]
     assert (again["main"], again["type"], again["no"], again["material"]["id"]) == (child["main"], child["type"], child["no"], child["material"]["id"])
-    one = post(api, "/api/plan-flow", start={"kind": "supply", "id": supply}, depth=1)["root"]
-    assert all("left" not in n for n in one["left"])
+    one = post(api, "/api/plan-flow", start={"kind": "supply", "id": supply})["root"]   # varsayılan: her yönde 1 seviye (K-215)
+    assert one["left"] and all("left" not in n for n in one["left"]) and all("right" not in n for n in one.get("right", []))
     assert post(api, "/api/plan-flow", start={"kind": "pegging", "id": pegging})["root"]["role"] == "supply"
     if transfer:
         post(api, "/api/plan-flow", 404, start={"kind": "transaction", "id": transfer})

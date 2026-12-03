@@ -1,8 +1,8 @@
 // Pegging zinciri penceresi (K-214 madde 10 ve 14; docs/12 "Akış çizimi standardı"): kayıttan açılan tam pencere (Üretim akışı gibi; ✕ ya da Esc
 // kapatır, alttaki ekran olduğu gibi kalır). Başlangıç kaydının belgesi ortada (nane); solda onun peg edildiği ihtiyaçların sahipleri kök talebe
 // kadar, sağda ona peg edilen tedarikler (üretimde bileşenlerinin tedarikleri). Oklar tedarikten ihtiyaca; okun üstünde pegging miktarı ve birimi.
-// Kutular belgedir: ana başlık Tür · Malzeme, alt başlık No · miktar; renk malzeme seviyesine göre. Açılışta başlangıçtan her iki yönde 3 seviye açık
-// (sunucu açar), daha derinde + ile seviye seviye (`/api/plan-flow/expand`). Aynı belge iki yolda iki kutudur (düğümün kimliği yoludur). Bir dalda
+// Kutular belgedir: ana başlık Tür · Malzeme, alt başlık No · miktar; renk malzeme seviyesine göre. Açılışta başlangıçtan her iki yönde 1 seviye açık
+// (bir alt, bir üst; sunucu açar; K-215), daha derinde + ile seviye seviye (`/api/plan-flow/expand`). Aynı belge iki yolda iki kutudur (düğümün kimliği yoludur). Bir dalda
 // 20'den çok belge varsa ilk 20 ve "+N belge". Kutunun ipucu kaydın türüne göre ipucu tablosu (sunucunun `details`'i). Kutuya çift tık (Enter)
 // zinciri o kayıttan sıfırdan kurar (ortak kural). Başlıkta − · + · Sığdır · %100 · PNG; alt satırda renk açıklaması ve Kapat.
 import { Download, Scan, ZoomIn, ZoomOut } from "lucide-react";
@@ -12,6 +12,7 @@ import { ApiError, emitNotice, postJson, saveBlob } from "../api/client";
 import { formatDate, formatNumber } from "../format";
 import { tr } from "../i18n/tr";
 import { useShell } from "../shell/ShellContext";
+import { useRowMenu } from "../table/rowMenu";
 import { Alert, Dialog } from "../ui";
 import type { TipRow } from "../ui/Tooltip";
 import { type FlowApi, FlowDiagram, ZOOM_STEPS } from "../ui/flow/FlowDiagram";
@@ -23,7 +24,8 @@ export const FIRST = 20;
 export const STEP = 200;
 export const BOX_WIDTH = 19;   // rem: "Satın alma siparişi · SAT-003" sığsın (Üretim akışında 13)
 
-export type ChainStart = { kind: "transaction" | "supply" | "pegging"; id: number };
+/** Zincirin başlangıcı (docs/08): hareket, tedarik planı kaydı, pegging satırı ya da Talep karşılama satırı (`demand`, K-216). */
+export type ChainStart = { kind: "transaction" | "supply" | "pegging" | "demand"; id: number };
 /** İpucu satırı (sunucu, docs/08): tarih ISO metni ya da listesi; sayı birimiyle. */
 export interface ChainDetail { key: string; label: string; value: string | number | boolean | string[]; type: "text" | "number" | "date" | "bool"; uom?: string }
 export interface ChainNode {
@@ -35,9 +37,16 @@ export interface ChainNode {
   has_left?: boolean; has_right?: boolean; left?: ChainNode[]; right?: ChainNode[];
 }
 
+/** Pegging satırının menüsü (K-216 madde 11 c, docs/12): `plan-pegging` satırları hangi ekranda gösterilirse gösterilsin sağ tık menüsünde
+ * "Pegging zincirini göster"; zincir o bağdan açılır. */
+export function usePeggingMenu(onChain: (start: ChainStart) => void) {
+  return useRowMenu((r) => tr.materialPlan.rowActions(String(r.SupplyDocumentNo ?? r.SupplyMovementType ?? "")),
+                    (r) => [{ label: tr.materialPlan.chainShow, onClick: () => onChain({ kind: "pegging", id: Number(r.Id) }) }]);
+}
+
 export const peggingChainApi = {
   build: (scenarioId: number | undefined, start: ChainStart, signal?: AbortSignal) =>
-    postJson<{ root: ChainNode }>("/api/plan-flow", { scenario_id: scenarioId, start, depth: 3 }, signal),
+    postJson<{ root: ChainNode }>("/api/plan-flow", { scenario_id: scenarioId, start, depth: 1 }, signal),
   expand: (scenarioId: number | undefined, ref: string, side: FlowSide) =>
     postJson<{ children: ChainNode[] }>("/api/plan-flow/expand", { scenario_id: scenarioId, ref, side }),
   exportLog: (no: string) => postJson<{ file_name: string }>("/api/plan-flow/export-log", { no }),

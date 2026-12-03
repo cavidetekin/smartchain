@@ -241,7 +241,7 @@
 .sc-pivot { flex: 1 1 0; min-width: 0; overflow: auto; }
 .sc-pivot.is-stale { opacity: 0.55; }
 .sc-pivot--empty { display: flex; align-items: center; justify-content: center; padding: var(--space-5); }
-.sc-pivot-wrap.is-narrow .sc-pivot-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: min(23.0769rem, 92%); box-shadow: var(--shadow-popover); }
+.sc-pivot-wrap.is-narrow .sc-pivot-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: min(var(--panel-w), 92%); max-width: none; box-shadow: var(--shadow-popover); }
 .sc-pivot-panel-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line);
   font-weight: var(--fw-medium); }
 .sc-pivot-chip { cursor: default; }
@@ -274,6 +274,15 @@
 .sc-pivot-grid .is-total { font-weight: var(--fw-semibold); }
 .sc-pivot-grid tbody tr.is-total th, .sc-pivot-grid tbody tr.is-total td, .sc-pivot-grid tbody td.is-total { background: var(--lead-50); }
 .sc-pivot-grid td.is-mixed { color: var(--text-muted); }
+/* Hücre seçimi (K-215, K-216 madde 11 a): yalnız açık indigo zemin; çerçeve seçili bölgenin dış kenarında tek ince çizgi (komşusu seçili olmayan kenar).
+   Kural rengi olan hücrede zemin kuralın, kenar çizgisi kalır. */
+.sc-pivot-grid tbody td.is-picked { --pk-t: 0rem; --pk-b: 0rem; --pk-l: 0rem; --pk-r: 0rem; background: var(--indigo-50);
+  box-shadow: inset 0 var(--pk-t) 0 var(--indigo-500), inset 0 calc(-1 * var(--pk-b)) 0 var(--indigo-500), inset var(--pk-l) 0 0 var(--indigo-500), inset calc(-1 * var(--pk-r)) 0 0 var(--indigo-500); }
+.sc-pivot-grid tbody td.is-picked.is-pk-t { --pk-t: 1px; }
+.sc-pivot-grid tbody td.is-picked.is-pk-b { --pk-b: 1px; }
+.sc-pivot-grid tbody td.is-picked.is-pk-l { --pk-l: 1px; }
+.sc-pivot-grid tbody td.is-picked.is-pk-r { --pk-r: 1px; }
+.sc-pivot-grid tbody th.sc-pivot-rowkey.is-picked { background: var(--indigo-50); box-shadow: inset 2px 0 0 var(--indigo-500); }
 /* vurgulu sütun (K-213; ör. detayda seçilen dönem): açık indigo zemin ve ince kenar; kural boyaması üstünde kalır */
 .sc-pivot-grid .is-pinned-last { box-shadow: inset -1px 0 0 var(--table-head-border); }
 /* Satır alanı hücrelerinin birleşmesi (K-186): hücre grubu boyunca uzanır, değer üstte ve kaydırırken başlığın altında görünür kalır
@@ -654,8 +663,13 @@
 .sc-chart-main > .sc-alert { margin-top: var(--space-1); }
 .sc-chart-splitter { flex: 0 0 var(--space-2); margin: calc(var(--table-toolbar-gap) * -0.5) 0; }
 .sc-table > .sc-table-scroll { min-height: 6.4615rem; }
-.sc-chart-panel { flex: 0 0 23.0769rem; overflow-y: auto; border-left: 1px solid var(--line); background: var(--surface); }
-.sc-chart-pane.is-narrow .sc-chart-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(23.0769rem, 92%); box-shadow: var(--shadow-popover); }
+/* Ayar paneli (K-216 madde 11 b): genişlik kullanıcının (--panel-w; varsayılan 400 px); sol kenarda genişletme tutamacı; içerik kendi içinde kayar */
+.sc-chart-panel { position: relative; display: flex; flex: 0 0 var(--panel-w, 30.7692rem); min-width: 0; max-width: 75%; overflow: hidden; border-left: 1px solid var(--line); background: var(--surface); }
+.sc-chart-panel-body { flex: 1 1 auto; min-width: 0; overflow-y: auto; }
+.sc-panel-resize { position: absolute; top: 0; bottom: 0; left: 0; z-index: 2; width: 0.4615rem; cursor: col-resize; touch-action: none; }
+.sc-panel-resize:hover, .sc-panel-resize.is-active { background: var(--indigo-300); }
+.sc-panel-resize:focus-visible { outline: none; background: var(--indigo-500); }
+.sc-chart-pane.is-narrow .sc-chart-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: min(var(--panel-w), 92%); max-width: none; box-shadow: var(--shadow-popover); }
 .sc-chart-pane.is-narrow .sc-chart-head { right: auto; left: var(--space-2); }
 .sc-chart-section { border-bottom: 1px solid var(--line); }
 .sc-chart-section h3 { margin: 0; font-size: inherit; }
@@ -1265,7 +1279,7 @@ tr.is-clickable { cursor: pointer; }
 .sc-table-replace { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; }
 /* Gantt ve ayar paneli yan yana (pivot gibi); panel çizimin sağında, ayrı kaydırılır */
 .sc-gantt-wrap { position: relative; display: flex; flex: 1 1 0; gap: var(--space-2); min-width: 0; min-height: 0; }
-.sc-gantt-panel { flex: 0 0 23.0769rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.sc-gantt-panel { border: 1px solid var(--line); border-radius: var(--radius); }
 .sc-gantt-chips { display: flex; flex-direction: column; gap: 0.1538rem; margin: 0 0 var(--space-1); padding: 0; list-style: none; }
 .sc-gantt-chips li { display: flex; align-items: center; gap: 0.1538rem; padding: 0.1538rem 0.1538rem 0.1538rem var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); }
 .sc-gantt-chip-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,5 +1,7 @@
 // Pivot ızgarası (K-183, docs/12 "Pivot standardı"): katlı sütun başlıkları, sabit satır başlıkları, sanal kaydırma. Satırlar sunucudan
 // parça parça gelir (satır sınırı yok); toplam satırları da sunucunun satırlarıdır (kayıtlardan hesaplanmış). Sütun ekseni tek seferde gelir.
+// Hücre seçimi (K-215, docs/12 Pivot "Hücre seçimi"; Gantt'taki gibi): tek tık hücreyi seçer, Ctrl + tık ekler ya da çıkarır, satır başlığı satırın
+// tamamını seçer; seçim tek satırda kalır; toplamlar seçilmez. Seçim geçicidir, pivot ayarı ya da filtre değişince temizlenir.
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Funnel } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -124,10 +126,22 @@ function WidthHandle({ label, width, remPx, onWidth, onFit }: { label: string; w
   );
 }
 
-/** Pivotta sağ tıklanan yer: alan → değer; satır başlığında sütun yok. */
-export interface PivotTarget { row: Record<string, unknown>; column: Record<string, unknown> | null }
+/** Pivotta seçim (K-215): satır alanlarının değerleri ve seçilen hücrelerin sütun alanlarının değerleri (ızgaradaki sırayla); `columns` null ise
+ *  satırın tamamı (satır başlığı ya da sütun alanı olmayan pivot). Dış düzeyin başlığında `row` yalnız o düzeye kadarki alanları taşır. */
+export interface PivotTarget { row: Record<string, unknown>; columns: Record<string, unknown>[] | null }
+/** Izgaradaki seçim: satırın anahtarı (`depth` düzeyine kadar) ve seçilen sütunların anahtarları (JSON); null satırın tamamı. */
+interface Picked { depth: number; row: string; cols: string[] | null }
+const keyOf = (values: unknown[]) => JSON.stringify(values);
 
-export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize, reloadKey, onFilter, isFiltered, onWidths, style, onMenu }: {
+/** Pivot seçiminin dönemleri (K-215; dönem tablolarında): seçilen hücrelerin Dönem'i (sütunda ya da satırda), ızgaradaki sırayla; satırın tamamı ya da
+ *  dönemsiz eksen: null (süzgeç yok). */
+export function pivotPeriods(t: PivotTarget): { label: string }[] | null {
+  const labels = t.columns === null ? (t.row.Period != null ? [t.row.Period] : []) : t.columns.map((c) => c.Period ?? t.row.Period);
+  const unique = [...new Set(labels.filter((v) => v != null).map(String))];
+  return unique.length ? unique.map((label) => ({ label })) : null;
+}
+
+export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize, reloadKey, onFilter, isFiltered, onWidths, style, onMenu, onSelect }: {
   list: string;
   /** Bilinen kolonlar (etiket için). */
   columns: ListColumn[];
@@ -142,8 +156,10 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   /** Satır başlığı kolonunun genişliği değişti (görünümle saklanır). Verilmezse genişlik ayarlanamaz. */
   onWidths?(widths: Record<string, number>): void;
   style?: CSSProperties;
-  /** Sağ tık (K-213, detayın açılması): satır başlığında satır alanlarının değerleri, hücrede satır ve sütun alanlarının değerleri. Toplamlarda yok. */
+  /** Sağ tık (K-213, K-215; detayın açılması): seçili hücrede seçim kalır, seçili olmayan yer önce seçilir; menü bütün seçimle açılır. Toplamlarda yok. */
   onMenu?(target: PivotTarget, anchor: HTMLElement): void;
+  /** Seçim değişti (tek tık, Ctrl + tık, satır başlığı; K-215). Son hücre çıkınca ya da seçim temizlenince çağrılmaz: detay olduğu gibi kalır. */
+  onSelect?(target: PivotTarget): void;
 }) {
   const { scenario, fontSize } = useShell();
   const byField = useMemo(() => new Map(columns.map((c) => [c.field, c])), [columns]);
@@ -159,6 +175,8 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   const generation = useRef(0);
   const first = useRef(true);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  useEffect(() => setPicked(null), [baseKey]);   // pivot ayarı ya da filtre değişti: seçim temizlenir
 
   useEffect(() => {
     if (!ready) return undefined;
@@ -295,17 +313,63 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   const after = items.length ? virtualizer.getTotalSize() - items[items.length - 1].end : 0;
   const totalCols = leftCols + data.columns.length * span;
 
-  const rowTarget = (row: PivotRow, upTo: number) => Object.fromEntries(data.row_fields.slice(0, upTo + 1).map((f, i) => [f.field, row.key[i]]));
-  const menuOf = (target: () => PivotTarget) => (onMenu ? (e: ReactMouseEvent<HTMLElement>) => { e.preventDefault(); onMenu(target(), e.currentTarget); } : undefined);
-  const cell = (row: PivotRow, k: number, s: number, c: PivotColumn) => {
+  // Seçim (K-215): satır anahtarı düzeyine kadar aynıysa satır seçimin içindedir; toplam satırları hiçbir zaman
+  const rowIn = (row: PivotRow, s: Picked | null) => Boolean(s && !row.total && keyOf(row.key.slice(0, s.depth + 1)) === s.row);
+  const headIn = (row: PivotRow, j: number) => Boolean(picked && picked.cols === null && picked.depth === j && rowIn(row, picked));
+  const cellIn = (row: PivotRow, c: PivotColumn) => !c.total && rowIn(row, picked) && (picked!.cols === null || picked!.cols.includes(keyOf(c.key)));
+  // Seçili bölgenin dış kenarı (K-216 madde 11 a): komşusu seçili olmayan kenarda ince çizgi; bir dönemin değer satırları tek kutu, yan yana dönemler tek blok
+  const pickedAt = (d: number, s: number) => {
+    const r = d >= 0 && s >= 0 && s < data.columns.length ? rowAt(d) : undefined;
+    return Boolean(r && cellIn(r, data.columns[s]));
+  };
+  const edges = (d: number, k: number, s: number) => {
+    const first = valuesOnRows ? k === 0 : true;
+    const last = valuesOnRows ? k === per - 1 : true;
+    const left = valuesOnRows ? true : k === 0;
+    const right = valuesOnRows ? true : k === V - 1;
+    return `${first && !pickedAt(d - 1, s) ? " is-pk-t" : ""}${last && !pickedAt(d + 1, s) ? " is-pk-b" : ""}`
+      + `${left && !pickedAt(d, s - 1) ? " is-pk-l" : ""}${right && !pickedAt(d, s + 1) ? " is-pk-r" : ""}`;
+  };
+  const targetOf = (s: Picked): PivotTarget => {
+    const values = JSON.parse(s.row) as unknown[];
+    return {
+      row: Object.fromEntries(data.row_fields.slice(0, s.depth + 1).map((f, i) => [f.field, values[i]])),
+      columns: s.cols === null ? null : data.columns.filter((c) => !c.total && s.cols!.includes(keyOf(c.key)))
+        .map((c) => Object.fromEntries(data.column_fields.map((f, i) => [f.field, c.key[i]]))),
+    };
+  };
+  const apply = (next: Picked) => { setPicked(next); onSelect?.(targetOf(next)); return next; };
+  const leaves = () => data.columns.filter((c) => !c.total).map((c) => keyOf(c.key));
+  const pickCell = (row: PivotRow, c: PivotColumn, toggle: boolean): Picked | null => {
+    const leaf = keyOf(row.key.slice(0, R));
+    if (C === 0) return apply({ depth: R - 1, row: leaf, cols: null });   // sütun alanı yok: hücre satırın tamamıdır
+    const key = keyOf(c.key);
+    if (toggle && picked && picked.depth === R - 1 && picked.row === leaf) {
+      const now = picked.cols ?? leaves();
+      const cols = now.includes(key) ? now.filter((x) => x !== key) : [...now, key];
+      if (!cols.length) { setPicked(null); return null; }   // son hücre de çıktı: seçim yok, detay olduğu gibi kalır
+      return apply({ depth: R - 1, row: leaf, cols });
+    }
+    return apply({ depth: R - 1, row: leaf, cols: [key] });   // başka satır ya da düz tık: seçim buraya taşınır
+  };
+  const pickRow = (row: PivotRow, j: number) => apply({ depth: j, row: keyOf(row.key.slice(0, j + 1)), cols: null });
+  const menuAt = (e: ReactMouseEvent<HTMLElement>, choose: () => Picked | null) => {
+    e.preventDefault();
+    const next = choose();
+    if (next && onMenu) onMenu(targetOf(next), e.currentTarget);
+  };
+  const toggleKey = (e: ReactMouseEvent) => e.ctrlKey || e.metaKey;
+  const cell = (row: PivotRow, d: number, k: number, s: number, c: PivotColumn) => {
     const value: PivotCell = row.cells[k]?.[s] ?? null;
     const mixed = typeof value === "object" && value !== null && "mixed" in value;
     const hit = row.formats?.[String(k)]?.[s];
     const format = hit == null ? undefined : ruleFormats[k]?.[hit];
     const own = rowFormats[k];
     return (
-      <td key={`${s}-${k}`} className={`sc-num${row.total || c.total ? " is-total" : ""}${mixed ? " is-mixed" : ""}${starts[s] && (valuesOnRows || k === 0) ? " is-group-start" : ""}${format ? " is-ruled" : ""}${own ? " is-formatted" : ""}`}
-          onContextMenu={row.total || c.total ? undefined : menuOf(() => ({ row: rowTarget(row, data.row_fields.length - 1), column: Object.fromEntries(data.column_fields.map((f, i) => [f.field, c.key[i]])) }))}
+      <td key={`${s}-${k}`} className={`sc-num${row.total || c.total ? " is-total" : ""}${mixed ? " is-mixed" : ""}${starts[s] && (valuesOnRows || k === 0) ? " is-group-start" : ""}${format ? " is-ruled" : ""}${own ? " is-formatted" : ""}${cellIn(row, c) ? ` is-picked${edges(d, k, s)}` : ""}`}
+          aria-selected={row.total || c.total ? undefined : cellIn(row, c)}
+          onClick={row.total || c.total ? undefined : (e) => { pickCell(row, c, toggleKey(e)); }}
+          onContextMenu={row.total || c.total ? undefined : (e) => menuAt(e, () => (cellIn(row, c) ? picked : pickCell(row, c, false)))}
           title={mixed ? tr.table.mixedUnits : undefined} style={format || own ? { ...own, ...(format ? cellStyle(format) : {}) } : undefined}>
         <RuledValue format={format} numeric>{formatPivotCell(value, data.values[k], overrides[k])}</RuledValue>
       </td>
@@ -394,20 +458,23 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
                   }
                   return (
                     <th key={f.field} scope="row" rowSpan={rows > 1 ? rows : undefined}
-                        className={`sc-pivot-rowkey is-pinned${!valuesOnRows && j === R - 1 ? " is-pinned-last" : ""}`}
+                        className={`sc-pivot-rowkey is-pinned${!valuesOnRows && j === R - 1 ? " is-pinned-last" : ""}${headIn(row, j) ? " is-picked" : ""}`}
                         style={{ left: `${leftRem(j)}rem` }} title={text || undefined}
-                        onContextMenu={row.total ? undefined : menuOf(() => ({ row: rowTarget(row, j), column: null }))}>
+                        onClick={row.total ? undefined : () => { pickRow(row, j); }}
+                        onContextMenu={row.total ? undefined : (e) => menuAt(e, () => (headIn(row, j) ? picked : pickRow(row, j)))}>
                       <span className="sc-pivot-rowkey-text" style={{ top: `${headerRem}rem` }}>{text}</span>
                     </th>
                   );
                 })}
                 {valuesOnRows && (
                   <th scope="row" className={`sc-pivot-rowkey sc-pivot-value is-pinned is-pinned-last${rowFormats[k] ? " is-formatted" : ""}`}
-                      style={{ left: `${leftRem(R)}rem`, ...rowFormats[k] }} title={labels[k]}>
+                      style={{ left: `${leftRem(R)}rem`, ...rowFormats[k] }} title={labels[k]}
+                      onClick={row.total ? undefined : () => { pickRow(row, R - 1); }}
+                      onContextMenu={row.total ? undefined : (e) => menuAt(e, () => (headIn(row, R - 1) ? picked : pickRow(row, R - 1)))}>
                     <span className="sc-pivot-rowkey-text">{labels[k]}</span>
                   </th>
                 )}
-                {data.columns.flatMap((c, s) => (valuesOnRows ? [cell(row, k, s, c)] : data.values.map((_, kk) => cell(row, kk, s, c))))}
+                {data.columns.flatMap((c, s) => (valuesOnRows ? [cell(row, d, k, s, c)] : data.values.map((_, kk) => cell(row, d, kk, s, c))))}
               </tr>
             );
           })}

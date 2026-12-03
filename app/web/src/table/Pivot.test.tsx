@@ -319,6 +319,65 @@ describe("pivot görünümü (K-183)", () => {
     expect(rows[3][2]).toBe("1,500");                                            // birimin ondalığı (3)
   });
 
+  it("hücre seçimi (K-215): tek tık seçer, Ctrl + tık ekler ya da çıkarır, başka satır seçimi taşır; satır başlığı satırın tamamı; toplamlar seçilmez", async () => {
+    await open(viewWith({ ...PIVOT, totals: { rows: true, columns: true, subtotals: true } }));
+    await within(await screen.findByRole("table", { name: "Pivot" }, { timeout: 5000 })).findByText("MUS-A toplamı");
+    const trs = () => [...grid().querySelectorAll("tbody tr")] as HTMLElement[];
+    const tds = (i: number) => [...trs()[i].querySelectorAll("td")] as HTMLElement[];
+    const picked = () => grid().querySelectorAll("td.is-picked").length;
+    fireEvent.click(tds(0)[0]);                          // Kas: hücrenin iki değer sütunu birlikte
+    expect(picked()).toBe(2);
+    expect(tds(0)[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(tds(0)[2], { ctrlKey: true });       // Ara eklenir
+    expect(picked()).toBe(4);
+    fireEvent.click(tds(0)[4]);                          // Toplam sütunu seçilmez
+    expect(picked()).toBe(4);
+    fireEvent.click(tds(0)[0], { metaKey: true });       // ⌘ + tık çıkarır
+    expect(picked()).toBe(2);
+    expect(tds(0)[2]).toHaveClass("is-picked");
+    fireEvent.click(tds(1)[0], { ctrlKey: true });       // başka satır: seçim oraya taşınır
+    expect(picked()).toBe(2);
+    expect(tds(1)[0]).toHaveClass("is-picked");
+    fireEvent.click(tds(2)[0]);                          // ara toplam satırı seçilmez
+    expect(tds(1)[0]).toHaveClass("is-picked");
+    expect(tds(2)[0]).not.toHaveAttribute("aria-selected");
+    fireEvent.click(tds(1)[0], { ctrlKey: true });       // son hücre de çıkınca seçim yok
+    expect(picked()).toBe(0);
+    const heads = within(trs()[0]).getAllByRole("rowheader");
+    fireEvent.click(heads[0]);                           // dış düzey (MUS-A): grubun bütün satırları, toplamlar hariç
+    expect(picked()).toBe(8);
+    expect(heads[0]).toHaveClass("is-picked");
+    fireEvent.click(heads[1]);                           // MAM-001: satırın bütün dönemleri
+    expect(picked()).toBe(4);
+    expect(heads[1]).toHaveClass("is-picked");
+    expect(heads[0]).not.toHaveClass("is-picked");
+  });
+
+  it("seçimin çizimi (K-216 madde 11 a): yalnız zemin; ince çizgi seçili bölgenin dış kenarında, yan yana dönemler ve satırlar tek blok", async () => {
+    await open(viewWith({ ...PIVOT, totals: { rows: true, columns: true, subtotals: true } }));
+    await within(await screen.findByRole("table", { name: "Pivot" }, { timeout: 5000 })).findByText("MUS-A toplamı");
+    const trs = () => [...grid().querySelectorAll("tbody tr")] as HTMLElement[];
+    const tds = (i: number) => [...trs()[i].querySelectorAll("td")] as HTMLElement[];
+    const edges = (td: HTMLElement) => ["t", "b", "l", "r"].filter((e) => td.classList.contains(`is-pk-${e}`)).join("");
+    fireEvent.click(tds(0)[0]);
+    fireEvent.click(tds(0)[2], { ctrlKey: true });       // Kas + Ara: dört değer hücresi tek blok
+    expect(tds(0).slice(0, 4).map(edges)).toEqual(["tbl", "tb", "tb", "tbr"]);
+    fireEvent.click(within(trs()[0]).getAllByRole("rowheader")[0]);   // MUS-A: iki satır üst üste tek blok
+    expect(tds(0).slice(0, 4).map(edges)).toEqual(["tl", "t", "t", "tr"]);
+    expect(tds(1).slice(0, 4).map(edges)).toEqual(["bl", "b", "b", "br"]);
+  });
+
+  it("seçimin çizimi, değerler satırda: bir dönemin değer satırları tek kutu", async () => {
+    await open(viewWith({ ...PIVOT, values_on: "rows" }));
+    await within(await screen.findByRole("table", { name: "Pivot" }, { timeout: 5000 })).findByText("MUS-A");
+    const trs = () => [...grid().querySelectorAll("tbody tr")] as HTMLElement[];
+    const tds = (i: number) => [...trs()[i].querySelectorAll("td")] as HTMLElement[];
+    const edges = (td: HTMLElement) => ["t", "b", "l", "r"].filter((e) => td.classList.contains(`is-pk-${e}`)).join("");
+    fireEvent.click(tds(0)[0]);                          // Kas: iki değer satırı birlikte
+    expect([edges(tds(0)[0]), edges(tds(1)[0])]).toEqual(["tlr", "blr"]);
+    expect(tds(0)[1]).not.toHaveClass("is-picked");
+  });
+
   it("değerlerin yeri, toplamlar ve sıralama panelden; değer ayarında hesaplama ve ağırlık alanı", async () => {
     const { user, last } = await open(viewWith(PIVOT));
     await within(await screen.findByRole("table", { name: "Pivot" }, { timeout: 5000 })).findByText("MUS-A");

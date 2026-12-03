@@ -12,14 +12,14 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { tr } from "../i18n/tr";
 import { useShell } from "../shell/ShellContext";
 import { DataTable } from "../table/DataTable";
-import type { PivotTarget } from "../table/PivotGrid";
+import { pivotPeriods, type PivotTarget } from "../table/PivotGrid";
 import { useRowMenu } from "../table/rowMenu";
 import { listApi, type ListFilter, type Row } from "../table/types";
 import { type DetailTab, MasterDetail, OverflowTabs } from "../ui";
 import { MenuActions, RowPopMenu } from "../ui/PopMenu";
 import { ganttApi } from "../ui/gantt/GanttView";
 import { type GanttSelection, GanttWorkspace } from "../ui/gantt/GanttWorkspace";
-import { type ChainStart, PeggingChain } from "./PeggingChain";
+import { type ChainStart, PeggingChain, usePeggingMenu } from "./PeggingChain";
 
 const T = tr.materialPlan;
 const ROW_LIST = "plan-material-summary";
@@ -96,8 +96,7 @@ export function MaterialPlan() {
   };
   const fromPivot = (t: PivotTarget) => {
     const m = materials.byCode.get(String(t.row.MaterialCode ?? ""));
-    const period = t.column?.Period ?? t.row.Period;
-    return m ? ofMaterial(Number(m.Id), period != null ? [{ label: String(period) }] : null) : null;
+    return m ? ofMaterial(Number(m.Id), pivotPeriods(t)) : null;
   };
   const fromRow = (r: Row) => ofMaterial(Number(r.MaterialId ?? r.Id));
   const summaryMenu = useRowMenu((r) => T.rowActions(String(r.MaterialCode ?? "")), (r) => [{ label: T.detailShow, onClick: () => open(fromRow(r)) }]);
@@ -105,8 +104,7 @@ export function MaterialPlan() {
   const movementMenu = useRowMenu((r) => T.rowActions(String(r.DocumentNo ?? r.MovementType ?? "")),
                                   (r) => (r.MainMovement === "Transfer" ? [] : [{ label: T.chainShow, onClick: () => showChain({ kind: "transaction", id: Number(r.Id) }) }]));
   const supplyMenu = useRowMenu((r) => T.rowActions(String(r.SupplyNo ?? "")), (r) => [{ label: T.chainShow, onClick: () => showChain({ kind: "supply", id: Number(r.Id) }) }]);
-  const peggingMenu = useRowMenu((r) => T.rowActions(String(r.SupplyDocumentNo ?? r.SupplyMovementType ?? "")),
-                                 (r) => [{ label: T.chainShow, onClick: () => showChain({ kind: "pegging", id: Number(r.Id) }) }]);
+  const peggingMenu = usePeggingMenu(showChain);
 
   const lead = <OverflowTabs<Tab> label={T.sections} value={tab} options={TABS} onChange={setTab} />;
   const master = tab === "stock"
@@ -114,7 +112,8 @@ export function MaterialPlan() {
                       onDetail={(p) => open(fromGantt(p))} onPick={(p) => { if (pick) open(fromGantt(p)); }} />
     : tab === "status"
       ? <DataTable key="status" list={PERIOD_LIST} viewScope="malzeme-durumu" toolbarLead={lead}
-                   pivotMenu={(t, anchor) => { const p = fromPivot(t); if (p) setMenu({ target: p, anchor }); }} />
+                   pivotMenu={(t, anchor) => { const p = fromPivot(t); if (p) setMenu({ target: p, anchor }); }}
+                   pivotSelect={(t) => { if (pick) open(fromPivot(t)); }} />
       : (
         <>
           <DataTable key="summary" list={ROW_LIST} viewScope="malzeme-ozet" toolbarLead={lead} rowMenu={summaryMenu.rowMenu}

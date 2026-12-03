@@ -5,13 +5,23 @@ import { describe, expect, it } from "vitest";
 
 import { tokenColor } from "../palette";
 import {
-  axisFields, colorOf, CYCLE, fillRatio, fitZoom, focusField, ganttKey, headerRem, iconsOf, inRange, layoutBoxes, legendOf, matches, newAxis, normalizeGantt,
-  periodHeader, placeBox, placeRow, presetOf, relativeRange, timeAxis, valueColors,
+  axisFields, colorOf, CYCLE, emptyBox, fillRatio, fitZoom, focusField, ganttKey, headerRem, iconsOf, inRange, layoutBoxes, legendOf, matches, newAxis, normalizeGantt,
+  periodHeader, placeBox, placeRow, presetOf, relativeRange, SEPARATORS, timeAxis, valueColors,
 } from "./ganttModel";
 import { CL, CL_BOXES, CL_COLUMNS, COLUMNS, GP, GP_BOXES, GROUP, HEAT, PERIODS, SOURCES, SPAN_BOX } from "./testGantt";
 
 const tone = (name: string) => tokenColor(name);
 const util = COLUMNS[GP].get("Utilization")!;
+
+describe("kutu bilgisi ayracı ve boş kutu (K-216)", () => {
+  it("ayraç · ya da /; eski ayar varsayılanla (·, boş kutu çizilir); boş kutu: kutu bilgisi alanlarının hepsi boş ya da 0", () => {
+    const axis = normalizeGantt({ ...HEAT, row: HEAT.row, axes: [{ ...HEAT.axes[0], info: ["A", "B"] }] }).axes[0];
+    expect([axis.separator, axis.empty, SEPARATORS.slash]).toEqual(["dot", "show", " / "]);
+    expect(emptyBox(axis, { A: 0, B: null })).toBe(true);
+    expect(emptyBox(axis, { A: 0, B: 3 })).toBe(false);
+    expect(emptyBox({ ...axis, info: [] }, {})).toBe(false);
+  });
+});
 
 describe("koşullar", () => {
   it("sayıda koşul ekranda yazan yuvarlanmış değere uygulanır (yüzde, alanın ondalığıyla)", () => {

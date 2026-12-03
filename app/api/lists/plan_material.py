@@ -77,7 +77,8 @@ _MP_ORDER = ("OpeningStock", "Stock", "QualityStock", "TotalSupply", "PurchaseOr
              "SubcontractSupply", "TotalRequirement", "Demand", "FirmOrderDemand", "QuoteDemand", "OnHoldDemand", "ForecastDemand", "ProductionRequirement",
              "WorkOrderRequirement", "ProductionPlanRequirement", "ClosingStock", "SafetyStock", "SafetyStockShortfall", "RemainingRequirement",
              "RemainingDemand", "RemainingFirmOrder", "RemainingQuote", "RemainingOnHold", "RemainingForecast", "RemainingProductionRequirement",
-             "RemainingWorkOrder", "RemainingProductionPlan", "LateDemand", "CumulativeLateDemand", "HasShortage", "LeadTimeDays", "WithinLeadTime")
+             "RemainingWorkOrder", "RemainingProductionPlan", "LateDemand", "CumulativeLateDemand", "OnTimeFulfilled", "LateFulfilled", "DueDemand",
+             "HasShortage", "LeadTimeDays", "WithinLeadTime")
 assert set(_MP_ORDER) == set(_MP_VALUES)
 _MP_TYPES = {**_MP_MASTER, **PERIOD_TYPES, **{c: _MP_VALUES[c] for c in _MP_ORDER}, "PeriodKey": sa.Unicode(10)}
 MP_LABELS = {
@@ -93,6 +94,7 @@ MP_LABELS = {
     "RemainingOnHold": "Kalan ihtiyaç · Beklemedeki sipariş", "RemainingForecast": "Kalan ihtiyaç · Tahmin",
     "RemainingProductionRequirement": "Kalan ihtiyaç · Üretim ihtiyacı", "RemainingWorkOrder": "Kalan ihtiyaç · Üretim siparişi",
     "RemainingProductionPlan": "Kalan ihtiyaç · Üretim planı", "LateDemand": "Geciken talep", "CumulativeLateDemand": "Birikimli geciken talep",
+    "OnTimeFulfilled": "Zamanında karşılanan", "LateFulfilled": "Geciken karşılanan", "DueDemand": "Vadesi gelen talep",
     "HasShortage": "Eksik", "LeadTimeDays": "Temin süresi (gün)", "WithinLeadTime": "Temin süresi içinde", "PeriodKey": "Dönem anahtarı",
     "MaterialId": "Malzeme (kayıt)"}
 MP_NOTES = {
@@ -113,6 +115,9 @@ MP_NOTES = {
     "RemainingProductionRequirement": "Üretim ihtiyacı hareketinin miktarı − peg edilen, hareketin döneminde",
     "LateDemand": "Vadesi bu dönemde olup sonra karşılanan miktar",
     "CumulativeLateDemand": "Vadesi bu dönemde ya da önce olan, dönem sonuna kadar karşılanmamış miktar (karşılanmayan dahil)",
+    "OnTimeFulfilled": "Bu dönemde karşılanan, vadesi bu dönem ya da sonra olan talep (vadesinde ya da erken; K-216)",
+    "LateFulfilled": "Bu dönemde karşılanan, vadesi daha önceki bir dönemde olan talep (K-216)",
+    "DueDemand": "Vadesi bu dönemde olan plana dahil talebin miktarı (K-216)",
     "HasShortage": "Dönem sonu stok < 0 ya da Kalan ihtiyaç > 0",
     "LeadTimeDays": "Satın alınan malzemede seçilen tedarikçinin sabit tedarik süresi + mal kabul süresi; üretilen malzemede boş",
     "WithinLeadTime": "Dönem başı ≤ bugün + temin süresi; süre boşsa boş"}
@@ -366,7 +371,7 @@ _PG_TYPES = {"Id": sa.BigInteger(), "MaterialId": sa.BigInteger(), "ConsumingMat
              "DemandMovementType": sa.Unicode(30), "DemandDocumentNo": sa.Unicode(30), "DemandPeriod": sa.Date(), "DemandPeriodStart": sa.Date(),
              "Quantity": D, "Uom": sa.Unicode(10), "ConsumingMaterialCode": sa.Unicode(50), "RootDemandType": sa.Unicode(20), "RootOrderNo": sa.Unicode(30),
              "RootLineNo": sa.Integer(), "IsFromGeneral": sa.Boolean(), "SupplyAllocationKey": sa.Unicode(60), "DemandAllocationKey": sa.Unicode(60),
-             "SideKeys": sa.Unicode(80)}
+             "SideKeys": sa.Unicode(80), "PlannedDemandId": sa.BigInteger()}
 TREE_DEPTH = 12   # kök bağ en çok bu kadar üst seviyeden aranır (pegging seviyeleri ürün ağacının derinliği kadardır)
 
 
@@ -386,7 +391,7 @@ SELECT g.Id, g.MaterialId, g.ConsumingMaterialId, g.SupplyTransactionId, g.Deman
        cm.Code AS ConsumingMaterialCode, g.RootDemandType, g.RootOrderNo, g.RootLineNo, g.IsFromGeneral, g.SupplyAllocationKey, g.DemandAllocationKey,
        N'|' + CAST(g.MaterialId AS nvarchar(20)) + N'@' + ISNULL({_key('g.SupplyPeriodStart')}, N'') + N'|'
            + CASE WHEN g.ConsumingMaterialId IS NULL THEN N'' ELSE CAST(g.ConsumingMaterialId AS nvarchar(20)) + N'@' + ISNULL({_key('g.DemandPeriodStart')}, N'') + N'|' END
-           AS SideKeys
+           AS SideKeys, g.PlannedDemandId
 FROM planning.Pegging g
 {ups}
 LEFT JOIN core.Material m ON m.Id = g.MaterialId AND {_valid('m', version)}
@@ -409,7 +414,7 @@ PLAN_PEGGING = ListDefinition(
                      "ConsumingMaterialCode", "RootOrderNo", "IsFromGeneral"),
     default_sort=(("SupplyPeriodStart", "asc"), ("SupplyDocumentNo", "asc"), ("DemandPeriodStart", "asc"), ("PeggingId", "asc")),
     # PeggingId liste süzgeci: ağaç kipi süzgece uymayan ataları `in` ile okur (K-214, docs/08 "Ağaç çiftleri")
-    server_values=frozenset({"PeggingId", "LocationCode", "MaterialCode", "SupplyMainMovement", "SupplyMovementType", "DemandMainMovement",
+    server_values=frozenset({"PeggingId", "PlannedDemandId", "LocationCode", "MaterialCode", "SupplyMainMovement", "SupplyMovementType", "DemandMainMovement",
                              "DemandMovementType", "Uom", "ConsumingMaterialCode", "RootDemandType"}),
     title="Pegging", file_slug="pegging", function=PLAN_FUNCTION,
     unit_field="Uom", unit_decimals=frozenset({"Quantity"}),
@@ -424,14 +429,14 @@ PLAN_PEGGING = ListDefinition(
             "ConsumingMaterialCode": "Kullanan malzeme", "RootDemandType": "Kök talep türü", "RootOrderNo": "Kök talep", "RootLineNo": "Kök sipariş satırı",
             "IsFromGeneral": "Genelden", "SupplyAllocationKey": "Tedarik alokasyon anahtarı", "DemandAllocationKey": "İhtiyaç alokasyon anahtarı",
             "SideKeys": "Taraf anahtarı", "MaterialId": "Malzeme (kayıt)", "ConsumingMaterialId": "Kullanan malzeme (kayıt)",
-            "SupplyTransactionId": "Tedarik hareketi", "DemandTransactionId": "İhtiyaç hareketi"},
+            "SupplyTransactionId": "Tedarik hareketi", "DemandTransactionId": "İhtiyaç hareketi", "PlannedDemandId": "Kök talep (kayıt)"},
     notes={"PeggingId": "Bağın kimliği", "ParentPeggingId": "Bir üst seviyedeki bağ", "RootPeggingId": "Zincirin en üstündeki, kök talebe bağlanan bağ",
            "Level": "0 = nihai ürünün talebi", "SupplyPeriod": "Tedarik döneminin başlangıç tarihi", "DemandPeriod": "İhtiyaç döneminin başlangıç tarihi", "ConsumingMaterialCode": "İhtiyacı doğuran (bu malzemeyi kullanan) malzeme; nihai talepte boş"},
     values={"SupplyMainMovement": list(_g.c.SupplyMainMovement.info["values"]), "SupplyMovementType": list(_g.c.SupplyMovementType.info["values"]),
             "DemandMainMovement": list(_g.c.DemandMainMovement.info["values"]), "DemandMovementType": list(_g.c.DemandMovementType.info["values"]),
             "RootDemandType": list(_g.c.RootDemandType.info["values"])},
     key_fields=("Id", "MaterialId"),
-    filter_only=("MaterialId", "ConsumingMaterialId", "SideKeys", "SupplyTransactionId", "DemandTransactionId"),
+    filter_only=("MaterialId", "ConsumingMaterialId", "SideKeys", "SupplyTransactionId", "DemandTransactionId", "PlannedDemandId"),   # kök talep: K-216
     related_table=relations.register_links("plan:pegging", (("MaterialId", "Malzeme"),)),
     trees=PEGGING_TREES,
 )

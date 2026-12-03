@@ -14,6 +14,8 @@ Tanımlar (K-214 madde 2):
   ihtiyacında hareketin kendisi (miktar − peg edilen; hareketin dönemine).
 - Geciken talep (t): vadesi t'de, t'den sonra karşılanan. Birikimli geciken talep (t): vadesi t ya da önce, t sonuna kadar karşılanmamış.
 - Temin süresi ve Temin süresi içinde burada tutulmaz: bugüne bağlıdır, okurken hesaplanır (`lead_times`).
+- Talep karşılama (K-216): Zamanında karşılanan (t) karşılama dönemi t, vade dönemi t ya da sonra; Geciken karşılanan (t) karşılama dönemi t, vade dönemi
+  önce; Vadesi gelen talep (t) vade dönemi t. Karşılanmayan talep ayrı kolon değildir: Kalan ihtiyaç · Talep.
 """
 import json
 import logging
@@ -31,7 +33,7 @@ from . import movements as mv
 
 log = logging.getLogger("smartchain.planning")
 CACHE_NAME = "material-period"
-CODE_VERSION = 1      # hesap değişince artırılır: önbellek düşürülüp yeniden kurulur
+CODE_VERSION = 2      # hesap değişince artırılır: önbellek düşürülüp yeniden kurulur (2: talep karşılama kolonları, K-216)
 DEMAND_TYPES = tuple(cat.DEMAND_TYPES)   # Kesin sipariş · Teklif · Beklemedeki sipariş · Tahmin
 
 # cache.MaterialPeriod'un değer kolonları (docs/02 sırası)
@@ -39,7 +41,8 @@ VALUES = ("OpeningStock", "Stock", "QualityStock", "PurchaseOrderSupply", "Purch
           "SubcontractSupply", "TotalSupply", "FirmOrderDemand", "QuoteDemand", "OnHoldDemand", "ForecastDemand", "Demand", "WorkOrderRequirement",
           "ProductionPlanRequirement", "ProductionRequirement", "TotalRequirement", "ClosingStock", "SafetyStock", "SafetyStockShortfall",
           "RemainingFirmOrder", "RemainingQuote", "RemainingOnHold", "RemainingForecast", "RemainingDemand", "RemainingWorkOrder",
-          "RemainingProductionPlan", "RemainingProductionRequirement", "RemainingRequirement", "LateDemand", "CumulativeLateDemand", "HasShortage")
+          "RemainingProductionPlan", "RemainingProductionRequirement", "RemainingRequirement", "LateDemand", "CumulativeLateDemand", "HasShortage",
+          "OnTimeFulfilled", "LateFulfilled", "DueDemand")
 _DEMAND_COLS = ("FirmOrderDemand", "QuoteDemand", "OnHoldDemand", "ForecastDemand")
 _REMAINING_COLS = ("RemainingFirmOrder", "RemainingQuote", "RemainingOnHold", "RemainingForecast")
 
@@ -127,6 +130,9 @@ ful AS (   -- karşılamalar, talebin vade dönemiyle
 late AS (
     SELECT LocationId, MaterialId, due AS ps, SUM(CASE WHEN fp > due THEN Quantity ELSE 0 END) AS LateDemand FROM ful GROUP BY LocationId, MaterialId, due),
 dueq AS (SELECT LocationId, MaterialId, due AS ps, SUM(DemandQuantity) AS q FROM #MpDemand GROUP BY LocationId, MaterialId, due),
+-- karşılama döneminde: vadesinde ya da erken (karşılama dönemi ≤ vade dönemi) ve geciken (K-216)
+fq AS (SELECT LocationId, MaterialId, fp AS ps, SUM(CASE WHEN fp <= due THEN Quantity ELSE 0 END) AS OnTimeFulfilled,
+              SUM(CASE WHEN fp > due THEN Quantity ELSE 0 END) AS LateFulfilled FROM ful GROUP BY LocationId, MaterialId, fp),
 -- karşılanmış sayılan dönem: vade ve karşılama döneminin geç olanı (birikimli gecikme t'de, vadesi ≤ t ve karşılaması ≤ t olanı düşer)
 fulq AS (SELECT LocationId, MaterialId, CASE WHEN fp > due THEN fp ELSE due END AS ps, SUM(Quantity) AS q FROM ful
          GROUP BY LocationId, MaterialId, CASE WHEN fp > due THEN fp ELSE due END),
@@ -140,14 +146,16 @@ flat AS (
            ISNULL(tx.WorkOrderRequirement, 0) AS WorkOrderRequirement, ISNULL(tx.ProductionPlanRequirement, 0) AS ProductionPlanRequirement,
            {", ".join(f"ISNULL(rem.{c}, 0) AS {c}" for c in _REMAINING_COLS)},
            ISNULL(tx.RemainingWorkOrder, 0) AS RemainingWorkOrder, ISNULL(tx.RemainingProductionPlan, 0) AS RemainingProductionPlan,
-           ISNULL(late.LateDemand, 0) AS LateDemand, ISNULL(dueq.q, 0) AS DueQ, ISNULL(fulq.q, 0) AS FulQ
+           ISNULL(late.LateDemand, 0) AS LateDemand, ISNULL(dueq.q, 0) AS DueQ, ISNULL(fulq.q, 0) AS FulQ,
+           ISNULL(fq.OnTimeFulfilled, 0) AS OnTimeFulfilled, ISNULL(fq.LateFulfilled, 0) AS LateFulfilled
     FROM grid g
     LEFT JOIN tx ON tx.LocationId = g.LocationId AND tx.MaterialId = g.MaterialId AND tx.ps = g.[start]
     LEFT JOIN sp ON sp.LocationId = g.LocationId AND sp.MaterialId = g.MaterialId AND sp.ps = g.[start]
     LEFT JOIN rem ON rem.LocationId = g.LocationId AND rem.MaterialId = g.MaterialId AND rem.ps = g.[start]
     LEFT JOIN late ON late.LocationId = g.LocationId AND late.MaterialId = g.MaterialId AND late.ps = g.[start]
     LEFT JOIN dueq ON dueq.LocationId = g.LocationId AND dueq.MaterialId = g.MaterialId AND dueq.ps = g.[start]
-    LEFT JOIN fulq ON fulq.LocationId = g.LocationId AND fulq.MaterialId = g.MaterialId AND fulq.ps = g.[start]),
+    LEFT JOIN fulq ON fulq.LocationId = g.LocationId AND fulq.MaterialId = g.MaterialId AND fulq.ps = g.[start]
+    LEFT JOIN fq ON fq.LocationId = g.LocationId AND fq.MaterialId = g.MaterialId AND fq.ps = g.[start]),
 sums AS (
     SELECT f.*,
            f.PurchaseOrderSupply + f.PurchasePlanSupply + f.WorkOrderSupply + f.ProductionPlanSupply AS TotalSupply,
@@ -170,7 +178,8 @@ SELECT :run, r.LocationId, r.MaterialId, r.PeriodStart, r.PeriodEnd, COALESCE(r.
        CASE WHEN r.SafetyStock > r.ClosingStock THEN r.SafetyStock - r.ClosingStock ELSE 0 END,
        {", ".join(f"r.{c}" for c in _REMAINING_COLS)}, r.RemainingDemand, r.RemainingWorkOrder, r.RemainingProductionPlan,
        r.RemainingProductionRequirement, r.RemainingRequirement, r.LateDemand, CASE WHEN r.CumLate > 0 THEN r.CumLate ELSE 0 END,
-       CASE WHEN r.ClosingStock < 0 OR r.RemainingRequirement > 0 THEN 1 ELSE 0 END
+       CASE WHEN r.ClosingStock < 0 OR r.RemainingRequirement > 0 THEN 1 ELSE 0 END,
+       r.OnTimeFulfilled, r.LateFulfilled, r.DueQ
 FROM bal r;
 """
 

@@ -18,7 +18,7 @@ read = require(PLAN_FUNCTION, Access.READ)
 
 class Start(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["transaction", "supply", "pegging"]
+    kind: Literal["transaction", "supply", "pegging", "demand"]   # demand: Talep karşılama satırı (K-216)
     id: int
 
 
@@ -26,7 +26,7 @@ class FlowRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario_id: int | None = None
     start: Start
-    depth: int = Field(default=3, ge=1, le=6)
+    depth: int = Field(default=1, ge=1, le=6)   # açılışta her yönde 1 seviye, derini + ile (K-215)
 
 
 class ExpandRequest(BaseModel):

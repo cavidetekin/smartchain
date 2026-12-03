@@ -28,7 +28,7 @@ export const COLUMNS: Record<string, Columns> = { [GP]: toMap(GP_COLUMNS), [CL]:
 const rule = (op: "gt" | "lt" | "empty", value: number | undefined, tone: string) =>
   ({ field: "Utilization", condition: { op, ...(value === undefined ? {} : { value }) }, color: tokenColor(tone) });
 const axis = (source: string, over: Partial<GanttAxis>): GanttAxis => ({
-  source, start: "PeriodStart", end: null, look: "box", fill: null, height: 20, stack: "below", info: [], weights: {}, tip: [],
+  source, start: "PeriodStart", end: null, look: "box", fill: null, height: 20, stack: "below", info: [], weights: {}, separator: "dot", empty: "show", tip: [],
   color: { type: "single", color: tokenColor("indigo-500") }, icons: [], drag: false, pane: 1, width: 2, ...over,
 });
 const GP_TIP = ["Capacity", "Overtime", "Load", "Utilization", "UtilizationWithOvertime", "FreeCapacity", "Overload"];

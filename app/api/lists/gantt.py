@@ -15,9 +15,10 @@ from .definition import ListDefinition, columns
 
 GROUP_PERIOD = "plan-resource-group-period"
 CAPACITY_LOAD = "plan-capacity-load"
-ROW_LISTS = ("master-resource-group", "plan-material-summary")   # Gantt'ın satır tablosu olabilen listeler
+ROW_LISTS = ("master-resource-group", "plan-material-summary", "plan-demand-material")   # Gantt'ın satır tablosu olabilen listeler
 # satır listesi → kutu kaynakları yalnız bunlar (otomatik bağların süzgeci; Stok haritası yalnız malzemenin plan listeleri, K-214)
-ONLY_SOURCES: dict[str, tuple[str, ...]] = {"plan-material-summary": ("plan-material-period", "plan-material-transaction", "plan-planned-supply")}
+ONLY_SOURCES: dict[str, tuple[str, ...]] = {"plan-material-summary": ("plan-material-period", "plan-material-transaction", "plan-planned-supply"),
+                                            "plan-demand-material": ("plan-material-period", "plan-demand-fulfillment")}   # Karşılama haritası (K-216)
 # satır listesi → ((kutu kaynağı, bağ alanı), …): doğrudan bağı olmayan özel ilişkiler (8.4'te eklenir)
 SPECIAL_LINKS: dict[str, tuple[tuple[str, str], ...]] = {}
 DATE_TYPES = ("date", "datetime")
@@ -99,7 +100,7 @@ def _rule(field: str, op: str, value, tone: str) -> dict:
 
 def _axis(source: str, **over) -> dict:
     base = {"source": source, "start": "PeriodStart", "end": "PeriodEnd", "look": "box", "fill": None, "height": 20, "stack": "below", "info": [],
-            "weights": {}, "tip": [], "color": {"type": "single", "color": color("indigo-500")}, "icons": [], "drag": False, "pane": 1, "width": 2}
+            "weights": {}, "separator": "dot", "empty": "show", "tip": [], "color": {"type": "single", "color": color("indigo-500")}, "icons": [], "drag": False, "pane": 1, "width": 2}
     return {**base, **over}
 
 

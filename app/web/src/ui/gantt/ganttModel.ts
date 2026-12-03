@@ -19,6 +19,9 @@ export type GanttColor =
 /** İkon koşulu; renk paletten (boşsa ikonun kendi rengi). */
 export interface GanttIcon { icon: RuleIcon; field: string; condition: RuleCondition; color?: string | null }
 export type GanttWeight = "bold" | "normal" | "light";
+export type GanttSeparator = "dot" | "slash";
+/** Kutu bilgisi alanları arasındaki ayraç (K-216). */
+export const SEPARATORS: Record<GanttSeparator, string> = { dot: " · ", slash: " / " };
 /** Yazı kalınlığı: pakete gömülü kalınlıklar 400 · 500 · 600 (Instrument Sans'ın 300'ü yok); "Normal" kutu yazısının olağan kalınlığıdır. */
 export const WEIGHTS: Record<GanttWeight, number> = { bold: 600, normal: 500, light: 400 };
 
@@ -40,6 +43,10 @@ export interface GanttAxis {
   info: string[];
   /** Kutu bilgisindeki alanın yazı kalınlığı (yoksa Normal). */
   weights: Record<string, GanttWeight>;
+  /** Kutu bilgisi ayracı: " · " ya da " / " (K-216). */
+  separator: GanttSeparator;
+  /** hide: kutu bilgisi alanlarının hepsi boş ya da 0 olan kutu çizilmez (K-216). */
+  empty: "show" | "hide";
   tip: string[];
   color: GanttColor;
   icons: GanttIcon[];
@@ -82,7 +89,7 @@ const axisDefaults = (a: Partial<GanttAxis> & { date?: string; weight?: GanttWei
   const info = rest.info ?? [];
   const weights = rest.weights ?? (weight && weight !== "normal" ? Object.fromEntries(info.map((f) => [f, weight])) : {});
   return {
-    source: "", look: "box", fill: null, height: 20, stack: "below", tip: [],
+    source: "", look: "box", fill: null, height: 20, stack: "below", separator: "dot", empty: "show", tip: [],
     color: { type: "single", color: tokenColor("indigo-500") }, icons: [], drag: false, pane: 1, width: 2,
     ...rest, start: rest.start || date || "", end: rest.end ?? null, info, weights: { ...weights },
   };
@@ -109,6 +116,11 @@ export function presetOf(g: GanttViewConfig): GanttConfig {
 export const ganttKey = (g: GanttConfig | GanttViewConfig | null | undefined) => (g ? JSON.stringify(normalizeGantt(g as unknown as RawGantt)) : "null");
 
 export interface GanttDateField { field: string; label: string }
+
+/** "Boş kutuyu çizme" (K-216): kutu bilgisi alanlarının hepsi boş ya da 0. Kutu bilgisi yoksa boş sayılmaz. */
+export function emptyBox(axis: GanttAxis, values: Record<string, unknown>): boolean {
+  return axis.info.length > 0 && axis.info.every((f) => { const v = values[f]; return v === null || v === undefined || v === "" || Number(v) === 0; });
+}
 
 /** Yeni kutu ekseni: kaynağın ilk tarihi Başlangıç, ikincisi Bitiş; ilk metin alanı kutu bilgisi ve ipucu; bir sonraki bölmede. */
 export function newAxis(source: string, columns: readonly ListColumn[], dates: readonly GanttDateField[], pane: number): GanttAxis {

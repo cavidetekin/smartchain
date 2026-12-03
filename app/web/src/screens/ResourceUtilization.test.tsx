@@ -212,6 +212,35 @@ describe("Kaynak doluluk", () => {
     expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem");
   });
 
+  it("pivot hücre seçimi (K-215): tek tık seçer, detay kapalıyken açılmaz; Ctrl + tık dönem ekler ya da çıkarır; başka satır detayı geçirir; satır başlığı süzgeçsiz", async () => {
+    const { user, sent } = await openScreen();
+    await user.click(tab("Kapasite doluluk"));
+    await screen.findByRole("table", { name: "Pivot" });
+    const rowOf = (code: string) => within(grid()).getAllByRole("row").find((r) => r.textContent?.startsWith(code))!;
+    const picked = () => grid().querySelectorAll("td.is-picked").length;
+    const [h48, h49] = within(rowOf("ISL5")).getAllByRole("cell");
+    await user.click(h48);
+    expect(picked()).toBe(3);                            // değerler satırda: hücrenin üç değer satırı
+    expect(detail()).toBeNull();                         // detay kapalıyken tek tık açmaz
+    fireEvent.click(h49, { ctrlKey: true });
+    expect(picked()).toBe(6);
+    await showDetail(user, h49);                         // seçili hücreye sağ tık seçimi korur
+    expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · 2 dönem");
+    await waitFor(() => expect(sent.some((s) => s.url.startsWith(`/api/${GP}/query`) && JSON.stringify(s.body.filters).includes('"values":["H48 2026","H49 2026"]'))).toBe(true));
+    fireEvent.click(h48, { ctrlKey: true });             // çıkarır
+    await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · H49 2026"));
+    fireEvent.click(within(rowOf("CG-MON")).getAllByRole("cell")[0], { ctrlKey: true });   // başka satır: seçim ve detay oraya geçer
+    expect(picked()).toBe(3);
+    await waitFor(() => expect(detail()).toHaveAccessibleName("CG-MON · Montaj · H48 2026"));
+    const head = within(rowOf("CG-MON")).getAllByRole("rowheader")[0];
+    await user.click(head);                              // satırın tamamı: dönemsiz
+    await waitFor(() => expect(detail()).toHaveAccessibleName("CG-MON · Montaj"));
+    expect(head).toHaveClass("is-picked");
+    expect(picked()).toBe(6);
+    await user.click(detailTab("Planlı işler"));
+    await waitFor(() => expect(last(sent, `/api/${CL}/query`)!.body.filters).toEqual([{ field: "ResourceGroupId", op: "eq", value: 2 }]));
+  });
+
   it("Dönem özeti: grubun pivotu hazır görünümle; seçilen dönem vurgulanmaz; Grafik'te grafik seçimi çipi yok", async () => {
     const { user, sent } = await openScreen();
     await user.click(tab("Kapasite doluluk"));

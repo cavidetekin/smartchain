@@ -33,6 +33,11 @@ function write(key: string, value: unknown): void {
   }
 }
 
+/** Ayar panelinin genişliği (K-216 madde 11 b): rem; varsayılan 400 px, 300–720 px (13 px'te). Bütün ayar panellerinde ortak, kullanıcı başına. */
+export const PANEL_DEFAULT_REM = 30.7692;
+export const PANEL_MIN_REM = 23.0769;
+export const PANEL_MAX_REM = 55.3846;
+
 export const FONT_SIZES = [12, 13, 14, 16] as const;
 export type FontSize = (typeof FONT_SIZES)[number];
 export const DEFAULT_FONT_SIZE: FontSize = 13;
@@ -68,6 +73,12 @@ export function userPrefs(userId: number) {
     setMultiSelect: (list: string, on: boolean) => write(key(`multiSelect.${list}`), on),
     dataScreen: (id: string): DataScreenPrefs => read<DataScreenPrefs>(key(id), { tab: null, tables: {} }),
     setDataScreen: (id: string, value: DataScreenPrefs) => write(key(id), value),
+    /** Ayar panelinin genişliği (grafik, pivot, Gantt; K-216 madde 11 b). */
+    panelWidth: (): number => {
+      const w = read<unknown>(key("panelWidth"), null);
+      return typeof w === "number" && w >= PANEL_MIN_REM && w <= PANEL_MAX_REM ? w : PANEL_DEFAULT_REM;
+    },
+    setPanelWidth: (rem: number) => write(key("panelWidth"), rem),
   };
 }
 

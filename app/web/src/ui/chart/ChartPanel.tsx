@@ -9,6 +9,7 @@ import { tr } from "../../i18n/tr";
 import { SwitchCell } from "../../table/CellEditors";
 import type { ListColumn } from "../../table/types";
 import { ColorPicker } from "../ColorPicker";
+import { SettingsAside } from "../SettingsAside";
 import { NumberField, Segment, SelectField, TextField } from "../fields";
 import {
   type AxisSide, type BarMode, type BarWidth, BUCKETS, CATEGORY_LIMITS, type ChartBucket, type ChartConfig, type ChartFn, type ChartKind, type ChartSeries, colorFields,
@@ -147,7 +148,7 @@ export function ChartPanel({ chart, columns, onChange }: { chart: ChartConfig; c
     id: nextId("r", chart.ref_lines.map((r) => r.id)), kind: "avg", value: null, series: chart.series[0].id, name: "", color: null, show_name: true, show_value: true }] });
 
   return (
-    <aside className="sc-chart-panel" aria-label={T.settings}>
+    <SettingsAside label={T.settings}>
       <Section title={T.sections.data} {...section("data")}>
         <SelectField label={T.kind} value={chart.kind} tip={kindTip} onChange={(k) => onChange(withKind(chart, k as ChartKind, columns))}
                      options={KINDS.map((k) => ({ value: k, label: T.kinds[k],
@@ -280,6 +281,6 @@ export function ChartPanel({ chart, columns, onChange }: { chart: ChartConfig; c
                                    options={[{ value: "top", label: T.positions.top }, { value: "bottom", label: T.positions.bottom }, { value: "right", label: T.positions.right }]} />
         )}
       </Section>
-    </aside>
+    </SettingsAside>
   );
 }
