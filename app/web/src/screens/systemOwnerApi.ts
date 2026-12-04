@@ -9,6 +9,8 @@ export interface FieldDetail {
   description: string | null;
   is_additional: boolean;
   field_class: string;
+  /** Tür (K-221): Veri · Sistem · Hesaplanan. */
+  field_kind: string;
   manual_overrides: boolean | null;
   editable_in_workspace: boolean;
   is_required: boolean | null;

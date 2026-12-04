@@ -43,8 +43,8 @@ export const GROUPS: Group[] = [
   { id: "yonetim", icon: Settings },
 ];
 
-// Çalışmanın ekranları Çalışma'yla (43) birlikte görünür.
-// K-207: çalışma katmanı kalktı; ekranlar kilitsizdir, seçili senaryonun planını gösterir ve doğrudan Planlama'nın altındadır
+// K-207: çalışma katmanı kalktı; ekranlar kilitsizdir, seçili senaryonun planını gösterir ve doğrudan Planlama'nın altındadır.
+// Plan okuma ekranları 43 okumayla (K-216; End user da görür, docs/06 istisnası); müdahale ve yayın ekranları kendi fonksiyonuyla (End user görmez).
 const W = { group: "planlama" as const, fn: 43 };
 
 export const SCREENS: Screen[] = [
@@ -55,11 +55,11 @@ export const SCREENS: Screen[] = [
   // 09 Çalışma menüde yok (K-207): Çalışma katmanı kalktı; planlama ekranları doğrudan Planlama'nın altında
   { ...W, no: "10", name: "Kaynak doluluk", path: "/planlama/kaynak-doluluk", step: "8.2", icon: Gauge,
     description: "Kaynak grubu × dönem doluluğu: ısı haritası, kapasite doluluk, özet; detaya iniş." },
-  { ...W, no: "11", name: "Ürün bazlı planlama", path: "/planlama/urun-bazli", step: "8.7", icon: Package,
+  { ...W, fn: 50, no: "11", name: "Ürün bazlı planlama", path: "/planlama/urun-bazli", step: "8.7", icon: Package,
     description: "Ürün × dönem: talep, üretim, stok projeksiyonu, kümülatif eksik." },
-  { ...W, no: "12", name: "Kaynak bazlı planlama", path: "/planlama/kaynak-bazli", step: "8.8", icon: Factory,
+  { ...W, fn: 52, no: "12", name: "Kaynak bazlı planlama", path: "/planlama/kaynak-bazli", step: "8.8", icon: Factory,
     description: "Kaynak × dönem: yükü taşıma, alternatif kaynağa ya da fasona aktarma." },
-  { ...W, no: "13", name: "Sipariş bazlı planlama", path: "/planlama/siparis-bazli", step: "8.9",
+  { ...W, fn: 56, no: "13", name: "Sipariş bazlı planlama", path: "/planlama/siparis-bazli", step: "8.9",
     icon: ClipboardList, description: "Sipariş satırları, planlanan tarih, gecikme ve nedeni; öncelik ve hedef tarih." },
   // 14 Gantt ekran olarak kalktı (K-213 madde 10): Gantt her listenin görünüm kipidir (Kaynak doluluk › Isı haritası)
   { ...W, no: "15", name: "Malzeme planı", path: "/planlama/malzeme-plani", step: "8.3", icon: Boxes,
@@ -73,7 +73,7 @@ export const SCREENS: Screen[] = [
     description: "Talepten aşağı, arzdan yukarı ağaç; eksikliğin nedeni." },
   { ...W, no: "18", name: "Termin ve olaylar", path: "/planlama/termin-olaylar", step: "10.12",
     icon: CalendarClock, description: "Ürün, miktar ve tarihle termin sorgusu; olay senaryolarıyla etki analizi." },
-  { ...W, no: "19", name: "Yayın", path: "/planlama/yayin", step: "8.13", icon: Send,
+  { ...W, fn: 77, no: "19", name: "Yayın", path: "/planlama/yayin", step: "8.13", icon: Send,
     description: "Onaylı plan yayını; eski veri ve çakışma uyarıları." },
 
   { no: "20", fn: 83, name: "Uyarılar", path: "/takip/uyarilar", group: "takip", step: "9.2", icon: TriangleAlert,

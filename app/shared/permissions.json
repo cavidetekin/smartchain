@@ -266,6 +266,32 @@
         "Key user": "full",
         "End user": "read"
       }
+    },
+    {
+      "key": "K4",
+      "letter": "K",
+      "name": "Sekme yönetimi",
+      "first": 104,
+      "last": 104,
+      "levels": {
+        "System owner": "full",
+        "Admin": "none",
+        "Key user": "none",
+        "End user": "none"
+      }
+    },
+    {
+      "key": "K5",
+      "letter": "K",
+      "name": "Pano, hesaplanan alan, özet kart",
+      "first": 105,
+      "last": 107,
+      "levels": {
+        "System owner": "full",
+        "Admin": "full",
+        "Key user": "read",
+        "End user": "read"
+      }
     }
   ],
   "functions": [
@@ -739,7 +765,7 @@
         "System owner": "full",
         "Admin": "full",
         "Key user": "full",
-        "End user": "none"
+        "End user": "read"
       }
     },
     {
@@ -1401,12 +1427,57 @@
         "Key user": "full",
         "End user": "read"
       }
+    },
+    {
+      "no": 104,
+      "name": "Sekme yönetimi",
+      "group": "K",
+      "levels": {
+        "System owner": "full",
+        "Admin": "none",
+        "Key user": "none",
+        "End user": "none"
+      }
+    },
+    {
+      "no": 105,
+      "name": "Pano düzenleme",
+      "group": "K",
+      "levels": {
+        "System owner": "full",
+        "Admin": "full",
+        "Key user": "read",
+        "End user": "read"
+      }
+    },
+    {
+      "no": 106,
+      "name": "Hesaplanan alan",
+      "group": "K",
+      "levels": {
+        "System owner": "full",
+        "Admin": "full",
+        "Key user": "read",
+        "End user": "read"
+      }
+    },
+    {
+      "no": 107,
+      "name": "Özet kart yönetimi",
+      "group": "K",
+      "levels": {
+        "System owner": "full",
+        "Admin": "full",
+        "Key user": "read",
+        "End user": "read"
+      }
     }
   ],
   "exceptions": {
     "9": "Ham veri temizliğini yalnız System owner başlatır; Admin ve Key user sonucu görür (K-156)",
     "24": "Kapasite yönetimi'ni End user görür (özet ve girişler salt okunur); girişleri Key user ve üstü yapar (K-185)",
     "25": "Öncelik yönetimi'ni End user görür; öncelik gruplarını Key user ve üstü girer (K-195)",
+    "43": "43 okuma plan ekranlarının ortak okuma yetkisidir (K-207, K-216): End user Kaynak doluluk, Malzeme planı ve Talep karşılama'yı görür; planlama fonksiyonu ve veri değişikliği yok (K-99; 8.4A demo düzeltmesi)",
     "48": "End user kendi işlerini görür: arka planda hazırlanan Excel'in bildirimi ve indirmesi (K-99)",
     "86": "Excel'e aktarma End user'ın hakkı (K-99)",
     "87": "End user yalnız kendi dışa aktarım kayıtlarını görür",

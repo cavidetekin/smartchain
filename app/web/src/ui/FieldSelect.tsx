@@ -1,7 +1,7 @@
 // Alan seçici (K-208 demo 4, docs/12): her yerde aynı açılır panel. Alan kutusuna (seçili alanın adı) ya da "+ Alan ekle" düğmesine tıklayınca altında,
 // formun üstüne binen panel açılır (Alanlar panelinin seçici kipi: arama, gruplar, ilişkili alanlar); seçince kapanır, Esc ve dışarı tık kapatır.
 // Panel ekranda sabit konumda yüzer (`useFloating`, renk seçici gibi): formu itmez, pencerenin boyu değişmez. Kullananlar: koşullu biçim ve ikon
-// penceresi, Gantt ayar paneli (kutu bilgisi, ipucu, Alana göre renk, satır sütunu), Gantt süzgeci (huni).
+// penceresi, Gantt ayar paneli (kutu bilgisi, ipucu, Alana göre renk, satır sütunu), Gantt filtresi (huni).
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 

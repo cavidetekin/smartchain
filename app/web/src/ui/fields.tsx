@@ -185,15 +185,22 @@ export function DateField({ label, help, error, required, value, onChange, ...re
 
 export function SelectField({ label, help, error, required, tip, options, value, onChange, ...rest }:
   Omit<SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange"> & FieldProps & {
-    /** disabled: seçilemeyen seçenek (nedeni alanın ipucunda, `tip`). */
-    options: { value: string; label: string; disabled?: boolean }[]; value: string; onChange(v: string): void;
+    /** disabled: seçilemeyen seçenek (nedeni alanın ipucunda, `tip`). group: seçenek grubu (optgroup; ör. sekmenin tablosu, K-223), ilk geçtiği sırayla. */
+    options: { value: string; label: string; disabled?: boolean; group?: string }[]; value: string; onChange(v: string): void;
   }) {
   const id = useId();
+  const option = (o: { value: string; label: string; disabled?: boolean }) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>;
+  const groups = [...new Set(options.map((o) => o.group).filter((g): g is string => Boolean(g)))];
   return (
     <Field {...{ label, help, error, required, tip, id }}>
       <select id={id} className="sc-input sc-select" value={value} required={required} aria-invalid={Boolean(error)}
               onChange={(e) => onChange(e.target.value)} {...rest}>
-        {options.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
+        {groups.length ? (
+          <>
+            {options.filter((o) => !o.group).map(option)}
+            {groups.map((g) => <optgroup key={g} label={g}>{options.filter((o) => o.group === g).map(option)}</optgroup>)}
+          </>
+        ) : options.map(option)}
       </select>
     </Field>
   );

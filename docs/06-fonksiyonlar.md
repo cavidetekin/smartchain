@@ -739,7 +739,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 <sub>24. Ekranlar ve fonksiyonlar · F08 · A Veri alma · Çalışma prensibi 1/2</sub>
 
 - Çekim, Excel yüklemesi, validasyon, tam ve kısmi aktarımların kim, ne zaman, hangi varlıklar, hangi sonuçla yapıldığını izlenebilir tutmak; sorun olduğunda geriye bakabilmek.
-- **Uygulama (5.4, K-156):** geçmiş yalnız aktarımları (Tam / Kısmi) listeler; çekim ve Excel partileri Veri yükleme tablosunda ve validasyon çekmecesindedir. Veri yükleme üst şeridinde "Veri aktarım geçmişi" düğmesi, sağdan çekmece: ortak tablo, en yeni üstte, varsayılan süzgeç yok; tarih, tür ve gruplar, başlatan, veri, süre, durum (Bitti / Hata), toplam yeni, güncellenen, silinen, aktarılmayan. Satıra tıklayınca Veri aktarım raporu penceresi; rapor Excel'e aktarılır. Hatayla biten aktarımda raporda hata metni. Aşağıdaki çekim, Excel, filtre varsayılanı (son 7 gün), hata raporu, ham veri ve versiyon farkı bağlantıları bu adımda yoktur.
+- **Uygulama (5.4, K-156):** geçmiş yalnız aktarımları (Tam / Kısmi) listeler; çekim ve Excel partileri Veri yükleme tablosunda ve validasyon çekmecesindedir. Veri yükleme üst şeridinde "Veri aktarım geçmişi" düğmesi, sağdan çekmece: ortak tablo, en yeni üstte, varsayılan filtre yok; tarih, tür ve gruplar, başlatan, veri, süre, durum (Bitti / Hata), toplam yeni, güncellenen, silinen, aktarılmayan. Satıra tıklayınca Veri aktarım raporu penceresi; rapor Excel'e aktarılır. Hatayla biten aktarımda raporda hata metni. Aşağıdaki çekim, Excel, filtre varsayılanı (son 7 gün), hata raporu, ham veri ve versiyon farkı bağlantıları bu adımda yoktur.
 - **Veri aktarım raporu (5.4, K-151):** tablo başına yalnız özet sayılar: yeni, değişen, kapatılan, aktarılmayan; satır satır liste ve neden listesi yok (ayrıntı validasyon çekmecesinde). İki tek satır not: eşik aşıldığı için tablo aktarılmadı (oran ve eşikle); kısmi aktarımda ana verisi aktarılmadığı için bekleyen satır sayısı. Her tablonun son aktarım zamanı (tam / kısmi) ve staging'de aktarılmamış yeni veri olup olmadığı. Özet kayıtlar temizlikte silinmez (09).
 
 #### NASIL ÇALIŞIR
@@ -871,7 +871,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 
 - Kaynak, malzeme, ürün ağacı, rota, tedarikçi, müşteri, proje, takvim ve vardiya ana verisini tek düzende, arama ve filtreyle görüntülemek; her değeri kaynağıyla birlikte göstermek.
 
-- **Uygulama (6.1, K-168, K-169):** uygulandı. Yalnız aktarılan veri, salt okunur; sekmeler Malzeme · Ürün ağacı ve rota · Kaynak · Tedarikçi ve müşteri · Lokasyon ve birim (Proje İşlem verisi'nde, 102), çok tablolu sekmede araç çubuğunun başında tablo seçimi. Tablo tam genişlik ("liste solda, detay sağda" yerine); detay kartı yok. Takvim Kapasite yönetimi'nde (7.9, K-167). Standart görünümde aktarılan bütün alanlar açık, sığmayan kolonlarda tablo yana kayar; Aktif süzgeci yok, Aktif kolonu gizli (Lokasyon'da açık) (K-169).
+- **Uygulama (6.1, K-168, K-169):** uygulandı. Yalnız aktarılan veri, salt okunur; sekmeler Malzeme · Ürün ağacı ve rota · Kaynak · Tedarikçi ve müşteri · Lokasyon ve birim (Proje İşlem verisi'nde, 102), çok tablolu sekmede araç çubuğunun başında tablo seçimi. Tablo tam genişlik ("liste solda, detay sağda" yerine); detay kartı yok. Takvim Kapasite yönetimi'nde (7.9, K-167). Standart görünümde aktarılan bütün alanlar açık, sığmayan kolonlarda tablo yana kayar; Aktif filtresi yok, Aktif kolonu gizli (Lokasyon'da açık) (K-169).
 - **Uygulama (7.5, K-180):** planlama birimi kaynak grubudur. Kaynak sekmesi: Kaynak · Kaynak grubu · Kaynak grup eşleşmesi. Kaynak'ta kimlik, ham tip (yalnız bilgi), üretim yeri, kalan fazla mesai ve geçici kapasite alanları (salt okunur; 7.9'da kalkar); tip bayrakları, Kritik, Kapasite birimi ve Fasoncu Kaynak grubu'nda. Kaynak grup eşleşmesi tarihsizdir, ek alan taşır. Rota ve Üretim siparişi operasyonu'nda kaynak kolonu yoktur, Kaynak grubu zorunludur; tüketimler grubun kapasite biriminin ondalığıyla. İlişkili kayıtlar: Kaynak → Kaynak grup eşleşmesi; Kaynak grubu → Kaynak grup eşleşmesi, Rota, Üretim siparişi operasyonu; Tedarikçi → Malzeme tedarikçisi, Fason kaynak grubu. Vardiya kavramı kalktı.
 - **İlişkili alanlar (7.6, K-182; uygulandı):** her tabloda, satırın bağlı olduğu kaydın alanları Alanlar panelinden kolon olarak eklenebilir (ör. Kaynak grup eşleşmesinde "Kaynak grubu · Kritik"); salt okunur, veri kopyalanmaz. Kayıt kartındaki "İlişkili kayıtlar" (K-173) ayrı özelliktir: orada çok karşılıklı ilişkiler tablo olarak açılır.
 
@@ -1603,7 +1603,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
   - Kim: Yok say ve Yok saymayı kaldır: Key user ve üstü (21 yazma); Kural oluştur: Veri kurallarını düzenleyebilenler (16 yazma); End user listeyi ve kartı görür
   - Nereden: Veri kalitesi ekranında satırın ⋯ menüsü ve sağ tık; çoklu seçimde "Seçili n satır" grubu
 - **01:** "Detay": detay kartı açılır (Kayıt; Yüksek sekmesinde Talep zinciri).
-- **02:** "Kayda git": Ana veri ya da İşlem verisi ekranında tablo yalnız o kayıtla süzülmüş gelir ("Bütün kayıtları göster" süzgeci kaldırır); düzeltme manuel değerle (12) yapılır.
+- **02:** "Kayda git": Ana veri ya da İşlem verisi ekranında tablo yalnız o kayıtla süzülmüş gelir ("Bütün kayıtları göster" filtreyi kaldırır); düzeltme manuel değerle (12) yapılır.
 - **GIRDI**
   - Uyarı (kural, kayıt, alan)
   - Yok sayma gerekçesi
@@ -6606,6 +6606,10 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 - **96 · Sistem ayarları:** Yalnız bizim hesabımızın gördüğü ayarlar: veri sözlüğü (alan sınıfı, değer önceliği, Manuel, Senaryo), motor ayarları (çözücü, süre bütçeleri, işçi sayısı, eş zamanlı sınır), saklama süreleri, lisans ve sürüm.
 - **97 · Sürüm güncelleme (öneri):** Kapalı ağda yeni Smartchain sürümünü imzalı kurulum paketiyle güvenle uygulamak: ön kontrol, bakım modu, yedek, şema geçişi, servisler, sağlık kontrolü ve gerekirse otomatik geri alma. Daha önce konuşulmadı (öneri).
 - **98 · Denetim izi (öneri):** Veri, parametre, plan, kullanıcı ve sistem değişikliklerinin merkezi, yalnızca eklenen ve silinemeyen kaydı: kim, ne zaman, neyi, eski ve yeni değer.
+- **104 · Sekme yönetimi:** Tablo sekmeli ekranların ekran sekmelerini ve detay panelinin sekmelerini yönetmek: sırala, gizle, kaldır, adını değiştir; Tablo ya da Pano sekmesi ekle (sabit filtre, gören roller, detayda üst kayda en çok 3 adımlı yol); ürün varsayılanına dön. Yalnız System owner (8.4A, K-223).
+- **105 · Pano düzenleme:** Pano sekmesinin parçalarını (özet kartlar, tablo, pivot, Gantt, grafik) 12 kolonlu ızgarada eklemek, taşımak, boyutlandırmak, kaldırmak ve ortak filtre alanlarını seçmek. Admin ve System owner; Key user ve End user görür, filtre değerini seçer (8.4A, K-224).
+- **106 · Hesaplanan alan:** Veri sözlüğünde tablonun ve ilişkili alanların değerlerinden formülle şirket genelinde alan tanımlamak (+ − × ÷, Eğer, En küçük / En büyük, Yuvarla, Tarih farkı); sunucuda satır düzeyinde hesaplanır, bütün bileşenlerde kullanılır. Admin ve System owner tanımlar; öteki roller kullanır (8.4A, K-221).
+- **107 · Özet kart yönetimi:** Şirket görünümlerinin üstüne en çok 6 özet kart koymak: alan ve yöntem, hedef, renk kuralları. Admin ve System owner; Key user ve End user görür (8.4A, K-222).
 
 ### 88 · Kullanıcı yönetimi
 <sub>24. Ekranlar ve fonksiyonlar · F88 · K Yönetim ve sistem · Çalışma prensibi 1/2</sub>
@@ -6815,8 +6819,10 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | A · Dünden bugüne | 101 | tam | tam | tam | salt okunur |
 | B · İşlem verisi | 102 | tam | tam | tam | salt okunur |
 | C · Model kısıtları | 103 | tam | tam | tam | salt okunur |
+| K · Sekme yönetimi | 104 | tam | yok | yok | yok |
+| K · Pano, hesaplanan alan, özet kart | 105–107 | tam | tam | salt okunur | salt okunur |
 
-- **Fonksiyon istisnaları:** 89 Giriş ve oturum herkese tam · 86 Excel'e aktarma End user'a tam · 48 İş bitti bildirimi End user'a kendi (kendi aktarım işleri) · 87 Dışa aktarım izi End user'a kendi · 90 Rol bazlı yetki Admin'e salt okunur · 92 Zamanlanmış işler Admin'e salt okunur (K-163) · 09 Ham veri temizliği Admin ve Key user'a salt okunur (K-156).
+- **Fonksiyon istisnaları:** 89 Giriş ve oturum herkese tam · 86 Excel'e aktarma End user'a tam · 48 İş bitti bildirimi End user'a kendi (kendi aktarım işleri) · 87 Dışa aktarım izi End user'a kendi · 90 Rol bazlı yetki Admin'e salt okunur · 92 Zamanlanmış işler Admin'e salt okunur (K-163) · 09 Ham veri temizliği Admin ve Key user'a salt okunur (K-156) · 24 Kapasite yönetimi End user'a salt okunur (K-185) · 25 Öncelik yönetimi End user'a salt okunur (K-195) · 43 Çalışma açma End user'a salt okunur: çalışma katmanı kalktığından (K-207) 43 okuma plan ekranlarının ortak okuma yetkisidir (K-216); End user Kaynak doluluk, Malzeme planı ve Talep karşılama ekranlarını, plan listelerini, plan koşularını ve pegging zincirini görür; görünüm, filtre, alanlar, koşullu biçim, pivot, grafik ve Excel serbest, planlama fonksiyonu ve veri değişikliği yok (K-99; demo düzeltmesi 8.4A).
 - **Raporlama serbestliği (K-99):** görünüm kaydetme, alan ekleme ve çıkarma, sıralama, filtre, gruplama ve koşullu biçim fonksiyon sayılmaz; okuma yetkisi olan her listede herkese açıktır.
 
 ### 90 · Rol bazlı yetki · kurallar ve etkiler

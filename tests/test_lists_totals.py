@@ -1,4 +1,4 @@
-"""Toplam satırı (K-210): `POST /<liste>/totals` süzgeçten geçen bütün satırların ara toplamları; gruplamayla aynı türler ve birim kuralı.
+"""Toplam satırı (K-210): `POST /<liste>/totals` filtreden geçen bütün satırların ara toplamları; gruplamayla aynı türler ve birim kuralı.
 Sentetik v0 ile veritabanı testleri; geçici değişiklikler testin sonunda geri alınır."""
 import pytest
 from sqlalchemy import text
@@ -17,7 +17,7 @@ def totals(api, path="/api/materials", **body):
 
 
 def test_each_aggregate_function_matches_database(api, db_engine):
-    """Her tür için toplam doğrudan SQL'le karşılaştırılır; süzgeçten geçen bütün satırlar."""
+    """Her tür için toplam doğrudan SQL'le karşılaştırılır; filtreden geçen bütün satırlar."""
     where = "VersionTo IS NULL AND MaterialLevel = N'Yarı mamul'"
     try:
         with db_engine.begin() as conn:

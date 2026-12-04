@@ -3,10 +3,10 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect } from "vitest";
 
-import { mockApi, mockSocket, renderApp, type Reply } from "../test/helpers";
+import { mockApi, mockSocket, renderApp, type Reply, type Routes } from "../test/helpers";
 import type { ChartData, ChartRequest, PointsData, PointsRequest } from "../ui/chart/chartModel";
 import type {
-  ExportInfo, ExportRequest, GroupNode, GroupsResponse, ListColumn, QueryRequest, RuleSpec, SavedView, TotalsResponse, ViewDefinition,
+  CompareInfo, ExportInfo, ExportRequest, GroupNode, GroupsResponse, ListColumn, QueryRequest, RuleSpec, SavedView, TotalsResponse, ViewDefinition,
   ViewsResponse,
 } from "./types";
 
@@ -29,6 +29,16 @@ export const COLUMNS: ListColumn[] = [
   col("LastReceiptDate", "Son giriş tarihi", "date", "date", { default_visible: false }),
 ];
 export const STANDARD_FIELDS = ["Code", "Name", "MaterialLevel", "MaterialGroup", "IsSellable", "SafetyStock", "UpdatedAt"];
+
+/** Karşılaştırma kipinin sanal kolonları (K-225; docs/08): Güvenlik stoğu ve Stok gün kapsamı için A · B · Fark · Fark %; anahtarsızda Taraf. */
+export function compareColumns(rows: boolean): ListColumn[] {
+  const parts = (base: ListColumn) => (["a", "b", "d", "p"] as const).map((part) => col(`${base.field}__${part}`, `${base.label}${{ a: " (Kendi plan)", b: " (Karşılaştırılan)", d: " · Fark", p: " · Fark %" }[part]}`,
+    "number", "number", part === "p" ? { percent: true, decimals: 1, default_visible: false, pivot: false, compare: { field: base.field, part } }
+      : { decimals: base.decimals, decimals_from_unit: base.decimals_from_unit, aggregate: part === "d" ? "sum" : base.aggregate, default_visible: false, pivot: false,
+          compare: { field: base.field, part } }));
+  const out = [...parts(COLUMNS[5]), ...parts(COLUMNS[8])];
+  return rows ? out : [...out, col("CompareSide", "Taraf", "text", "list", { values: ["A", "B"], default_visible: false, compare: { part: "side" } })];
+}
 
 export const VIEW_PX = 560;
 
@@ -81,7 +91,7 @@ export const ruleGate = { hold: false, release: () => {} };
 
 /** Sahte sunucunun kural değerlendirmesi (testlerde yeterli alt küme): sayı ve alan karşılaştırması, metin. */
 export function evalRule(row: Record<string, unknown>, r: RuleSpec): boolean {
-  const v = row[r.field];
+  const v = row[r.condition_field ?? r.field];   // koşul alanı (K-219)
   const c = r.condition;
   if (c.op === "always") return true;
   if (c.op === "empty") return v === null || v === undefined || v === "";
@@ -139,10 +149,17 @@ export interface BackendOptions {
   points?: (req: PointsRequest) => Reply | Promise<Reply>;
   /** Toplam satırının değerleri (K-210); gruplu cevabın kökü de bunlar. Sayı verilmezse filtered. */
   totals?: Partial<TotalsResponse>;
+  /** Kolonlar cevabındaki hesaplanan alan yeri (K-221) ve kolonlar cevabına eklenen kolonlar. */
+  calcTarget?: { table: string; list: string };
+  extraColumns?: ListColumn[];
+  /** Ek uçlar (ör. /api/calculated-fields). */
+  routes?: Routes;
+  /** Karşılaştırılabilen liste (K-225): kolonlar cevabındaki `compare`; `?compare=1` sanal kolonları ekler, `compare`'li sorgu satırlarında A · B · Fark · Fark %. */
+  compare?: CompareInfo;
 }
 
-export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 100, views, groups = [], exportReply, chart, points, totals }:
-                        BackendOptions = {}) {
+export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 100, views, groups = [], exportReply, chart, points, totals, calcTarget,
+                          extraColumns = [], routes = {}, compare }: BackendOptions = {}) {
   for (const list of Object.values(calls)) list.length = 0;  // yerinde: testler diziyi önceden tutabilir
   ruleGate.hold = false;
   let saved = views ?? { views: [], default_view_id: null };
@@ -157,7 +174,8 @@ export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 
     return node?.count ?? 0;
   };
   return mockApi({
-    "/api/materials/columns": { body: { chunk_size: chunk, columns: COLUMNS, export: EXPORT_INFO } },
+    "/api/materials/columns": (url) => ({ body: { chunk_size: chunk, columns: [...COLUMNS, ...extraColumns, ...(compare && url.includes("compare=1") ? compareColumns(compare.rows) : [])],
+                                                  export: EXPORT_INFO, ...(calcTarget ? { calc_target: calcTarget } : {}), ...(compare ? { compare } : {}) } }),
     "/api/materials/export": (url, init): Reply => {
       calls.exports.push({ url, body: JSON.parse(String(init?.body)) });
       return exportReply ?? { body: "xlsx", headers: { "Content-Disposition": `attachment; filename*=UTF-8''${EXPORT_FILE}` } };
@@ -180,6 +198,13 @@ export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 
                  _unit_decimals: i % 2 === 0 ? 0 : 3, UpdatedAt: "2026-10-27T09:20:00+00:00", AdditionalText1: "A",
                  StockCoverageDays: i % 4 === 3 ? null : 3, LastReceiptDate: i % 3 === 0 ? null : "2026-10-20" };
       });
+      if ((body as QueryRequest & { compare?: unknown }).compare) {   // karşılaştırma (K-225): A = değer − 10 (ilk satırda A = 0), B = değer
+        rows.forEach((row, k) => {
+          const b = row.SafetyStock;
+          const a = k === 0 ? 0 : b - 10;
+          Object.assign(row, { SafetyStock__a: a, SafetyStock__b: b, SafetyStock__d: b - a, SafetyStock__p: a ? (b - a) / a : null });
+        });
+      }
       if (body.rules?.length) {
         if (ruleGate.hold) await new Promise<void>((resolve) => { ruleGate.release = resolve; });
         rows.forEach((row) => Object.assign(row, { _rules: body.rules!.map((r, i) => (evalRule(row, r) ? i : -1)).filter((i) => i >= 0) }));
@@ -256,6 +281,7 @@ export function backend({ filtered = 1234, total = 50000, status = 200, chunk = 
       saved = { ...saved, views: saved.views.map((x) => (x.id === id ? v : x)) };
       return { body: v };
     },
+    ...routes,
   });
 }
 

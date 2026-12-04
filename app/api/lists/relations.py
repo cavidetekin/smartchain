@@ -8,6 +8,7 @@ Dışarıda (docs/00 K-182): çok karşılıklı ilişkiler; Lokasyon ikinci sev
 """
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import cache
 
 import sqlalchemy as sa
 
@@ -77,7 +78,7 @@ def is_related(name: str) -> bool:
 
 def scan(value) -> list[str]:
     """Bir istek gövdesindeki ilişkili alan adayları: `/` içeren bütün metinler ve anahtarlar (sırayla, tekrarsız). Geçersizler çözülürken
-    elenir; süzgeç değeri olarak yazılmış bir metin yalnız geçerli bir alan adıysa (pratikte olmaz) fazladan birleştirme ekler."""
+    elenir; filtre değeri olarak yazılmış bir metin yalnız geçerli bir alan adıysa (pratikte olmaz) fazladan birleştirme ekler."""
     found: dict[str, None] = {}
 
     def walk(v):
@@ -217,6 +218,9 @@ def _valid(t: sa.FromClause, version: int | None) -> sa.ColumnElement:
     return sa.and_(t.c.VersionFrom <= version, sa.or_(t.c.VersionTo.is_(None), t.c.VersionTo >= version))
 
 
+valid_row = _valid   # dışarıdan kullanım (ortak filtrenin başlangıç tablosu, K-224)
+
+
 def _unit(target: str, alias: sa.FromClause, version: int | None) -> sa.ColumnElement:
     """Hedef kaydın birimi (hedef listenin "ondalık birimden" kuralıyla aynı kaynak): kendi kolonu, ilişkisindeki birim ya da alt sorgu."""
     from .master_data import SPEC_BY_TABLE
@@ -284,3 +288,146 @@ def wrap(defn: ListDefinition, table: sa.FromClause, version: int | None, names:
     for path in sorted({r.path for r in found if r.unit}):
         cols.append(_unit(targets[path], aliases[path], version).label(UNIT_PREFIX + SEP.join(path)))
     return sa.select(*cols).select_from(joined).subquery(RELATED_SOURCE), info, units
+
+
+# --- Detay sekmesinin yolları (K-223; docs/08 "Sekme yönetimi") --------------------------------------------------------------------------
+# Üst kayıttan hedef tabloya en çok 3 adım: `ref` satırın ilişki alanının hedefi, `child` hedef tablonun ilişki alanı bu tabloyu gösterir (ters
+# dizin). Düğümler veri sözlüğü tablolarıdır ("şema.Tablo"). İlişkiler `REFS` (ana tablolara) ve plan tablolarında `PLAN_REFS` (plan tablolarının
+# birbirine ve ana tablolara bağları; 8.4A demo düzeltmesi). Ara adımlar `core` ve `planning` tablolarından geçer; plan tablosu ara adımda
+# isteğin senaryosunun en son biten planıyla süzülür (`via_clause`'un `plan_run`'ı). Önbellek ve parametre tabloları yalnız başta ya da sonda
+# olur. Lokasyon ilişkisi kullanılmaz (tek lokasyon, her tabloda var).
+PATH_MAX_STEPS = 3
+PATH_MAX_RESULTS = 50
+PATH_SKIP = frozenset({"Location"})
+PATH_THROUGH = ("core.", "planning.")   # ara adım olabilen şemalar
+# Plan tablolarındaki ilişki alanları (REFS'te olmayanlar): alan → hedef tablo. Yalnız `planning` şemasındaki tablolarda geçerlidir.
+PLAN_REFS: dict[str, str] = {
+    "PlannedSupplyId": "planning.PlannedSupply", "PlannedDemandId": "planning.PlannedDemand", "DemandFulfillmentId": "planning.DemandFulfillment",
+    "SupplyTransactionId": "planning.MaterialTransaction", "DemandTransactionId": "planning.MaterialTransaction",
+    "ConsumingMaterialId": "core.Material", "RootCustomerId": "core.Customer", "RootProjectId": "core.Project",
+    "ForecastId": "core.Forecast", "StockId": "core.Stock", "PurchaseOrderLineId": "core.PurchaseOrderLine",
+}
+
+
+@dataclass(frozen=True)
+class PathStep:
+    origin: str   # adımın başladığı tablo ("şema.Tablo")
+    column: str   # ilişki alanı: ref'te başlangıç tablosunda, child'da hedef tabloda
+    dir: str      # "ref" | "child"
+    to: str       # adımın vardığı tablo
+
+
+@cache
+def dictionary_tables() -> dict[str, sa.Table]:
+    """Veri sözlüğü tabloları (sözlük sınıfı olanlar): ad → tablo."""
+    return {f"{t.schema}.{t.name}": t for t in metadata.tables.values() if (t.info or {}).get("field_class")}
+
+
+def ref_target(table: str, column: str) -> str | None:
+    """İlişki alanının hedef tablosu ("şema.Tablo") yol için; Lokasyon, sözlükte olmayan hedef ve ilişki olmayan alan None."""
+    if column in REFS:
+        target = None if REFS[column][0] in PATH_SKIP else f"core.{REFS[column][0]}"
+    elif table.startswith("planning.") and column in PLAN_REFS:
+        target = PLAN_REFS[column]
+    else:
+        return None
+    return target if target in dictionary_tables() else None
+
+
+_CHILDREN: dict[str, list[tuple[str, str]]] | None = None
+
+
+def children_of(table: str) -> list[tuple[str, str]]:
+    """Ters ilişki dizini: tabloya ilişki alanıyla bağlı sözlük tabloları → [(tablo, ilişki alanı)]."""
+    global _CHILDREN
+    if _CHILDREN is None:
+        index: dict[str, list[tuple[str, str]]] = {}
+        for name, t in sorted(dictionary_tables().items()):
+            for c in t.c:
+                target = ref_target(name, c.name)
+                if target is not None:
+                    index.setdefault(target, []).append((name, c.name))
+        _CHILDREN = index
+    return _CHILDREN.get(table, [])
+
+
+@cache
+def steps_from(table: str) -> tuple[PathStep, ...]:
+    """Bir tablodan çıkan adımlar: önce bağlı olduğu tablolar (ilişki alanı sırasıyla), sonra alt kayıtlar."""
+    t = dictionary_tables().get(table)
+    if t is None:
+        return ()
+    out = [PathStep(table, c.name, "ref", target) for c in t.c if (target := ref_target(table, c.name)) is not None]
+    out += [PathStep(table, column, "child", child) for child, column in children_of(table)]
+    return tuple(out)
+
+
+def can_pass(table: str) -> bool:
+    """Tablo yolda ara adım olabilir mi (ana veri, işlem verisi ve plan tabloları)."""
+    return table.startswith(PATH_THROUGH)
+
+
+def find_paths(origin: str, target: str, max_steps: int = PATH_MAX_STEPS) -> list[tuple[PathStep, ...]]:
+    """Başlangıçtan hedefe basit yollar (bir tablo bir kez), kısa yol önce; boş yol: kaydın kendisi (aynı tablo)."""
+    found: list[tuple[PathStep, ...]] = [()] if origin == target else []
+
+    def walk(at: str, path: tuple[PathStep, ...], seen: frozenset[str]):
+        if len(path) >= max_steps:
+            return
+        for step in steps_from(at):
+            if step.to in seen:
+                continue
+            nxt = (*path, step)
+            if step.to == target:
+                found.append(nxt)
+            elif can_pass(step.to) and len(nxt) < max_steps:
+                walk(step.to, nxt, seen | {step.to})
+    walk(origin, (), frozenset({origin}))
+    found.sort(key=len)
+    return found
+
+
+def valid_step(step: PathStep) -> bool:
+    """Adım sözlük ilişkilerinden biri mi."""
+    return step in steps_from(step.origin)
+
+
+def via_clause(origin: str, steps: list[PathStep], ids: "list | sa.Select", target: sa.FromClause, version: int | None,
+               plan_run: "Callable[[], int | None] | None" = None) -> sa.ColumnElement:
+    """Hedef listenin satırı seçili üst kayıtlardan birine yolla bağlı mı: adımlar iç içe IN alt sorgusu. Ara tablolar listenin veri versiyonunda
+    geçerli satırla; ara plan tablosu `plan_run`'ın verdiği plan hesabının satırlarıyla (biten plan yoksa satır yok). Son adım hedefin kendi
+    kolonunda (child: ilişki alanı, ref: Id); hedef plan tablosunu listenin kaynağı plana göre süzer."""
+    from .query import in_values
+    current: object = ids if isinstance(ids, sa.Select) else list(ids)   # bir önceki tablonun kimlikleri: değer listesi ya da alt sorgu
+    run: list[int | None] = []
+
+    def within(col: sa.ColumnElement, ids_or_query) -> sa.ColumnElement:
+        return in_values(col, ids_or_query) if isinstance(ids_or_query, list) else col.in_(ids_or_query)
+
+    def of_plan(t: sa.FromClause) -> sa.ColumnElement:
+        """Plan tablosunda isteğin planının satırları (plan hesabı bir kez sorulur)."""
+        if "PlanRunId" not in t.c:
+            return sa.true()
+        if not run:
+            run.append(plan_run() if plan_run is not None else None)
+        return t.c.PlanRunId == run[0] if run[0] is not None else sa.false()
+
+    at = origin
+    if not steps:
+        return within(target.c.Id, current)
+    for i, step in enumerate(steps):
+        last = i == len(steps) - 1
+        if step.dir == "ref":
+            src = metadata.tables[at].alias(f"vp{i}")
+            query = sa.select(src.c[step.column]).where(within(src.c.Id, current), _valid(src, version), src.c[step.column].is_not(None),
+                                                        of_plan(src) if i > 0 else sa.true())
+            if last:
+                return target.c.Id.in_(query)
+            current = query
+        else:
+            if last:
+                return within(target.c[step.column], current)
+            child = metadata.tables[step.to].alias(f"vp{i}")
+            current = sa.select(child.c.Id).where(within(child.c[step.column], current), _valid(child, version), of_plan(child))
+        at = step.to
+    raise AssertionError("unreachable")

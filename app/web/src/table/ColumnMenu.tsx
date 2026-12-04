@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n/tr";
 import { SelectField } from "../ui";
 import { useFloating } from "../ui/popover";
-import type { AggFn, AggSpec, ListColumn } from "./types";
+import type { AggFn, AggSpec, GoodDirection, ListColumn } from "./types";
 import { aggregateOf, MAX_GROUP_FIELDS, type TableState } from "./viewState";
 
 const T = tr.table;
@@ -17,7 +17,7 @@ export const isGroupable = (c: ListColumn) => c.filter !== "number";
 const isNumber = (c: ListColumn) => c.type === "number" || c.type === "integer";
 const FNS: AggFn[] = ["sum", "avg", "avg_nonzero", "wavg", "min", "max", "count", "none"];
 
-export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggregate, noGroup }: {
+export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggregate, noGroup, good }: {
   column: ListColumn;
   columns: ListColumn[];
   state: TableState;
@@ -27,6 +27,8 @@ export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggr
   onAggregate(spec: AggSpec): void;
   /** Gruplama kullanılmıyor (ağaç kipi, K-214): "Bu alana göre grupla" kapalı, nedeni ipucunda. */
   noGroup?: string;
+  /** Karşılaştırma kipinde sayısal alanın iyi yönü (K-225): "İyi yön ▸ Artış · Azalış · Yok". */
+  good?: { value: GoodDirection | null; onChange(next: GoodDirection | null): void };
 }) {
   const i = state.order.indexOf(column.field);
   const pinned = i < state.pinned;
@@ -49,6 +51,12 @@ export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggr
   const subTriggerRef = useRef<HTMLButtonElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   useFloating(subRef, subTriggerRef, aggOpen, "side");
+  const [goodOpen, setGoodOpen] = useState(false);
+  const goodTriggerRef = useRef<HTMLButtonElement>(null);
+  const goodRef = useRef<HTMLDivElement>(null);
+  useFloating(goodRef, goodTriggerRef, goodOpen, "side");
+  const C = tr.compare;
+  const goodLabel = (v: GoodDirection | null) => (v === "up" ? C.goodUp : v === "down" ? C.goodDown : C.goodNone);
   useEffect(() => ref.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus(), []);
 
   const item = (it: (typeof items)[number]) => (
@@ -93,6 +101,26 @@ export function ColumnMenu({ column, columns, state, ruleLimit, onAction, onAggr
                                          ...weights.map((c) => ({ value: c.field, label: c.label }))]} />
                 </div>
               )}
+            </div>
+          )}
+        </>
+      )}
+      {good && (
+        <>
+          <button type="button" role="menuitem" className="sc-popmenu-item sc-popmenu-sub" aria-haspopup="menu" ref={goodTriggerRef}
+                  aria-expanded={goodOpen} onClick={() => setGoodOpen((o) => !o)}>
+            <span>{C.good}</span>
+            <span className="sc-muted">{goodLabel(good.value)}</span>
+            {goodOpen ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          </button>
+          {goodOpen && (
+            <div ref={goodRef} className="sc-popmenu sc-popmenu-subpanel sc-floating" role="group" aria-label={C.good}>
+              {(["up", "down", null] as const).map((v) => (
+                <button key={v ?? "none"} type="button" role="menuitemradio" className="sc-popmenu-item" aria-checked={good.value === v}
+                        onClick={() => good.onChange(v)}>
+                  {goodLabel(v)}
+                </button>
+              ))}
             </div>
           )}
         </>

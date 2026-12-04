@@ -179,14 +179,20 @@ def test_record_label_uses_field_definition_labels(eng):
 
 
 def test_dated_rules_follow_the_given_day(eng):
-    """Gün dönümü demosu: verilen günle SO-1044 (teslim bugün) geçmiş olur; bugünle kontrol listeyi geri alır."""
-    today = date.today()
-    check(eng, day=today + timedelta(days=1))
-    labels = {w["RecordLabel"] for w in warning(eng, "SO.PAST_DUE")}
-    assert f"Sipariş no: {d.DUE_TODAY_ORDER} · Satır no: 1" in labels and f"Sipariş no: {d.PAST_DUE_ORDER} · Satır no: 1" in labels
-    check(eng)
-    labels = {w["RecordLabel"] for w in warning(eng, "SO.PAST_DUE")}
-    assert f"Sipariş no: {d.PAST_DUE_ORDER} · Satır no: 1" in labels and f"Sipariş no: {d.DUE_TODAY_ORDER} · Satır no: 1" not in labels
+    """Gün dönümü demosu: verilen günle SO-1044 (teslim üretim günü) geçmiş olur; üretim günüyle kontrol listeyi geri alır. Gün verinin üretim
+    günüdür, bugün değil: test veritabanı (paralel koşuda işçi veritabanı) önceki bir gün yüklenmiş olabilir (8.4A kapanışı, 04.12.2026)."""
+    from app.data.synthetic import plan
+    with Session(eng) as s:
+        on = plan.data_day(s, plan.synthetic_version(s))
+    try:
+        check(eng, day=on + timedelta(days=1))
+        labels = {w["RecordLabel"] for w in warning(eng, "SO.PAST_DUE")}
+        assert f"Sipariş no: {d.DUE_TODAY_ORDER} · Satır no: 1" in labels and f"Sipariş no: {d.PAST_DUE_ORDER} · Satır no: 1" in labels
+        check(eng, day=on)
+        labels = {w["RecordLabel"] for w in warning(eng, "SO.PAST_DUE")}
+        assert f"Sipariş no: {d.PAST_DUE_ORDER} · Satır no: 1" in labels and f"Sipariş no: {d.DUE_TODAY_ORDER} · Satır no: 1" not in labels
+    finally:
+        check(eng)   # bugünün listesi (öteki testler bunu bekler)
 
 
 def test_demand_chain_paths(eng):
@@ -278,7 +284,7 @@ def test_api_list_ignore_summary_and_permissions(eng, people):
 
 @pytest.mark.slow
 def test_go_to_record_filters_every_target_list(eng, people):
-    """Kayda git (K-174) hedef listeyi kaydın anahtarıyla süzer: her hedef listede Id süzgeci tek satır, o kaydı verir (bileşik anahtarlı Malzeme
+    """Kayda git (K-174) hedef listeyi kaydın anahtarıyla süzer: her hedef listede Id filtresi tek satır, o kaydı verir (bileşik anahtarlı Malzeme
     tedarikçisi dahil). Hedefler uyarı çıkabilen bütün tablolar (entegrasyon tabloları); RecordKey kaydın core Id'si."""
     from app.api.lists.data_quality import TARGETS
     from db.models import metadata

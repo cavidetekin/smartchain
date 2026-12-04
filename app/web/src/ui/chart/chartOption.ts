@@ -6,8 +6,10 @@ import { tr } from "../../i18n/tr";
 import type { ListColumn } from "../../table/types";
 import { suggestText } from "../contrast";
 import { tokenColor } from "../palette";
+import { arrowOf, toneOf } from "../../table/compare";
+import { type CompareNames, GENERIC_NAMES, partLabel } from "../../table/compareNames";
 import {
-  type AxisSide, type ChartBucket, type ChartConfig, type ChartData, type ChartKey, type ChartSeries, OTHER_KEY, type PickItem, type PointsData, samePick,
+  type AxisSide, type ChartBucket, type ChartConfig, type ChartData, type ChartKey, type ChartSeries, isCompareKind, OTHER_KEY, type PickItem, type PointsData, samePick,
 } from "./chartModel";
 
 const T = tr.chart;
@@ -67,7 +69,8 @@ export function keyLabel(v: ChartKey, bucket: ChartBucket | null = null): string
   return v.label ?? String(v.key);
 }
 
-export function seriesLabel(s: Pick<ChartSeries, "field" | "fn">, byField: Map<string, ListColumn>): string {
+export function seriesLabel(s: Pick<ChartSeries, "field" | "fn"> & { label?: string }, byField: Map<string, ListColumn>): string {
+  if (s.label) return s.label;
   if (s.fn === "count") return T.fn.count;
   return `${byField.get(s.field ?? "")?.label ?? s.field} · ${T.fn[s.fn]}`;
 }
@@ -103,6 +106,8 @@ export interface BuildOptions {
   narrow?: boolean; fontSize?: number; selected?: PickItem[];
   /** Grafik kutusunun ölçüsü (px): küçük grafik ızgarası ve pasta yerleşimi bununla hesaplanır. */
   width?: number; height?: number;
+  /** Karşılaştırma kipinde iki planın adı (lejant, ipucu, şelale toplamları; table/compareNames.ts); yoksa genel adlar. */
+  compareNames?: CompareNames;
 }
 
 export interface BuiltChart {
@@ -175,7 +180,164 @@ const facetTitle = (text: string, box: Box & { titleTop: number }, size: number,
   text, ...(center ? { left: Math.round(box.left + box.width / 2), textAlign: "center" } : { left: box.left }), top: box.titleTop, textStyle: { color: STRONG, fontFamily: TEXT_FONT, fontSize: size, fontWeight: 600, width: box.width, overflow: "truncate" } });
 
 export function buildOption(config: ChartConfig, data: ChartData, columns: ListColumn[], opts: BuildOptions = {}): BuiltChart {
+  const compared = data.series.some((d) => d.compare);   // karşılaştırma kipi (K-225): sunucu her seriyi A ve B olarak açtı
+  if (isCompareKind(config.kind)) {
+    if (compared && config.kind !== "compare_card") return buildCompare(config, data, columns, opts);
+    return buildXY({ ...config, kind: "xy" }, compared ? onlyB(data) : data, columns, opts);
+  }
+  if (compared && (config.kind === "pie" || config.kind === "donut")) return buildPie(config, onlyB(data), columns, opts);
+  if (compared) return buildXY(expandCompare(config, columns, opts.compareNames, data), data, columns, opts);
   return config.kind === "pie" || config.kind === "donut" ? buildPie(config, data, columns, opts) : buildXY(config, data, columns, opts);
+}
+
+// --- Karşılaştırma kipi (K-225; docs/12 "Karşılaştırma kipi ve görselleri") --------------------------------------------------------------------
+/** Karşılaştırma renkleri: tek tanım tokens.css'te (`--compare-*`). Planların rengi ölçünün kendi rengidir (`compareTones`). */
+export const COMPARE_COLORS = {
+  better: tokenColor("compare-better"), worse: tokenColor("compare-worse"), neutral: tokenColor("compare-neutral"),
+};
+/** Karşılaştırılan planın tonu: ölçünün renginin beyazla karışımı (docs/12; oran tek yerde). */
+export const COMPARE_LIGHT_MIX = 0.5;
+/** Rengin açık tonu (#rrggbb; başka biçimde renk olduğu gibi döner). */
+export function lightTone(color: string, mix = COMPARE_LIGHT_MIX): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!m) return color;
+  const n = parseInt(m[1], 16);
+  const ch = (shift: number) => Math.round(((n >> shift) & 255) + (255 - ((n >> shift) & 255)) * mix).toString(16).padStart(2, "0");
+  return `#${ch(16)}${ch(8)}${ch(0)}`;
+}
+/** Ölçünün iki planı (K-225 demo düzeltmesi): kendi plan ölçünün rengi (koyu ton), karşılaştırılan aynı rengin açık tonu. */
+export const compareTones = (color: string) => ({ a: color, b: lightTone(color) });
+/** Karşılaştırma kipinin açtığı serinin parçası (`s1__a`, `s1__b`); değilse null. */
+const cmpSide = (id: string): "a" | "b" | null => (id.endsWith("__a") ? "a" : id.endsWith("__b") ? "b" : null);
+const toneColor = (d: number | null, good: ChartConfig["good"]) => COMPARE_COLORS[toneOf(d, good ?? null)];
+
+/** Yalnız B serileri, istekteki kimlikleriyle (pasta ve karşılaştırma kapalı çizimde). */
+function onlyB(data: ChartData): ChartData {
+  return { ...data, series: data.series.filter((d) => !d.compare || d.compare.part === "b").map((d) => (d.compare ? { ...d, id: d.compare.series } : d)) };
+}
+
+/** Çubuk ve çizgide her seri iki seri olur: kendi plan (serinin rengi, yoksa paletteki sırası) ve karşılaştırılan (aynı rengin açık tonu; çizgide
+ *  kesikli); adları "Seri (Baz)", "Seri (Fazla mesaili)". Referans çizgileri karşılaştırılana bağlanır. Sunucunun açmadığı seri (Benzersiz say,
+ *  karşılaştırma alanı olmayan alan) tek seri kalır. */
+export function expandCompare(config: ChartConfig, columns: ListColumn[], names: CompareNames = GENERIC_NAMES, data?: ChartData): ChartConfig {
+  const byField = new Map(columns.map((c) => [c.field, c]));
+  const opened = (id: string) => !data || data.series.some((d) => d.compare?.series === id);
+  const series = config.series.flatMap((s, si) => {
+    if (!opened(s.id)) return [{ ...s, color: s.color ?? PALETTE[si % PALETTE.length] }];   // renk paneldeki sırasıyla
+    const label = seriesLabel(s, byField);
+    const tone = compareTones(s.color ?? PALETTE[si % PALETTE.length]);
+    return [{ ...s, id: `${s.id}__a`, color: tone.a, label: partLabel(label, "a", names), threshold: null },
+            { ...s, id: `${s.id}__b`, color: tone.b, label: partLabel(label, "b", names), line: "dashed" as const }];
+  });
+  return { ...config, series, ref_lines: config.ref_lines.map((r) => (r.series && opened(r.series) ? { ...r, series: `${r.series}__b` } : r)) };
+}
+
+/** Karşılaştırma görselinin değerleri: kategori başına A, B, Fark (boş taraf 0) ve Fark % (A boş ya da 0 ise yok). */
+export function compareValues(config: ChartConfig, data: ChartData): { a: (number | null)[]; b: (number | null)[]; d: (number | null)[]; p: (number | null)[]; mixed: boolean } | null {
+  const s = config.series[0];
+  if (!s) return null;
+  const side = (part: "a" | "b") => data.series.find((x) => x.compare?.series === s.id && x.compare.part === part);
+  const A = side("a"), B = side("b");
+  if (!A || !B) return null;
+  if (A.mixed_units || B.mixed_units || !A.data || !B.data) return { a: [], b: [], d: [], p: [], mixed: true };
+  const row = (x: typeof A) => ((x.data as (number | null)[][])[0] ?? []);
+  const a = data.x.values.map((_, j) => row(A)[j] ?? null);
+  const b = data.x.values.map((_, j) => row(B)[j] ?? null);
+  const d = a.map((v, j) => (v === null && b[j] === null ? null : (b[j] ?? 0) - (v ?? 0)));
+  const p = a.map((v, j) => (v === null || v === 0 || d[j] === null ? null : d[j]! / v));
+  return { a, b, d, p, mixed: false };
+}
+
+/** Fark çubuğu, şelale ve halter (K-225): ilk seri; kırılım ve küçük grafik yok; ipucu anlık. */
+function buildCompare(config: ChartConfig, data: ChartData, columns: ListColumn[], opts: BuildOptions): BuiltChart {
+  const byField = new Map(columns.map((c) => [c.field, c]));
+  const s = config.series[0];
+  const label = seriesLabel(s, byField);
+  const names = opts.compareNames ?? GENERIC_NAMES;
+  const tone = compareTones(s.color ?? PALETTE[0]);
+  const values = compareValues(config, data);
+  const cats = data.x.values.map((v) => keyLabel(v, data.x.bucket));
+  const decimals = seriesDecimals(s, byField);
+  const num = (v: number | null) => (v === null ? "–" : formatNumber(v, decimals));
+  const signedNum = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatNumber(Math.abs(v), decimals)}`;
+  const diffText = (d: number | null, p: number | null) => (d === null ? "–"
+    : `${arrowOf(d) ? `${arrowOf(d)} ` : ""}${signedNum(d)}${p === null ? "" : ` (${p > 0 ? "+" : p < 0 ? "−" : ""}%${formatNumber(Math.abs(p) * 100, 1)})`}`);
+  const legend = config.kind === "dumbbell" ? [partLabel(label, "a", names), partLabel(label, "b", names)] : [];
+  const F = frame({ ...config, legend: { ...config.legend, show: config.legend.show && config.kind === "dumbbell" } }, legend, opts);
+  const size = F.size;
+  const none: BuiltChart = { option: { ...F.base, title: F.title, series: [] }, mixed: values?.mixed ? [label] : [], notes: [], hit: () => null };
+  if (!values || values.mixed) return none;
+  const { a, b, d, p } = values;
+  const good = config.good ?? null;
+  const tipLine = (j: number) => `<div style="font-weight:600">${esc(cats[j])}</div><div style="font-family:${NUM_FONT};font-variant-numeric:tabular-nums">`
+    + `${esc(tr.compare.tip(names, num(a[j]), num(b[j]), diffText(d[j], p[j])))}</div>`;
+  const tooltip = { trigger: "item", confine: true, transitionDuration: 0, showDelay: 0, textStyle: { color: STRONG, fontFamily: TEXT_FONT, fontSize: size } };
+  const axisLabel = { color: TEXT, fontFamily: NUM_FONT, fontSize: size, hideOverlap: true };
+  const catAxis = { type: "category", data: cats, inverse: true, axisLabel: { color: TEXT, fontFamily: data.x.kind === "date" ? NUM_FONT : TEXT_FONT, fontSize: size },
+                    axisLine: { lineStyle: { color: LINE } }, axisTick: { show: false } };
+  const grid = { containLabel: true, left: 8, right: 24, top: F.room.top + 12, bottom: F.room.bottom + 8 };
+  const valueAxis = (signed: boolean) => ({ type: "value", splitLine: { lineStyle: { color: GRID } }, axisLine: { show: false },
+    axisLabel: { ...axisLabel, formatter: (v: number) => (signed ? signedNum(v) : formatNumber(v, Number.isInteger(v) ? 0 : decimals)) } });
+  let option: Record<string, unknown>;
+  if (config.kind === "diff") {
+    option = {
+      ...F.base, title: F.title, legend: F.legend, grid, xAxis: valueAxis(true), yAxis: catAxis,
+      tooltip: { ...tooltip, formatter: (q: { dataIndex: number }) => tipLine(q.dataIndex) },
+      series: [{
+        type: "bar", name: label, barMaxWidth: size * 1.6,
+        data: d.map((v, j) => ({ value: v, itemStyle: { color: toneColor(v, good), borderRadius: (v ?? 0) < 0 ? [RADIUS, 0, 0, RADIUS] : [0, RADIUS, RADIUS, 0] },
+                                 label: { position: (v ?? 0) < 0 ? "left" : "right" }, tip: j })),
+        label: { show: true, color: STRONG, fontFamily: NUM_FONT, fontSize: size, formatter: (q: { value: number | null }) => (q.value === null ? "" : signedNum(q.value)) },
+        markLine: { silent: true, symbol: "none", data: [{ xAxis: 0 }], lineStyle: { color: LINE, type: "solid", width: 1 }, label: { show: false } },
+      }],
+    };
+  } else if (config.kind === "waterfall") {
+    const totalA = a.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+    const totalB = b.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+    const steps = [T.compareTotal(names.a), ...cats, T.compareTotal(names.b)];
+    let run = totalA;
+    const base: (number | null)[] = [0];
+    const height: { value: number | null; color: string; text: string }[] = [{ value: totalA, color: tone.a, text: num(totalA) }];
+    d.forEach((v) => {
+      const delta = v ?? 0;
+      base.push(Math.min(run, run + delta));
+      height.push({ value: Math.abs(delta), color: toneColor(delta, good), text: delta === 0 ? "" : signedNum(delta) });
+      run += delta;
+    });
+    base.push(0);
+    height.push({ value: totalB, color: tone.b, text: num(totalB) });
+    const tip = (i: number) => (i === 0 ? `<div style="font-weight:600">${esc(steps[0])}</div>${esc(num(totalA))}`
+      : i === steps.length - 1 ? `<div style="font-weight:600">${esc(steps[i])}</div>${esc(num(totalB))}` : tipLine(i - 1));
+    option = {
+      ...F.base, title: F.title, legend: F.legend, grid: { ...grid, right: 16 },
+      xAxis: { type: "category", data: steps, axisLabel: { color: TEXT, fontFamily: TEXT_FONT, fontSize: size, hideOverlap: true }, axisLine: { lineStyle: { color: LINE } } },
+      yAxis: valueAxis(false),
+      tooltip: { ...tooltip, formatter: (q: { dataIndex: number }) => tip(q.dataIndex) },
+      series: [
+        { type: "bar", stack: "w", silent: true, data: base, itemStyle: { color: "transparent" }, tooltip: { show: false }, barMaxWidth: size * 3 },
+        { type: "bar", stack: "w", name: label, barMaxWidth: size * 3,
+          data: height.map((h) => ({ value: h.value, itemStyle: { color: h.color, borderRadius: RADIUS } })),
+          label: { show: true, position: "top", color: STRONG, fontFamily: NUM_FONT, fontSize: size, formatter: (q: { dataIndex: number }) => height[q.dataIndex].text } },
+      ],
+    };
+  } else {   // halter
+    const lines = cats.map((cat, j) => ({
+      type: "line", silent: true, symbol: "none", tooltip: { show: false }, z: 1,
+      lineStyle: { color: toneColor(d[j], good), width: 2 },
+      data: a[j] === null || b[j] === null ? [] : [[a[j], cat], [b[j], cat]],
+    }));
+    const point = (part: "a" | "b") => ({
+      type: "scatter", name: partLabel(label, part, names), symbolSize: Math.round(size * 0.8), z: 2,
+      itemStyle: { color: tone[part], ...(part === "b" ? { borderColor: tone.a, borderWidth: 1 } : {}) },
+      data: (part === "a" ? a : b).map((v, j) => (v === null ? null : [v, cats[j]])),
+    });
+    option = {
+      ...F.base, title: F.title, legend: F.legend, grid, xAxis: { ...valueAxis(false), scale: true }, yAxis: catAxis,
+      tooltip: { ...tooltip, formatter: (q: { dataIndex: number }) => tipLine(q.dataIndex) },
+      series: [...lines, point("a"), point("b")],
+    };
+  }
+  return { option, mixed: [], notes: [], hit: () => null };
 }
 
 function buildXY(config: ChartConfig, data: ChartData, columns: ListColumn[], opts: BuildOptions): BuiltChart {
@@ -210,7 +372,9 @@ function buildXY(config: ChartConfig, data: ChartData, columns: ListColumn[], op
       splits.forEach((p, pi) => {
         const raw = grid[pi] ?? [];
         const name = p === null ? label : config.series.length > 1 ? `${keyLabel(p)} · ${label}` : keyLabel(p);
-        const color = p === null ? s.color ?? PALETTE[si % PALETTE.length] : PALETTE[drawn.length % PALETTE.length];
+        const side = cmpSide(s.id);   // karşılaştırmada kırılımın her parçası kendi rengi: kendi plan koyu, karşılaştırılan açık ton
+        const color = p === null ? s.color ?? PALETTE[si % PALETTE.length]
+          : side ? compareTones(PALETTE[(Math.floor(si / 2) * splits.length + pi) % PALETTE.length])[side] : PALETTE[drawn.length % PALETTE.length];
         drawn.push({ s, name, color, raw, shown: raw, decimals: seriesDecimals(s, byField), bar: s.type === "bar", p });
       });
     });
@@ -309,7 +473,7 @@ function buildXY(config: ChartConfig, data: ChartData, columns: ListColumn[], op
       flat.push({ d, f, g });
       if (d.bar) {
         series.push({
-          ...common, type: "bar", ...barSize, barGap: "8%", ...(stacked ? { stack: stackOf(d.s.axis) } : {}),
+          ...common, type: "bar", ...barSize, barGap: "8%", ...(stacked ? { stack: stackOf(d.s.axis) + (cmpSide(d.s.id) ? `:${cmpSide(d.s.id)}` : "") } : {}),   // karşılaştırmada A ve B ayrı yığın (K-225)
           data: d.shown.map((v, j) => ({
             value: v,
             itemStyle: { ...(above(j) ? { color: th!.color } : {}), borderRadius: !stacked || top.get(`${d.s.axis}:${j}`) === i ? corner : 0,

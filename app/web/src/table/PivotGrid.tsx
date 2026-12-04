@@ -16,10 +16,12 @@ import { type ChartSelection } from "../ui/chart/chartModel";
 import { bucketLabel } from "../ui/chart/chartOption";
 import { valueLabel as boolLabel } from "./filters";
 import {
-  formatPivotCell, PIVOT_VALUE_WIDTH, type PivotAxisInfo, type PivotCell, type PivotColumn, type PivotConfig, type PivotData, pivotReady, pivotRequest, type PivotRow,
-  valueDisplay, valueName,
+  activeHeaderRules, formatPivotCell, PIVOT_VALUE_WIDTH, type PivotAxisInfo, type PivotCell, type PivotColumn, type PivotConfig, type PivotData, pivotReady, pivotRequest, type PivotRow,
+  isCalc, valueDisplay, valueName,
 } from "./pivotModel";
-import { listApi, type ListColumn, type ListFilter } from "./types";
+import { arrowOf, signedFormatted, toneOf, toneStyle } from "./compare";
+import { type CompareNames, GENERIC_NAMES, partLabel as comparePartLabel, partName } from "./compareNames";
+import { type CompareSpec, listApi, type ListColumn, type ListFilter } from "./types";
 import { clampWidth, MAX_WIDTH_REM, MIN_WIDTH_REM } from "./viewState";
 
 const T = tr.pivot;
@@ -134,14 +136,14 @@ interface Picked { depth: number; row: string; cols: string[] | null }
 const keyOf = (values: unknown[]) => JSON.stringify(values);
 
 /** Pivot seçiminin dönemleri (K-215; dönem tablolarında): seçilen hücrelerin Dönem'i (sütunda ya da satırda), ızgaradaki sırayla; satırın tamamı ya da
- *  dönemsiz eksen: null (süzgeç yok). */
+ *  dönemsiz eksen: null (filtre yok). */
 export function pivotPeriods(t: PivotTarget): { label: string }[] | null {
   const labels = t.columns === null ? (t.row.Period != null ? [t.row.Period] : []) : t.columns.map((c) => c.Period ?? t.row.Period);
   const unique = [...new Set(labels.filter((v) => v != null).map(String))];
   return unique.length ? unique.map((label) => ({ label })) : null;
 }
 
-export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize, reloadKey, onFilter, isFiltered, onWidths, style, onMenu, onSelect }: {
+export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize, reloadKey, onFilter, isFiltered, onWidths, style, onMenu, onSelect, compare, compareNames = GENERIC_NAMES }: {
   list: string;
   /** Bilinen kolonlar (etiket için). */
   columns: ListColumn[];
@@ -160,12 +162,16 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   onMenu?(target: PivotTarget, anchor: HTMLElement): void;
   /** Seçim değişti (tek tık, Ctrl + tık, satır başlığı; K-215). Son hücre çıkınca ya da seçim temizlenince çağrılmaz: detay olduğu gibi kalır. */
   onSelect?(target: PivotTarget): void;
+  /** Karşılaştırma kipi (K-225): değerler A · B · Fark · Fark % olarak gelir; Fark iyi yöne göre renkli ve ▲ / ▼. */
+  compare?: CompareSpec | null;
+  /** İki planın adı (değer adları "Toplam tedarik · Toplam (Baz)"; compareNames.ts). */
+  compareNames?: CompareNames;
 }) {
   const { scenario, fontSize } = useShell();
   const byField = useMemo(() => new Map(columns.map((c) => [c.field, c])), [columns]);
   const ready = pivotReady(pivot);
   const baseKey = useMemo(() => JSON.stringify(pivotRequest(pivot, filters, selection, scenario?.id, 0, chunkSize)),
-    [pivot.rows, pivot.columns, pivot.values, pivot.totals, pivot.sort, filters, selection, scenario?.id, chunkSize]);
+    [pivot.rows, pivot.columns, pivot.values, pivot.totals, pivot.sort, pivot.header_rules, filters, selection, scenario?.id, chunkSize]);
   const [meta, setMeta] = useState<PivotData | null>(null);
   const [chunks, setChunks] = useState<Map<number, PivotRow[]>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -248,16 +254,54 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   const C = data.column_fields.length;
   const leftCols = R + (valuesOnRows ? 1 : 0);
   const span = valuesOnRows ? 1 : V;
+  // Karşılaştırma kipi (K-225): sunucunun açtığı alt değer görünümdeki değere bağlanır (ad, ondalık, biçim, kural, iyi yön)
+  const ownOf = (v: (typeof data.values)[number]) => pivot.values.find((x) => x.id === (v.compare?.value ?? v.id));
   const configured = data.values.map((v) => {
-    const own = pivot.values.find((x) => x.id === v.id);
+    const own = ownOf(v);
+    if (v.compare && own) {
+      return { field: own.field, weight: own.weight, fn: isCalc(own) ? "sum" as const : own.fn, kind: isCalc(own) ? "calc" as const : undefined, name: own.name ?? null };
+    }
     return { field: v.field, weight: v.weight, fn: v.fn === "calc" ? "sum" as const : v.fn, kind: v.fn === "calc" ? "calc" as const : undefined, name: own?.name ?? null };
   });
-  const labels = configured.map((v) => valueName(v, byField));
-  const shown = configured.map((v) => valueDisplay(v, byField));
+  // alan adlarında planın adı (K-225 demo düzeltmesi): "Toplam tedarik · Toplam (Baz)", "Toplam tedarik · Toplam · Fark"
+  const partOf = (k: number) => data.values[k].compare?.part ?? null;
+  const partLabel = (k: number) => (partOf(k) ? partName(partOf(k)!, compareNames) : null);
+  const labels = configured.map((v, k) => (partOf(k) ? comparePartLabel(valueName(v, byField), partOf(k)!, compareNames) : valueName(v, byField)));
+  const shown = configured.map((v, k) => {
+    const d = valueDisplay(v, byField);
+    const part = partLabel(k);
+    return part ? { top: d.bottom ? `${d.top} · ${d.bottom}` : d.top, bottom: part, full: comparePartLabel(d.full, partOf(k)!, compareNames) } : d;
+  });
+  // Görünüş (docs/12): karşılaştırılan planın satırları ve başlıkları açık indigo, Fark ve Fark % başlıkları soluk, ölçüler arasında ince çizgi
+  const cmpClass = (k: number, head = false) => {
+    const part = partOf(k);
+    if (!part) return "";
+    return `${part === "b" ? " is-cmp-b" : ""}${head && (part === "d" || part === "p") ? " is-cmp-diff" : ""}`
+      + `${!valuesOnRows && part === "a" && k > 0 ? " is-cmp-start" : ""}`;   // değerler satırlardayken ayırıcı satırın kendisinde (tr.is-cmp-end)
+  };
+  /** Fark ve Fark % hücresinin karşılık geldiği Fark değerinin sırası ve iyi yönü. */
+  const diffOf = data.values.map((v) => {
+    if (!v.compare || (v.compare.part !== "d" && v.compare.part !== "p")) return null;
+    const at = data.values.findIndex((x) => x.compare?.value === v.compare!.value && x.compare.part === "d");
+    const own = ownOf(v);
+    return at < 0 ? null : { at, good: (own?.field ? compare?.good?.[own.field] : undefined) ?? null };
+  });
   const starts = groupStarts(data.columns);
-  const overrides = data.values.map((v) => pivot.values.find((x) => x.id === v.id)?.decimals ?? null);
-  // satırdaki `formats` istekte gönderilen (etkin) kuralların sırasını taşır
-  const ruleFormats = data.values.map((v) => (pivot.values.find((x) => x.id === v.id)?.rules ?? []).filter((r) => r.enabled).map((r) => r.format));
+  // Karşılaştırma (K-225): Fark % bir ondalık (tablo ve kartla aynı); toplam dışı yöntemde (ortalama, son değer…) Fark, A ya da B hücresinin ondalığıyla
+  const overrides = data.values.map((v) => (v.compare?.part === "p" ? 1 : ownOf(v)?.decimals ?? null));
+  const sidesOf = data.values.map((v) => (v.compare?.part === "d" && v.fn === "calc"
+    ? data.values.flatMap((x, i) => (x.compare?.value === v.compare!.value && (x.compare.part === "a" || x.compare.part === "b") ? [i] : [])) : []));
+  const sideDigits = (row: PivotRow, k: number, s: number): number | null => {
+    for (const i of sidesOf[k]) {
+      const c = row.cells[i]?.[s] ?? null;
+      if (typeof c === "number" || (typeof c === "object" && c !== null && "v" in c)) {
+        return (typeof c === "number" ? data.values[i].decimals : c.d) + (data.values[i].fn === "avg" || data.values[i].fn === "wavg" ? 1 : 0);
+      }
+    }
+    return null;
+  };
+  // satırdaki `formats` istekte gönderilen (etkin) kuralların sırasını taşır; karşılaştırmada kurallar B'ye uygulanır
+  const ruleFormats = data.values.map((v) => (v.compare && v.compare.part !== "b" ? [] : (ownOf(v)?.rules ?? []).filter((r) => r.enabled).map((r) => r.format)));
   // Değerler sütunlardayken hücre, değerin adı kesilmeden sığacak kadar geniştir (üst sınırla)
   const cellRem = (k: number) => (valuesOnRows ? CELL_REM
     : Math.min(MAX_CELL_REM, Math.max(CELL_REM, Math.max(shown[k].top.length, shown[k].bottom?.length ?? 0) * HEADER_CHAR_REM + 1.6)));
@@ -297,9 +341,18 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
   );
   // Değerin satır biçimi (K-186): değerler satırlardayken satırına, sütunlardayken sütunlarına; kural tutan hücrede kural kazanır
   const rowFormats = data.values.map((v) => {
-    const f = pivot.values.find((x) => x.id === v.id)?.format;
+    const f = ownOf(v)?.format;
     return f && (f.fill || f.color || f.bold) ? formatStyle(f) : undefined;
   });
+  // Satır başlığı kuralları (K-220): satırdaki `header` istekte gönderilen (etkin) başlık kurallarının sırasını taşır
+  const headerFormats = activeHeaderRules(pivot).map((r) => formatStyle(r.format));
+  // birleşik hücre (dış düzey): grubundaki satırlardan birinde tutan en üstteki kuralla boyanır (Excel'de de aynı)
+  const headStyle = (group: (PivotRow | undefined)[], j: number) => {
+    const hits = group.map((r) => r?.header?.[j]).filter((n): n is number => n != null);
+    return hits.length ? headerFormats[Math.min(...hits)] : undefined;
+  };
+  const bold = pivot.bold;
+  const gridClass = ["sc-pivot-grid", bold?.rows ? "is-bold-rows" : "", bold?.columns ? "is-bold-columns" : "", bold?.values ? "is-bold-values" : ""].filter(Boolean).join(" ");
   const headerRem = C * PIVOT_ROW_REM + (valuesOnRows ? PIVOT_ROW_REM : VALUE_ROW_REM);   // yapışkan satır yazısının duracağı yer: başlığın altı
   const rowAt = (d: number): PivotRow | undefined => chunks.get(Math.floor(d / chunkSize))?.[d % chunkSize];
   const funnel = (field: string) => (
@@ -365,20 +418,26 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
     const hit = row.formats?.[String(k)]?.[s];
     const format = hit == null ? undefined : ruleFormats[k]?.[hit];
     const own = rowFormats[k];
+    const diff = diffOf[k];
+    const dv = diff ? numberOf(row.cells[diff.at]?.[s] ?? null) : null;
+    const tone = diff ? toneOf(dv, diff.good) : "neutral";
+    const arrow = diff ? arrowOf(dv) : "";
+    const text = formatPivotCell(value, data.values[k], overrides[k] ?? sideDigits(row, k, s));
+    const toned = tone !== "neutral" && !format ? toneStyle(tone) : undefined;
     return (
-      <td key={`${s}-${k}`} className={`sc-num${row.total || c.total ? " is-total" : ""}${mixed ? " is-mixed" : ""}${starts[s] && (valuesOnRows || k === 0) ? " is-group-start" : ""}${format ? " is-ruled" : ""}${own ? " is-formatted" : ""}${cellIn(row, c) ? ` is-picked${edges(d, k, s)}` : ""}`}
+      <td key={`${s}-${k}`} className={`sc-num${cmpClass(k)}${row.total || c.total ? " is-total" : ""}${mixed ? " is-mixed" : ""}${starts[s] && (valuesOnRows || k === 0) ? " is-group-start" : ""}${format ? " is-ruled" : ""}${own ? " is-formatted" : ""}${cellIn(row, c) ? ` is-picked${edges(d, k, s)}` : ""}`}
           aria-selected={row.total || c.total ? undefined : cellIn(row, c)}
           onClick={row.total || c.total ? undefined : (e) => { pickCell(row, c, toggleKey(e)); }}
           onContextMenu={row.total || c.total ? undefined : (e) => menuAt(e, () => (cellIn(row, c) ? picked : pickCell(row, c, false)))}
-          title={mixed ? tr.table.mixedUnits : undefined} style={format || own ? { ...own, ...(format ? cellStyle(format) : {}) } : undefined}>
-        <RuledValue format={format} numeric>{formatPivotCell(value, data.values[k], overrides[k])}</RuledValue>
+          title={mixed ? tr.table.mixedUnits : undefined} style={format || own || toned ? { ...own, ...toned, ...(format ? cellStyle(format) : {}) } : undefined}>
+        <RuledValue format={format} numeric>{diff && text && arrow ? <><span className="sc-cmp-arrow" aria-hidden="true">{arrow}</span>{signedFormatted(dv, text)}</> : text}</RuledValue>
       </td>
     );
   };
 
   return (
     <div className={`sc-pivot${stale ? " is-stale" : ""}`} style={style} ref={scrollRef} data-testid="pivot-scroll" tabIndex={-1}>
-      <table className="sc-pivot-grid" style={{ width: `${widthRem}rem` }} aria-rowcount={count} aria-label={T.pivot}>
+      <table className={gridClass} style={{ width: `${widthRem}rem` }} aria-rowcount={count} aria-label={T.pivot}>
         <colgroup>
           {data.row_fields.map((f, j) => <col key={f.field} style={{ width: `${headRem[j]}rem` }} />)}
           {valuesOnRows && <col style={{ width: `${valueRem}rem` }} />}
@@ -413,7 +472,7 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
               ? [<th key={s} className={`sc-pivot-col${c.total ? " is-total" : ""}${starts[s] ? " is-group-start" : ""}`} style={top(C)} />]
               : shown.map((name, k) => (
                 <th key={`${s}-${k}`} scope="col" aria-label={labels[k]} title={name.full}
-                    className={`sc-pivot-col sc-pivot-value${c.total ? " is-total" : ""}${starts[s] && k === 0 ? " is-group-start" : ""}`} style={top(C)}>
+                    className={`sc-pivot-col sc-pivot-value${cmpClass(k, true)}${c.total ? " is-total" : ""}${starts[s] && k === 0 ? " is-group-start" : ""}`} style={top(C)}>
                   <span className="sc-pivot-value-top">{name.top}</span>
                   {name.bottom !== null && <span className="sc-pivot-calc">{name.bottom}</span>}
                 </th>
@@ -442,13 +501,15 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
             const outer = (r: PivotRow) => (r.total && r.level === 0 ? "#" : JSON.stringify(r.key[0]));   // ara toplam grubunun içindedir; genel toplam ayrı
             const outerStart = (R > 1 || valuesOnRows) && k === 0 && d > 0 && (!previous || outer(previous) !== outer(row));
             return (
-              <tr key={it.index} aria-rowindex={it.index + 1} className={`${row.total ? "is-total" : ""}${outerStart ? " is-row-group-start" : ""}`.trim() || undefined}
+              <tr key={it.index} aria-rowindex={it.index + 1} className={`${row.total ? "is-total" : ""}${outerStart ? " is-row-group-start" : ""}${valuesOnRows && partOf(k) === "p" && k < per - 1 ? " is-cmp-end" : ""}`.trim() || undefined}
                   style={{ height: rowPx }}>
                 {data.row_fields.map((f, j) => {
                   const group = rowGroup(row, d, j);
                   if (p > 0 && groupAt(p - 1, j) === group) return null;   // üstteki hücrenin devamı
                   let rows = 1;
                   while (groupAt(p + rows, j) === group) rows += 1;
+                  const painted = row.total ? undefined
+                    : headStyle(Array.from({ length: rows }, (_, q) => (q === 0 ? row : rowAt(Math.floor(items[p + q].index / per)))), j);
                   let text = "";
                   if (row.total) {
                     if (j === Math.max(row.level - 1, 0)) text = row.level === 0 ? T.grandTotal : T.totalOf(keyLabel(row.key[row.level - 1], data.row_fields[row.level - 1]));
@@ -458,8 +519,8 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
                   }
                   return (
                     <th key={f.field} scope="row" rowSpan={rows > 1 ? rows : undefined}
-                        className={`sc-pivot-rowkey is-pinned${!valuesOnRows && j === R - 1 ? " is-pinned-last" : ""}${headIn(row, j) ? " is-picked" : ""}`}
-                        style={{ left: `${leftRem(j)}rem` }} title={text || undefined}
+                        className={`sc-pivot-rowkey is-pinned${!valuesOnRows && j === R - 1 ? " is-pinned-last" : ""}${headIn(row, j) ? " is-picked" : ""}${painted ? " is-formatted" : ""}`}
+                        style={{ left: `${leftRem(j)}rem`, ...painted }} title={text || undefined}
                         onClick={row.total ? undefined : () => { pickRow(row, j); }}
                         onContextMenu={row.total ? undefined : (e) => menuAt(e, () => (headIn(row, j) ? picked : pickRow(row, j)))}>
                       <span className="sc-pivot-rowkey-text" style={{ top: `${headerRem}rem` }}>{text}</span>
@@ -467,7 +528,7 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
                   );
                 })}
                 {valuesOnRows && (
-                  <th scope="row" className={`sc-pivot-rowkey sc-pivot-value is-pinned is-pinned-last${rowFormats[k] ? " is-formatted" : ""}`}
+                  <th scope="row" className={`sc-pivot-rowkey sc-pivot-value is-pinned is-pinned-last${cmpClass(k, true)}${rowFormats[k] ? " is-formatted" : ""}`}
                       style={{ left: `${leftRem(R)}rem`, ...rowFormats[k] }} title={labels[k]}
                       onClick={row.total ? undefined : () => { pickRow(row, R - 1); }}
                       onContextMenu={row.total ? undefined : (e) => menuAt(e, () => (headIn(row, R - 1) ? picked : pickRow(row, R - 1)))}>
@@ -484,3 +545,11 @@ export function PivotGrid({ list, columns, pivot, filters, selection, chunkSize,
     </div>
   );
 }
+
+/** Hücrenin sayısı (karışık ve tarih hücresi sayı değildir). */
+function numberOf(cell: PivotCell): number | null {
+  if (typeof cell === "number") return cell;
+  if (cell && typeof cell === "object" && "v" in cell) return cell.v;
+  return null;
+}
+

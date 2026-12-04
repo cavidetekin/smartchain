@@ -135,7 +135,7 @@ function RuleDialog({ editing, onClose, onSaved, onReset }: { editing: Editing; 
       </div>
       <SeverityPicker value={draft.severity} onChange={(v) => setDraft({ ...draft, severity: v })} />
       <TrackSwitch severity={draft.severity} checked={draft.track} onChange={(v) => setDraft({ ...draft, track: v })} />
-      {fields.length > 0 && <ConditionEditor fields={fields} groups={draft.groups} onChange={(groups) => setDraft({ ...draft, groups })} />}
+      {fields.length > 0 && <ConditionEditor fields={fields} groups={draft.groups} freeText onChange={(groups) => setDraft({ ...draft, groups })} />}
     </Dialog>
   );
 }

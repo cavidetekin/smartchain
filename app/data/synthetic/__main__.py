@@ -8,7 +8,7 @@
   python -m app.data.synthetic check                                     sayılar ve bilerek konmuş durumlar
   python -m app.data.synthetic users                                     kullanıcılar: geçici şifreler (docs/11, 2.1)
   python -m app.data.synthetic rules                                     demo veri kuralları (docs/11, K-141; kurulumda varsayılan kural yok)
-  python -m app.data.synthetic plan   [--regenerate | --summary]         plan fikstürü (K-205): yükler · dosyayı yeniden üretir · özet ve 12 durum
+  python -m app.data.synthetic plan   [--regenerate | --summary]         plan fikstürü (K-205): yükler · dosyayı yeniden üretir · özet ve 13 durum
 """
 import argparse
 import sys
@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=ROOT / "data" / "synthetic" / "v0" / "kirli")
     p.add_argument("--database", default=None, help="sql: entegrasyon veritabanı")
     p.add_argument("--regenerate", action="store_true", help="plan: fikstür dosyasını yeniden üretir (veritabanına dokunmaz)")
-    p.add_argument("--summary", action="store_true", help="plan: yüklü fikstür planlarının özeti ve 12 durumun kanıtı")
+    p.add_argument("--summary", action="store_true", help="plan: yüklü fikstür planlarının özeti ve 13 durumun kanıtı")
     a = p.parse_args(argv)
     if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")

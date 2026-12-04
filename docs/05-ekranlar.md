@@ -94,6 +94,10 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 - **25 · Sistem ayarları:** Veri sözlüğü, motor ayarları (çözücü, süre bütçesi, işçi sayısı, eş zamanlı çalışma sınırı), lisans, sürüm.
 - **26 · Denetim izi:** Kim, ne zaman, neyi değiştirdi; eski ve yeni değer, nesnenin geçmişi.
 
+#### SEKMELI EKRANLAR (K-223)
+
+- **Sekme yönetimi:** tablo sekmeli ekranlarda (03 Ana veri, 29 İşlem verisi, 10 Kaynak doluluk, 15 Malzeme planı, 33 Talep karşılama, 30 Kapasite yönetimi, 31 Model kısıtları, 32 Öncelik yönetimi, 05 Veri kalitesi) ⚙ › "Sekme yönetimi" (yalnız System owner, fonksiyon 104): ürün sekmelerini sırala, adını değiştir, gizle, kaldır; Tablo ya da Pano sekmesi ekle (veri sözlüğünden tablo, kilitli sabit filtre, gören roller); "Ürün varsayılanına dön". Detay paneli olan ekranlarda (10, 15, 33, 30, 31) detay sekmeleri detay panelinin ⚙ › "Sekme yönetimi"nden (ekranın ⚙'si yalnız ekran sekmeleri), üst kayda en çok 3 adımlı seçilen yolla. Değişiklikler panelin altındaki Kaydet · Vazgeç'le (8.4A demo düzeltmesi). Parametreler, Sistem ayarları ve Sistem sağlığı dışarıda. Ürün sekmeleri `app/shared/screen-tabs.json`; ayrıntı docs/12 "Sekme yönetimi".
+
 ### Fonksiyon listesi
 <sub>24. Ekranlar ve fonksiyonlar · Fonksiyon listesi · 1/8</sub>
 
@@ -307,7 +311,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 - **Elle düzeltme:** Manuel değer girilir; alanın ayarına göre ERP ve kuralı ezer ya da ezmez.
 - **İz:** Her değişiklik kim, ne zaman, eski ve yeni değerle geçmişte tutulur.
 - **Malzeme blokajı (fonksiyon 99, K-193):** Model kısıtları ekranının üçüncü sekmesi (7.13); ana veri ekranında yok.
-- **Uygulama (6.1, K-168, K-169):** uygulandı. Yalnız aktarılan veri, salt okunur; beş sekme: Malzeme · Ürün ağacı ve rota · Kaynak · Tedarikçi ve müşteri · Lokasyon ve birim (Proje İşlem verisi'nde, K-169). Çok tablolu sekmede tablo seçimi araç çubuğunun başında açılır liste (kayıt sayılarıyla). Takvim ana veride değil, Kapasite yönetimi'nde (7.9, K-167). Manuel değer ve değerin kaynağı 6.2'de. Standart görünümde aktarılan bütün alanlar açık, tablo yana kayar; Aktif süzgeci yok (K-169).
+- **Uygulama (6.1, K-168, K-169):** uygulandı. Yalnız aktarılan veri, salt okunur; beş sekme: Malzeme · Ürün ağacı ve rota · Kaynak · Tedarikçi ve müşteri · Lokasyon ve birim (Proje İşlem verisi'nde, K-169). Çok tablolu sekmede tablo seçimi araç çubuğunun başında açılır liste (kayıt sayılarıyla). Takvim ana veride değil, Kapasite yönetimi'nde (7.9, K-167). Manuel değer ve değerin kaynağı 6.2'de. Standart görünümde aktarılan bütün alanlar açık, tablo yana kayar; Aktif filtresi yok (K-169).
 - **Uygulama (6.2, K-170, K-172):** uygulandı. "Manuel: Evet" alanlarda manuel değer hücre içinde (Ana veri ve İşlem verisi); ilk kolon "Manuel değer", köşe işareti, kaynak ipucu yalnız manuel değer ve kural sonucunda.
 - **Karar (6.3, K-171, K-173):** detay kartı ("Detay ›" rozeti): Geçmiş ve İlişkili kayıtlar; İşlem verisi'nde yalnız Geçmiş. Denetim izinde "Kayda git".
 - **Uygulama (6.3, K-171, K-173):** uygulandı. Detay simgesi (›) tablonun en sağında dar kolonda; hücre menüsü Detay · Kopyala · Manuel değeri kaldır, Ctrl+C; kartın sekmeleri tek sıra: Geçmiş ve tablonun ilişkileri (boş ilişki pasif).
@@ -347,7 +351,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 - **Önem:** Yüksek, sorunlu kayıt açık bir talebin (satış siparişi, tahmin) zincirindeyse; değilse Normal. Önem kolonu yoktur, sekme önemdir.
 - **Kolonlar:** Durum (Yeni · Açık; Yok sayılan sekmesinde Yok sayıldı) · Tablo · Kayıt · Mesaj · Tespit tarihi. Gizli: Kontrol (kuralın ya da Smartchain kontrolünün adı; gruplamak için) ve Gerekçe; Yok sayılan sekmesinin Standart görünümünde Gerekçe açık. Sıralama Durum (Yeni önce), sonra Tespit tarihi.
 - **Kayıt:** iş anahtarı alan etiketleriyle ("Malzeme: HAM-022 · Tedarikçi: TED-02", "Kaynak: T-05"); etiketler veri sözlüğünden (K-88).
-- **Kayda git:** kayıt Ana veri ya da İşlem verisi ekranında yalnız o kayıt süzülmüş açılır; "Bütün kayıtları göster" süzgeci kaldırır.
+- **Kayda git:** kayıt Ana veri ya da İşlem verisi ekranında yalnız o kayıt süzülmüş açılır; "Bütün kayıtları göster" filtreyi kaldırır.
 - **⋯ ve sağ tık:** Detay · Kayda git · Kural oluştur · Yok say (Yok sayılan sekmesinde "Yok saymayı kaldır") · Kopyala; çoklu seçimde "Seçili n satır" grubunda Yok say. Yok say gerekçe ister.
 - **Detay kartı:** Kayıt · Talep zinciri (yalnız Yüksek sekmesinde): Talep · Talep tipi · Malzeme yolu · Talep tarihi · Açık miktar.
 - **Ana sayfa:** tek satır özet ("Veri kalitesi: 12 yüksek önemde uyarı, 3 yeni"); tıklayınca Yüksek sekmesi (9.1).

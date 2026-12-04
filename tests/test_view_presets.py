@@ -196,7 +196,7 @@ def query(people, path, fields, filters=()):
 
 
 def test_capacity_and_detail_presets(people):
-    """Kapasite doluluk: Standart · Detaylı (8 değer, pivot sınırı) · Darboğazlar (IsBottleneck süzgeci); Özet'in hazır görünümü yok (Standart);
+    """Kapasite doluluk: Standart · Detaylı (8 değer, pivot sınırı) · Darboğazlar (IsBottleneck filtresi); Özet'in hazır görünümü yok (Standart);
     detayda Grafik › Saat (çubuk yük, basamak kapasite) ve Dönem özeti. Hepsi uyarısız; pivotu sunucu kabul eder."""
     api = client(people, KEY_USER)
     got = {scope: api.get(f"{path}/views?scope={scope}").json() for path, scope in
@@ -264,7 +264,7 @@ CL = "/api/plan-capacity-load"
 @pytest.mark.slow
 def test_capacity_loads_filter_by_period_keys(people):
     """Kaynak doluluk detayı (K-213 madde 12): Planlı işler seçilen dönemlerin hepsine `PeriodKey` (dönem başının ISO tarihi; yalnız süzmede,
-    kolonlarda yok) süzgeciyle süzülür; aradaki dönem gelmez."""
+    kolonlarda yok) filtresiyle süzülür; aradaki dönem gelmez."""
     api = client(people, KEY_USER)
     first = api.post(CL + "/query", json={"fields": ["ResourceGroupCode"], "filters": [], "offset": 0, "limit": 1}).json()["rows"][0]
     group = [{"field": "ResourceGroupCode", "op": "in", "values": [first["ResourceGroupCode"]]}]

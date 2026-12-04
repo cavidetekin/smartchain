@@ -19,7 +19,7 @@ const ROWS = [{ Id: 1, TableName: "Material", FieldName: "AdditionalText2", Disp
 
 const field = (extra: Partial<FieldDetail> = {}): FieldDetail => ({
   table: "Material", field: "AdditionalText2", label: "Müşteri grubu", standard_label: "Ek metin alanı 2", description: "Ek metin alanları", is_additional: true,
-  field_class: "Ana veri", manual_overrides: true, editable_in_workspace: false, is_required: false,
+  field_class: "Ana veri", field_kind: "Veri", manual_overrides: true, editable_in_workspace: false, is_required: false,
   if_empty: "yok", options: { field_class: ["Ana veri", "Parametre", "İşlem verisi"] },
   used_in_views: 0, used_in_rules: 0, manual_reason: null, manual_count: 0, ...extra,
 });
@@ -74,6 +74,34 @@ describe("ekran", () => {
     expect(screen.getByRole("radio", { name: "Veri sözlüğü" })).toBeChecked();
     expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Veri sözlüğü", "Giriş ve oturum", "Sistem sağlığı", "Zamanlanmış işler"]);
     expect(screen.getByRole("columnheader", { name: "Satır işlemleri" })).toBeInTheDocument();
+  });
+
+  it("+ Hesaplanan alan (K-221): Tablo seçimiyle formül penceresi; hesaplanan alan satırında Düzenle ve Sil", async () => {
+    const calc = { id: 9, table: "Material", field: "Calculated_09", label: "İki kat", description: null, formula: "[Güvenlik stoğu] * 2", result_kind: "Sayı",
+                   decimals: null, is_percent: false, default_aggregate: null, weight_field: null, is_active: true, updated_at: null };
+    const m = backend({
+      "/api/field-definitions/query": { body: { rows: [...ROWS, { Id: 2, TableName: "Material", FieldName: "Calculated_09", DisplayLabel: "İki kat", FieldClass: "Ana veri",
+                                                                   IsAdditional: false }], filtered: 2, total: 2 } },
+      "/api/calculated-fields/targets": { body: [{ name: "Material", title: "Malzeme listesi", kind: "table", list: "materials" }] },
+      "/api/calculated-fields": (_url: string, init?: RequestInit) => (init?.method === "DELETE" ? { status: 204, body: null } : { body: [calc] }),
+      "/api/materials/columns": { body: { chunk_size: 100, columns: COLUMNS, export: { title: "Malzeme listesi", file_slug: "malzeme", sync_max_rows: 1, max_rows: 1,
+                                                                                         file_hours: 1 } } },
+    });
+    renderApp("/yonetim/sistem-ayarlari", meAs("System owner"));
+    await screen.findByText("İki kat", {}, { timeout: 5000 });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Hesaplanan alan" }));
+    const dialog = await screen.findByRole("dialog", { name: "Hesaplanan alan" });
+    await user.type(within(dialog).getByRole("combobox", { name: "Tablo" }), "Malz");
+    expect(await screen.findByRole("option", { name: /Malzeme listesi/ })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
+    await user.click(screen.getByRole("button", { name: "Material Calculated_09 düzenle" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Düzenle", "Sil"]);
+    await user.click(within(menu).getByRole("menuitem", { name: "Sil" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Hesaplanan alanı sil" })).getByRole("button", { name: "Sil" }));
+    await waitFor(() => expect(called(m, "/api/calculated-fields/9", "DELETE")).toBeTruthy());
   });
 
   it("eski adres yeni adrese yönlenir", async () => {

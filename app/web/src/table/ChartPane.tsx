@@ -13,13 +13,16 @@ import { tr } from "../i18n/tr";
 import { useShell } from "../shell/ShellContext";
 import { Alert, Button } from "../ui";
 import {
-  type ChartBucket, type ChartConfig, type ChartData, type ChartPick, type ChartRequest, chartRequest, effectiveBucket, finerBuckets, isDateField, MAX_SELECTION, newSeries,
+  type ChartBucket, type ChartConfig, type ChartData, type ChartPick, type ChartRequest, chartRequest, drawnChart, effectiveBucket, finerBuckets, isDateField, MAX_SELECTION, newSeries,
   NO_PICK, type PickItem, type PointsData, type PointsRequest, pointsRequest, samePick,
 } from "../ui/chart/chartModel";
 import { bucketLabel, buildOption, buildScatter, isEmptyData, SURFACE } from "../ui/chart/chartOption";
 import { ChartPanel } from "../ui/chart/ChartPanel";
 import { MenuItem, RowPopMenu } from "../ui/PopMenu";
-import { listApi, type ListColumn, type ListFilter } from "./types";
+import { SummaryCards } from "../ui/SummaryCards";
+import { type CardFn, type CompareSpec, listApi, type ListColumn, type ListFilter, type SummaryCard } from "./types";
+import type { CompareNames } from "./compareNames";
+import { useMeasures } from "./useTotals";
 
 const T = tr.chart;
 const Chart = lazy(() => import("../ui/chart/Chart"));  // çizim kütüphanesi ilk açılışta ayrı parça olarak yerelden yüklenir
@@ -40,7 +43,9 @@ async function dataUrlBlob(url: string): Promise<Blob> {
   return new Blob([out], { type: /data:([^;]+)/.exec(head)?.[1] ?? "image/png" });
 }
 
-export function ChartPane({ list, columns, filters, chart, reloadKey, onChange, onClose, style, fresh, onSettled, pick, onPick, canExport, imageRef }: {
+export function ChartPane({ list, columns, filters, chart: saved, reloadKey, onChange, onClose, style, fresh, onSettled, pick, onPick, canExport, imageRef, compare, compareNames, part }: {
+  /** Pano parçası (K-224): tam ekran ve kapat yok; ayar düğmesi yalnız düzenleme kipinde. */
+  part?: { editing: boolean; panel?: boolean };
   list: string; columns: ListColumn[];
   /** Tablonun o anki filtresi (ekranın sabit filtresi dahil). */
   filters: ListFilter[];
@@ -60,9 +65,15 @@ export function ChartPane({ list, columns, filters, chart, reloadKey, onChange, 
   canExport?: boolean;
   /** Tablonun Excel'ine "Grafiği ekle" (K-179): çizilmiş grafiğin görselini (PNG, data: adresi) üretir; çizilecek grafik yoksa null. */
   imageRef?: MutableRefObject<(() => Promise<string | null>) | null>;
+  /** Karşılaştırma kipi (K-225): seriler A ve B çizilir, dört karşılaştırma görseli seçilebilir; kapalıyken karşılaştırma görseli çubuk ve çizgidir. */
+  compare?: CompareSpec | null;
+  /** İki planın adı (lejant, ipucu, şelale toplamları; compareNames.ts). */
+  compareNames?: CompareNames;
 }) {
+  const chart = drawnChart(saved, Boolean(compare));
   const { scenario, fontSize } = useShell();
-  const [panel, setPanel] = useState(false);  // grafik her açılışta panel kapalı gelir; açık ya da kapalı olması hiçbir yerde saklanmaz (K-178)
+  // grafik her açılışta panel kapalı gelir (pano parçası "Yeni görünüm"le eklenince açık); açık ya da kapalı olması hiçbir yerde saklanmaz (K-178)
+  const [panel, setPanel] = useState(() => Boolean(part?.panel));
   const [data, setData] = useState<ChartData | null>(null);
   const [points, setPoints] = useState<PointsData | null>(null);
   const [shownKey, setShownKey] = useState<string | null>(null);
@@ -80,6 +91,12 @@ export function ChartPane({ list, columns, filters, chart, reloadKey, onChange, 
   const first = useRef(true);
 
   const scatter = chart.kind === "scatter" && chart.scatter !== null;
+  // Karşılaştırmalı kart (K-225): serilerin her biri bir özet kart, toplam ucunun `measures`'ıyla (aynı SummaryCards bileşeni)
+  const cardKind = chart.kind === "compare_card";
+  const cards: SummaryCard[] = useMemo(() => (cardKind ? chart.series.map((s) => ({
+    id: s.id, title: "", field: s.field ?? columns[0]?.field ?? "", fn: (s.fn === "count" || s.fn === "distinct" ? "count" : s.fn) as CardFn,
+  })) : []), [cardKind, chart.series, columns]);
+  const measured = useMeasures(list, cardKind ? filters : null, undefined, cards, reloadKey);
   // İnişle geçerli dönem: görünümün kayıtlı dönemi değişmez
   const bucket = effectiveBucket(chart, pick);
   const shown = useMemo(() => ({ ...chart, x: { ...chart.x, bucket } }), [chart, bucket]);
@@ -121,18 +138,18 @@ export function ChartPane({ list, columns, filters, chart, reloadKey, onChange, 
   useEffect(() => {
     if (!fresh || !data || shownKey !== key) return;
     onSettled?.();
-    if (data.series.length > 0 && data.series.every((s) => s.mixed_units)) onChange({ ...chart, series: [newSeries("s1", null, "count")] });
+    if (data.series.length > 0 && data.series.every((s) => s.mixed_units)) onChange({ ...saved, series: [newSeries("s1", null, "count")] });
   }, [fresh, data, shownKey, key]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const stale = shownKey !== key;
   const loaded = scatter ? points : data;
   const build = (selected: PickItem[], size: { width: number; height: number }) => {
-    const opts = { narrow, fontSize, selected, width: size.width, height: size.height };
+    const opts = { narrow, fontSize, selected, width: size.width, height: size.height, compareNames };
     if (scatter) return points ? buildScatter(chart, points, columns, opts) : null;
     return data ? buildOption(shown, data, columns, opts) : null;
   };
   const built = useMemo(() => (error ? null : build(pick.items, box)),
-                        [shown, data, points, scatter, columns, narrow, fontSize, error, pick.items, box]);  // eslint-disable-line react-hooks/exhaustive-deps
+                        [shown, data, points, scatter, columns, narrow, fontSize, error, pick.items, box, compareNames]);  // eslint-disable-line react-hooks/exhaustive-deps
   const empty = Boolean(scatter ? points && points.rows === 0 : data && isEmptyData(data));
   const drawable = Boolean(built) && !empty && !stale && !error;
   const togglePanel = () => setPanel((open) => !open);
@@ -235,14 +252,22 @@ export function ChartPane({ list, columns, filters, chart, reloadKey, onChange, 
             <button type="button" className="sc-tool-btn" aria-label={T.exportChart} title={T.exportChart} aria-haspopup="menu" aria-expanded={Boolean(exportMenu)}
                     disabled={!drawable || exporting} onClick={(e) => setExportMenu(exportMenu ? null : e.currentTarget)}><Download aria-hidden="true" /></button>
           )}
-          <button type="button" className="sc-tool-btn" aria-label={T.settings} title={T.settings} aria-pressed={panel} onClick={togglePanel}><SlidersHorizontal aria-hidden="true" /></button>
-          <button type="button" className="sc-tool-btn" aria-label={full ? T.splitView : T.fullScreen} title={full ? T.splitView : T.fullScreen} aria-pressed={full}
-                  onClick={() => onChange({ ...chart, layout: full ? "split" : "full" })}>{full ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</button>
-          <button type="button" className="sc-tool-btn" aria-label={T.close} title={T.close} onClick={onClose}><X aria-hidden="true" /></button>
+          {(!part || part.editing) && (
+            <button type="button" className="sc-tool-btn" aria-label={T.settings} title={T.settings} aria-pressed={panel} onClick={togglePanel}><SlidersHorizontal aria-hidden="true" /></button>
+          )}
+          {!part && (
+            <>
+              <button type="button" className="sc-tool-btn" aria-label={full ? T.splitView : T.fullScreen} title={full ? T.splitView : T.fullScreen} aria-pressed={full}
+                      onClick={() => onChange({ ...saved, layout: full ? "split" : "full" })}>{full ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</button>
+              <button type="button" className="sc-tool-btn" aria-label={T.close} title={T.close} onClick={onClose}><X aria-hidden="true" /></button>
+            </>
+          )}
         </div>
         <div className={`sc-chart-body${stale && loaded ? " is-stale" : ""}`} aria-busy={stale} ref={body}>
           {error ? (
             <Alert tone="error" title={T.loadError}>{error} <Button size="sm" onClick={() => setAttempt((n) => n + 1)}>{tr.table.retry}</Button></Alert>
+          ) : cardKind ? (
+            <SummaryCards cards={cards} columns={columns} data={measured.data} failed={measured.failed} error={measured.error} compare={compare} />
           ) : !loaded ? (
             <p className="sc-chart-state">{T.loading}</p>
           ) : empty ? (
@@ -257,7 +282,7 @@ export function ChartPane({ list, columns, filters, chart, reloadKey, onChange, 
         </div>
         {notes.map((note) => <Alert key={note} tone="risk">{note}</Alert>)}
       </div>
-      {panel && <ChartPanel chart={chart} columns={columns} onChange={onChange} />}
+      {panel && <ChartPanel chart={saved} columns={columns} onChange={onChange} compare={Boolean(compare)} />}
 
       {/* Sağ tık menüsü (K-179): alt döneme in ve seç / seçimi kaldır */}
       {menu && <span className="sc-chart-menu-anchor" style={{ left: menu.x, top: menu.y }} ref={setMenuAnchor} />}

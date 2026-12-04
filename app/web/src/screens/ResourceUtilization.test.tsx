@@ -212,7 +212,7 @@ describe("Kaynak doluluk", () => {
     expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem");
   });
 
-  it("pivot hücre seçimi (K-215): tek tık seçer, detay kapalıyken açılmaz; Ctrl + tık dönem ekler ya da çıkarır; başka satır detayı geçirir; satır başlığı süzgeçsiz", async () => {
+  it("pivot hücre seçimi (K-215): tek tık seçer, detay kapalıyken açılmaz; Ctrl + tık dönem ekler ya da çıkarır; başka satır detayı geçirir; satır başlığı filtresiz", async () => {
     const { user, sent } = await openScreen();
     await user.click(tab("Kapasite doluluk"));
     await screen.findByRole("table", { name: "Pivot" });

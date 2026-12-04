@@ -2,9 +2,9 @@
 // denenir (görünümler `?scope=kaynak-doluluk`; hazır görünüm gelmezse Standart Gantt). Kilitsiz açılış (K-207), Gantt geçişi ⚙ menüsünde; şeridin
 // sağında yakınlaştırma, odak ve huni, tablo düğmelerinde Açıklama ve PNG; tıklama davranışı (tek tık seçer, sağ tıkta "Detayı göster" ekranın
 // detayını açar, açıkken tek tık içeriği değiştirir, çift tık bir şey yapmaz, ✕ ve Esc kapatır, seçim kalır); çoklu seçim (Ctrl + tık, satır başlığı;
-// seçim tek satırda; K-213 madde 12) ve detayın yalnız değişen sekmeyi yenilemesi; huni (dönem süzgeci; alan süzgecinde
+// seçim tek satırda; K-213 madde 12) ve detayın yalnız değişen sekmeyi yenilemesi; huni (dönem filtresi; alan filtresinde
 // alan adı ve "‹"); ayar paneli (bölümler kapalı, satır sütunları, Başlangıç ve Bitiş, alan başına yazı kalınlığı, görünüm "değişti" ve Farklı
-// kaydet); odak (aynı malzeme, İlişkili ve oklar); sürükle-bırak kapalı; PNG (iz ve dosya); notlar, eski adreslerin yönlenmesi, End user'a kapalı.
+// kaydet); odak (aynı malzeme, İlişkili ve oklar); sürükle-bırak kapalı; PNG (iz ve dosya); notlar, eski adreslerin yönlenmesi, End user okur.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -101,7 +101,7 @@ describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
     const req = last(sent, `/api/${GP}/gantt`).body;
     expect(req).toMatchObject({ scenario_id: 1, row_list: "master-resource-group", start_field: "PeriodStart", end_field: null });
     expect(req.fields).toEqual(["Utilization", "Capacity", "Overtime", "Load", "UtilizationWithOvertime", "FreeCapacity", "Overload"]);
-    expect(req.rows).toBeUndefined();                              // süzgeç yok: bütün satırların kutuları
+    expect(req.rows).toBeUndefined();                              // filtre yok: bütün satırların kutuları
     expect(dirty()).toBeNull();
     const menu = await settings(user);
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Gantt görünümü" })).toHaveAttribute("aria-checked", "true");
@@ -115,8 +115,8 @@ describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
     const tools = document.querySelector<HTMLElement>(".sc-table-tools")!;
     const order = [...tools.querySelectorAll<HTMLElement>(".sc-gantt-tools, .sc-viewbar-select, button[aria-label], select[aria-label='Odak']")]
       .map((e) => (e.classList.contains("sc-gantt-tools") ? "yakınlaştırma" : e.getAttribute("aria-label")))
-      .filter((n) => ["yakınlaştırma", "Odak", "Süzgeç", "Görünüm", "Grafik", "Açıklama", "Görsel (PNG) indir", "Tablo ayarları"].includes(n ?? ""));
-    expect(order).toEqual(["yakınlaştırma", "Odak", "Süzgeç", "Görünüm", "Grafik", "Açıklama", "Görsel (PNG) indir", "Tablo ayarları"]);
+      .filter((n) => ["yakınlaştırma", "Odak", "Filtre", "Görünüm", "Grafik", "Açıklama", "Görsel (PNG) indir", "Tablo ayarları"].includes(n ?? ""));
+    expect(order).toEqual(["yakınlaştırma", "Odak", "Filtre", "Görünüm", "Grafik", "Açıklama", "Görsel (PNG) indir", "Tablo ayarları"]);
     // İlişkili odağının adı kaynaktan (Kapasite yükleri: İlişkili üretimler)
     expect(within(screen.getByRole("combobox", { name: "Odak" })).getAllByRole("option").map((o) => o.textContent))
       .toEqual(["Odak yok", "Aynı malzeme", "İlişkili üretimler", "Aynı alokasyon anahtarı"]);
@@ -127,7 +127,7 @@ describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
     const { user } = await openScreen();
     await user.click(within(await settings(user)).getByRole("menuitemcheckbox", { name: "Gantt görünümü" }));
     expect(document.querySelector(".sc-gantt")).toBeNull();
-    for (const name of ["Uzaklaştır", "Süzgeç", "Açıklama", "Görsel (PNG) indir"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of ["Uzaklaştır", "Filtre", "Açıklama", "Görsel (PNG) indir"]) expect(screen.queryByRole("button", { name })).toBeNull();
     for (const name of [/^Grupla/, /^Alanlar/]) expect(screen.getByRole("button", { name })).toBeInTheDocument();   // tabloda kalır
     expect(await screen.findByText("Isıl işlem")).toBeInTheDocument();
     expect(dirty()).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
     await waitFor(() => expect(detail()).toBeNull());
   });
 
-  it("çoklu seçim: Ctrl + tık dönem ekler ve çıkarır; satır başlığı grubun bütün dönemleri (Planlı işler süzgeçsiz); başka satır seçimi o gruba taşır", async () => {
+  it("çoklu seçim: Ctrl + tık dönem ekler ve çıkarır; satır başlığı grubun bütün dönemleri (Planlı işler filtresiz); başka satır seçimi o gruba taşır", async () => {
     const { user, sent } = await openScreen();
     const head = (code: string) => screen.getByRole("button", { name: `${code} satırını seç` });
     const picked = () => [...document.querySelectorAll<HTMLElement>(".sc-gantt-box.is-picked")].map((b) => b.getAttribute("aria-label")!.match(/%[\d,]+/)?.[0]);
@@ -190,7 +190,7 @@ describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
     expect(picked()).toEqual(["%95,0", "%75,0"]);
     await waitFor(() => expect(last(sent, `/api/${CL}/query`).body.filters).toEqual([
       { field: "ResourceGroupId", op: "eq", value: 1 }, { field: "PeriodKey", op: "in", values: ["2026-11-30", "2026-12-07"] }]));
-    await user.click(head("ISL5"));                                                 // satırın tamamı: süzgeçsiz
+    await user.click(head("ISL5"));                                                 // satırın tamamı: filtresiz
     await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem"));
     expect(head("ISL5")).toHaveAttribute("aria-pressed", "true");
     expect(picked()).toHaveLength(4);
@@ -218,25 +218,25 @@ describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
     await waitFor(() => expect(detail()).toHaveAccessibleName("ISL5 · Isıl işlem · Oca 2027"));
   });
 
-  it("huni: açıklama satırı yok; dönem süzgeci yalnız Gantt'a (çip, değişti); alan süzgecinde pencerenin başında alan adı ve listeye dönüş", async () => {
+  it("huni: açıklama satırı yok; dönem filtresi yalnız Gantt'a (çip, değişti); alan filtresinde pencerenin başında alan adı ve listeye dönüş", async () => {
     const { user, sent } = await openScreen();
-    await user.click(screen.getByRole("button", { name: "Süzgeç" }));
-    const pop = screen.getByRole("dialog", { name: "Gantt süzgeci" });
+    await user.click(screen.getByRole("button", { name: "Filtre" }));
+    const pop = screen.getByRole("dialog", { name: "Gantt filtresi" });
     expect(pop.querySelectorAll("p.sc-muted")).toHaveLength(0);
     await user.selectOptions(within(pop).getByLabelText("Başlangıç dönemi"), "2");
     await user.selectOptions(within(pop).getByLabelText("Bitiş dönemi"), "3");
     expect([...document.querySelectorAll(".sc-gantt-th")].map((e) => e.textContent)).toEqual(["H49 · 30.11", "H50 · 07.12"]);
     expect(screen.getByTestId("gantt-period-chip")).toHaveTextContent("Dönem: H49 · 30.11 – H50 · 07.12");
     expect(dirty()).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Dönem süzgecini kaldır" }));
+    await user.click(screen.getByRole("button", { name: "Dönem filtresini kaldır" }));
     expect(document.querySelectorAll(".sc-gantt-th")).toHaveLength(4);
-    await user.click(screen.getByRole("button", { name: "Süzgeç" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Gantt süzgeci" })).getByRole("button", { name: "Alan süzgeci ekle" }));
-    await user.click(within(screen.getByRole("dialog", { name: "Alan süzgeci ekle" })).getByRole("button", { name: /Kaynak grubu kodu/ }));
-    const field = screen.getByRole("dialog", { name: "Gantt süzgeci" });
+    await user.click(screen.getByRole("button", { name: "Filtre" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Gantt filtresi" })).getByRole("button", { name: "Alan filtresi ekle" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Alan filtresi ekle" })).getByRole("button", { name: /Kaynak grubu kodu/ }));
+    const field = screen.getByRole("dialog", { name: "Gantt filtresi" });
     expect(within(field).getByRole("heading", { name: "Kaynak grubu kodu" })).toBeInTheDocument();
     await user.click(within(field).getByRole("button", { name: "Alan listesine dön" }));
-    expect(within(screen.getByRole("dialog", { name: "Gantt süzgeci" })).getByLabelText("Başlangıç dönemi")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog", { name: "Gantt filtresi" })).getByLabelText("Başlangıç dönemi")).toBeInTheDocument();
     expect(sent.filter((s) => s.url.includes("/gantt/rows")).length).toBeGreaterThan(0);
   });
 
@@ -353,10 +353,12 @@ describe("Gantt çalışma alanı (Kaynak doluluk › Isı haritası)", () => {
     }
   });
 
-  it("End user'a kapalıdır", async () => {
-    backend();
-    renderApp(PATH, meAs("End user"));
-    expect(await screen.findByText(/yetkiniz yok/i)).toBeInTheDocument();
-    expect(document.querySelector(".sc-gantt")).toBeNull();
+  it("End user açar ve okur (43 okuma, K-216; 8.4A demo düzeltmesi): görünüm serbest, sekme yönetimi yok", async () => {
+    const { user } = await openScreen({ role: "End user" });
+    expect(screen.queryByText(/yetkiniz yok/i)).toBeNull();
+    expect(document.querySelector(".sc-gantt")).not.toBeNull();
+    const menu = await settings(user);
+    expect(within(menu).getByRole("menuitem", { name: "Gantt ayarları" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: /Sekme yönetimi/ })).toBeNull();
   });
 });

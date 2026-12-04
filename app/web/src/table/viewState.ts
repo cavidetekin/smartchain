@@ -2,7 +2,7 @@
 import { type ChartConfig, fitChart, normalizeChart } from "../ui/chart/chartModel";
 import { type GanttConfig, ganttKey, type GanttViewConfig, normalizeGantt } from "../ui/gantt/ganttModel";
 import { fitPivot, normalizePivot, type PivotConfig } from "./pivotModel";
-import { type AbovePane, type AggSpec, clampAbove, type ColumnType, type FormatRule, type ListColumn, type ListFilter, type SortItem, type ViewDefinition } from "./types";
+import { type AbovePane, type AggSpec, clampAbove, type ColumnType, type CompareSpec, type FormatRule, type ListColumn, type ListFilter, type SortItem, type SummaryCard, type ViewDefinition } from "./types";
 
 export interface TableState {
   /** Görünen alanlar, görünen sırada. */
@@ -25,12 +25,16 @@ export interface TableState {
   pivot: PivotConfig | null;
   /** Tablonun üstündeki bölmenin yüksekliği ve yakınlaştırması (K-188); değiştirilmediyse yok (varsayılan). */
   above?: AbovePane | null;
-  /** Gantt görünüm kipi (K-208): ayarı, açık olması ve dönem süzgeci görünümün parçasıdır; yoksa null. Alan süzgeci tablonunkiyle ortaktır (filters). */
+  /** Gantt görünüm kipi (K-208): ayarı, açık olması ve dönem filtresi görünümün parçasıdır; yoksa null. Alan filtresi tablonunkiyle ortaktır (filters). */
   gantt?: GanttViewConfig | null;
   /** Toplam satırı (K-210): açıksa true; görünümle saklanır. */
   totals?: boolean;
   /** Ağaç kipi (K-214): seçilen alan çiftinin kimliği; yoksa ya da null ise düz tablo. Görünümle saklanır. */
   tree?: string | null;
+  /** Özet kartları (K-222): görünümle saklanır; yoksa ya da boşsa kart satırı yok. */
+  cards?: SummaryCard[];
+  /** Karşılaştırma kipi (K-225): görünümle saklanır; yoksa ya da null ise kapalı. */
+  compare?: CompareSpec | null;
 }
 
 /** Tipin varsayılan genişliği (rem; 13 px'te 180 / 120 / 140 / 100 px). */
@@ -54,6 +58,10 @@ export function standardState(columns: ListColumn[], standardPivot?: unknown, st
 
 export function fromDefinition(def: ViewDefinition, columns: ListColumn[]): TableState {
   const known = new Set(columns.map((c) => c.field));
+  if (def.compare) {  // karşılaştırma kipi (K-225): sıralama, filtre ve kurallar sanal alanlara (A · B · Fark · Fark %) bakabilir; sunucu doğruladı
+    for (const c of columns) if (c.type === "number" || c.type === "integer") for (const p of ["a", "b", "d", "p"]) known.add(`${c.field}__${p}`);
+    known.add("CompareSide");
+  }
   const cols = def.columns.filter((c) => known.has(c.field));
   if (!cols.length) return standardState(columns);
   return {
@@ -64,14 +72,23 @@ export function fromDefinition(def: ViewDefinition, columns: ListColumn[]): Tabl
     filters: def.filters.filter((f) => known.has(f.field)),
     groupBy: def.group_by.filter((g) => known.has(g)),
     aggregates: Object.fromEntries(Object.entries(def.aggregates ?? {}).filter(([f]) => known.has(f))),
-    rules: (def.rules ?? []).filter((r) => known.has(r.field) && (!r.condition.field_ref || known.has(r.condition.field_ref))),
+    rules: (def.rules ?? []).filter((r) => known.has(r.field) && (!r.condition_field || known.has(r.condition_field))
+      && (!r.condition.field_ref || known.has(r.condition.field_ref))),
     chart: def.chart ? fitChart(normalizeChart(def.chart), columns) : null,
     pivot: fitPivot(normalizePivot(def.pivot), columns),
     above: def.above ? clampAbove(def.above) : null,
     gantt: def.gantt ? normalizeGantt(def.gantt) : null,
     ...(def.totals ? { totals: true } : {}),
     ...(def.tree ? { tree: def.tree } : {}),
+    ...(def.cards?.length ? { cards: def.cards.filter((c) => known.has(c.field) && (!c.weight || known.has(c.weight))) } : {}),
+    ...(def.compare ? { compare: fitCompare(def.compare, known) } : {}),
   };
+}
+
+/** Karşılaştırma ayarı (K-225): iyi yönde artık olmayan alan atılır. */
+function fitCompare(c: CompareSpec, known: Set<string>): CompareSpec {
+  const good = Object.fromEntries(Object.entries(c.good ?? {}).filter(([f, v]) => known.has(f) && (v === "up" || v === "down")));
+  return { kind: c.kind, ...(c.kind === "scenario" ? { scenario_id: c.scenario_id ?? null } : {}), ...(Object.keys(good).length ? { good } : {}) };
 }
 
 export function toDefinition(s: TableState): ViewDefinition {
@@ -90,8 +107,13 @@ export function toDefinition(s: TableState): ViewDefinition {
     ...(s.gantt ? { gantt: s.gantt } : {}),
     ...(s.totals ? { totals: true } : {}),
     ...(s.tree ? { tree: s.tree } : {}),
+    ...(s.cards?.length ? { cards: s.cards } : {}),
+    ...(s.compare ? { compare: s.compare } : {}),
   };
 }
+
+/** Nesnenin kararlı biçimi: boş (undefined, null, "") anahtarlar atılır, anahtarlar sıralanır. */
+const stable = (o: object) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "").sort(([a], [b]) => a.localeCompare(b));
 
 /** Karşılaştırma için kararlı biçim: boş anahtarlar atılır, filtreler alana göre sıralanır. */
 function normalize(def: ViewDefinition): string {
@@ -105,13 +127,21 @@ function normalize(def: ViewDefinition): string {
     group_by: def.group_by,
     aggregates: Object.entries(def.aggregates ?? {}).sort(([a], [b]) => a.localeCompare(b))
       .map(([f, a]) => [f, a.fn, a.weight ?? null]),
-    rules: (def.rules ?? []).map((r) => [r.id, r.field, r.enabled, clean(r.condition as ListFilter), clean(r.format as ListFilter)]),
+    rules: (def.rules ?? []).map((r) => [r.id, r.field, r.enabled, clean(r.condition as ListFilter), clean(r.format as ListFilter),
+                                        r.condition_field ?? null, r.target === "row" ? "row" : "cell"]),   // koşul alanı ve boyanan (K-219)
     chart: def.chart ? normalizeChart(def.chart) : null,
     pivot: normalizePivot(def.pivot),
     above: def.above ? [def.above.height, def.above.zoom] : null,
     gantt: def.gantt ? ganttKey(def.gantt) : null,
     totals: Boolean(def.totals),
     tree: def.tree ?? null,
+    // kartın bütün ayarları (K-222 demo düzeltmesi): hedef yön, koşulsuz renk, alt bilgi ve kuralların zemin · yazı rengi de değişiklik sayılır
+    cards: (def.cards ?? []).map((c) => [c.id, c.title, c.field, c.fn, c.weight ?? null, c.target ?? null, c.good ?? null, c.fill ?? null, c.text ?? null,
+                                         c.footer && c.footer.kind !== "none" ? stable(c.footer) : null,
+                                         (c.rules ?? []).map((r) => [r.op, r.against, r.against === "value" ? r.value ?? null : null,
+                                                                     r.fill ?? null, r.text ?? null, r.color ?? null])]),
+    compare: def.compare ? [def.compare.kind, def.compare.kind === "scenario" ? def.compare.scenario_id ?? null : null,
+                            Object.entries(def.compare.good ?? {}).sort(([a], [b]) => a.localeCompare(b))] : null,
   });
 }
 

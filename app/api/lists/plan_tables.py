@@ -30,6 +30,9 @@ NO_PLAN = -1
 
 
 def _plan(ctx: SourceContext) -> tuple[int, int | None]:
+    """Okunacak plan hesabı: bağlamda verilmişse o (karşılaştırmanın B tarafı, K-225), yoksa senaryonun en son biten planı."""
+    if ctx.plan_run is not None:
+        return ctx.plan_run
     return runs.latest(ctx.session, ctx.scenario_id) or (NO_PLAN, None)
 
 
@@ -138,6 +141,7 @@ PLAN_RESOURCE_GROUP_PERIODS = ListDefinition(
     related_table=relations.register_links("plan:resource-group-period", (("ResourceGroupId", "Kaynak grubu"),)),
     order_by=PERIOD_ORDER, period=("ResourceGroupId", "PeriodStart"),
     chart_value="Utilization",
+    compare_key=("ResourceGroupId", "PeriodStart"),
 )
 
 
@@ -204,6 +208,7 @@ PLAN_RESOURCE_GROUP_SUMMARY = ListDefinition(
     key_fields=("ResourceGroupId",),
     related_table=relations.register_links("plan:resource-group-summary", (("ResourceGroupId", "Kaynak grubu"),)),
     chart_value="Utilization",
+    compare_key=("ResourceGroupId",),
 )
 
 
@@ -228,7 +233,7 @@ def _capacity_load_source(ctx: SourceContext) -> sa.FromClause:
             supply.c.Source, loads.c.MaterialId, material.c.Code.label("MaterialCode"), material.c.Name.label("MaterialName"), loads.c.ProductionQuantity,
             supply.c.Uom, loads.c.UnitUsage, loads.c.CapacityUsage, loads.c.CapacityUnit, loads.c.PeriodStart, loads.c.PeriodEnd, supply.c.IsSubcontract,
             supply.c.IsFixed, supply.c.IsManual, supply.c.IsCustomAllocated, supply.c.AllocationLevel, supply.c.AllocationKey,
-            # Dönem anahtarı: dönem başının ISO tarihi (yyyy-mm-dd; stil 23); birden çok dönem tek liste süzgecinde (K-213 madde 12)
+            # Dönem anahtarı: dönem başının ISO tarihi (yyyy-mm-dd; stil 23); birden çok dönem tek liste filtresinde (K-213 madde 12)
             sa.func.convert(sa.literal_column("NVARCHAR(10)"), loads.c.PeriodStart, 23).label("PeriodKey")]
     return sa.select(*cols).select_from(joined).where(loads.c.PlanRunId == run).subquery("cl")
 
@@ -288,6 +293,7 @@ PLAN_OVERTIME = ListDefinition(
     key_fields=("ResourceGroupId", "PeriodStart"),
     filter_only=("ResourceGroupId",),
     related_table=relations.register_links("plan:overtime", (("ResourceGroupId", "Kaynak grubu"),)),
+    compare_key=("ResourceGroupId", "PeriodStart"),
 )
 
 

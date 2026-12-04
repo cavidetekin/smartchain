@@ -1,0 +1,123 @@
+{
+  "_comment": "Ürün sekmeleri (K-223, docs/12 'Sekme yönetimi'): ekran no -> ekranın okuma fonksiyonu, ekran sekmeleri, detay sekmeleri ve detayın varsayılan üst kaydı (master: tablo ve liste; yeni detay sekmesinin yolu buradan başlar). Anahtarlar ekran bileşenlerindeki sekme değerleridir; sunucu (app/api/services/screen_tabs.py) ve ön yüz (app/web/src/screens/screenTabs.ts) bu dosyayı okur, testler ekranların sekme dizileriyle karşılaştırır.",
+  "03": {
+    "title": "Ana veri", "function": 10,
+    "screen": [
+      {"key": "malzeme", "label": "Malzeme"},
+      {"key": "urun-agaci-ve-rota", "label": "Ürün ağacı ve rota"},
+      {"key": "kaynak", "label": "Kaynak"},
+      {"key": "tedarikci-ve-musteri", "label": "Tedarikçi ve müşteri"},
+      {"key": "lokasyon-ve-birim", "label": "Lokasyon ve birim"}
+    ]
+  },
+  "29": {
+    "title": "İşlem verisi", "function": 102,
+    "screen": [
+      {"key": "talep", "label": "Talep"},
+      {"key": "stok", "label": "Stok"},
+      {"key": "uretim", "label": "Üretim"},
+      {"key": "satin-alma", "label": "Satın alma"},
+      {"key": "izin", "label": "İzin"}
+    ]
+  },
+  "10": {
+    "title": "Kaynak doluluk", "function": 43,
+    "master": {"table": "core.ResourceGroup", "list": "master-resource-group"},
+    "screen": [
+      {"key": "heat", "label": "Isı haritası"},
+      {"key": "capacity", "label": "Kapasite doluluk"},
+      {"key": "summary", "label": "Özet"}
+    ],
+    "detail": [
+      {"key": "chart", "label": "Grafik"},
+      {"key": "periods", "label": "Dönem özeti"},
+      {"key": "loads", "label": "Planlı işler"},
+      {"key": "downtime", "label": "Duruşlar"},
+      {"key": "patterns", "label": "Çalışma düzeni"}
+    ]
+  },
+  "15": {
+    "title": "Malzeme planı", "function": 43,
+    "master": {"table": "core.Material", "list": "materials"},
+    "screen": [
+      {"key": "stock", "label": "Stok haritası"},
+      {"key": "status", "label": "Malzeme durumu"},
+      {"key": "summary", "label": "Özet"}
+    ],
+    "detail": [
+      {"key": "chart", "label": "Grafik"},
+      {"key": "periods", "label": "Dönem özeti"},
+      {"key": "movements", "label": "Hareketler"},
+      {"key": "supply", "label": "Tedarik planı"},
+      {"key": "pegging", "label": "Pegging"}
+    ]
+  },
+  "33": {
+    "title": "Talep karşılama", "function": 43,
+    "master": {"table": "core.Material", "list": "materials"},
+    "screen": [
+      {"key": "map", "label": "Karşılama haritası"},
+      {"key": "orders", "label": "Sipariş"},
+      {"key": "forecasts", "label": "Tahmin"},
+      {"key": "customers", "label": "Müşteri"},
+      {"key": "projects", "label": "Proje"}
+    ],
+    "detail": [
+      {"key": "fulfillment", "label": "Karşılama detayı"},
+      {"key": "pegging", "label": "Pegging"},
+      {"key": "orders", "label": "Siparişler"},
+      {"key": "forecasts", "label": "Tahminler"}
+    ]
+  },
+  "30": {
+    "title": "Kapasite yönetimi", "function": 24,
+    "master": {"table": "core.ResourceGroup", "list": "capacity-resource-groups"},
+    "screen": [
+      {"key": "ozet", "label": "Kapasite özeti"},
+      {"key": "grup", "label": "Kaynak grubu"},
+      {"key": "kaynak", "label": "Kaynak"},
+      {"key": "calisma-duzeni", "label": "Çalışma düzeni"},
+      {"key": "duruslar", "label": "Bakım ve duruşlar"},
+      {"key": "verimlilik", "label": "Verimlilik"},
+      {"key": "takvim", "label": "Fabrika takvimi"},
+      {"key": "ek-mesai", "label": "Ek mesai limitleri"}
+    ],
+    "detail": [
+      {"key": "donem", "label": "Dönem özeti"},
+      {"key": "kaynaklar", "label": "Kaynaklar"},
+      {"key": "work-patterns", "label": "Çalışma düzeni"},
+      {"key": "downtime", "label": "Bakım ve duruşlar"},
+      {"key": "efficiency", "label": "Verimlilik"},
+      {"key": "overtime-limits", "label": "Ek mesai limitleri"},
+      {"key": "gecmis", "label": "Geçmiş"}
+    ]
+  },
+  "31": {
+    "title": "Model kısıtları", "function": 103,
+    "master": {"table": "core.ResourceGroup", "list": "model-constraints-resource-groups"},
+    "screen": [
+      {"key": "kaynak-grubu", "label": "Kaynak grubu"},
+      {"key": "tedarikci-limiti", "label": "Tedarikçi limiti"},
+      {"key": "malzeme-blokaji", "label": "Malzeme blokajı"}
+    ],
+    "detail": [
+      {"key": "gecmis", "label": "Geçmiş"}
+    ]
+  },
+  "32": {
+    "title": "Öncelik yönetimi", "function": 25,
+    "screen": [
+      {"key": "musteri", "label": "Müşteri"},
+      {"key": "proje", "label": "Proje"},
+      {"key": "siparis", "label": "Sipariş"}
+    ]
+  },
+  "05": {
+    "title": "Veri kalitesi", "function": 20,
+    "screen": [
+      {"key": "yuksek", "label": "Yüksek"},
+      {"key": "normal", "label": "Normal"},
+      {"key": "yok-sayilan", "label": "Yok sayılan"}
+    ]
+  }
+}

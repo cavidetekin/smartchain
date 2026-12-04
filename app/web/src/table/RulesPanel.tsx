@@ -67,6 +67,7 @@ export function RulesPanel({ ref, rules, columns, visible, onChange, onEdit, onA
                        onChange={(e) => onChange(rules.map((x) => (x.id === r.id ? { ...x, enabled: e.target.checked } : x)))} />
                 <span className="sc-rule-text">
                   <span className="sc-rule-field">{col?.label ?? r.field}</span> {describeCondition(r, byField)}
+                  {r.target === "row" && <span className="sc-tag sc-rule-tag">{T.ruleTargetRow}</span>}
                   {hidden && <span className="sc-tag sc-rule-tag">{T.ruleHidden}</span>}
                 </span>
                 <span className="sc-rule-sample" style={cellStyle(r.format)}>

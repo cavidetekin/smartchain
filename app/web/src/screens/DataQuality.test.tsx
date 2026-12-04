@@ -1,4 +1,4 @@
-// Veri kalitesi (ekran 05; K-174): Yüksek · Normal · Yok sayılan sekmeleri (Yüksek varsayılan, süzgeçler), durum çipleri, satır menüsü (Detay ·
+// Veri kalitesi (ekran 05; K-174): Yüksek · Normal · Yok sayılan sekmeleri (Yüksek varsayılan, filtreler), durum çipleri, satır menüsü (Detay ·
 // Kayda git · Kural oluştur · Yok say), Kural oluştur'un pasifliği, çoklu seçimde toplu Yok say ve gerekçe zorunluluğu, Yok saymayı kaldır,
 // detay kartı Kayıt · Talep zinciri (yalnız Yüksek), Kayda git'in kaydı süzülü açması, Yok sayılan sekmesinin kendi listesi (Gerekçe açık).
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -69,7 +69,7 @@ async function open(path = "/veri/veri-kalitesi", role = "Key user", rows = ROWS
 const rowOf = (label: string) => screen.getByText(label, { selector: "td, td *" }).closest("tr") as HTMLElement;
 
 describe("ekran 05 · Veri kalitesi", () => {
-  it("üç sekme şeridin solunda, Yüksek varsayılan; sekme süzgeci; durum çipleri; Önem kolonu yok", async () => {
+  it("üç sekme şeridin solunda, Yüksek varsayılan; sekme filtresi; durum çipleri; Önem kolonu yok", async () => {
     const { user, queries } = await open();
     const tabs = screen.getByRole("radiogroup", { name: "Önem" });
     expect(within(tabs).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Yüksek", "Normal", "Yok sayılan"]);

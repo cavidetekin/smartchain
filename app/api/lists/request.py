@@ -14,6 +14,39 @@ class SortItem(BaseModel):
     dir: Literal["asc", "desc"] = "asc"
 
 
+# --- Sekme sabit filtresi ve detay bağı (8.4A, K-223; docs/08 "Sorgu") ------------------------------------------------------------------
+FIXED_MAX_GROUPS = 10
+FIXED_MAX_CONDITIONS = 20   # grup başına
+VIA_MAX_VALUES = 500        # detay sekmesinde seçili üst kayıt (ListChunkSize'ın üst sınırı)
+
+
+class FixedCondition(BaseModel):
+    """Koşul editörünün satırı (K-136, K-139): alan, işlem (= ≠ > < ≥ ≤ İçerir İle başlar Listede Boş Boş değil), değer ya da öteki alan."""
+    model_config = ConfigDict(extra="forbid")
+
+    field: str = Field(min_length=1, max_length=200)
+    operator: str
+    value: str | None = Field(default=None, max_length=2000)
+    compare_field: str | None = Field(default=None, max_length=200)
+
+
+class ViaStep(BaseModel):
+    """Detay yolunun adımı: ref satırın ilişki alanının hedefi, child hedef tablonun ilişki alanı bu tabloyu gösterir (relations.find_paths)."""
+    model_config = ConfigDict(extra="forbid")
+
+    column: str = Field(min_length=1, max_length=80)
+    dir: Literal["ref", "child"]
+    to: str = Field(min_length=3, max_length=80)
+
+
+class ViaPath(BaseModel):
+    """Üst kaydın tablosundan hedef tabloya yol (en çok 3 adım; boş: kaydın kendisi)."""
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    from_: str = Field(alias="from", min_length=3, max_length=80)
+    steps: list[ViaStep] = Field(default=[], max_length=3)
+
+
 class FilterItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -26,6 +59,10 @@ class FilterItem(BaseModel):
     from_: date | None = Field(default=None, alias="from")
     to: date | None = None
     empty: bool = False      # liste filtresinde: değerler ya da boş (U-13)
+    # op "groups" (sekmenin sabit filtresi, K-223): koşul grupları, grup içi VE, gruplar arası VEYA; field "*"
+    groups: list[list[FixedCondition]] | None = Field(default=None, max_length=FIXED_MAX_GROUPS)
+    # op "via" (detay sekmesi, K-223): yol biçiminde üst kayıtların kimlikleri values'ta; yolsuz biçimde alanın değerleri (içinde)
+    path: ViaPath | None = None
 
 
 # --- Koşullu biçim kuralları (U-24, K-95, K-96; docs/08 "Koşullu biçim kuralları") -------------------------------
@@ -73,22 +110,54 @@ class RuleFormat(BaseModel):
 
 
 class RuleSpec(BaseModel):
-    """Sorguda kural: yalnız alan ve koşul (biçim istemcide)."""
+    """Sorguda kural: yalnız alan ve koşul (biçim istemcide). condition_field (K-219): koşul bu alanda değerlendirilir (ilişkili alan dahil);
+    boşsa `field`'ın kendisinde."""
     field: str
     condition: RuleCondition
+    condition_field: str | None = None
+
+    @property
+    def condition_on(self) -> str:
+        return self.condition_field or self.field
 
 
 class FormatRule(RuleSpec):
-    """Görünümde ve Excel'e aktarımda kural: sıra listedeki sıradır (üstteki kazanır)."""
+    """Görünümde ve Excel'e aktarımda kural: sıra listedeki sıradır (üstteki kazanır). target (K-219): "row" satırın görünen bütün hücrelerini
+    boyar (yalnız zemin, yazı rengi, kalın; rozet ve ikon tek hücreye aittir); hücrede hücre kuralı satır kuralına üstündür."""
     id: str = Field(min_length=1, max_length=40)
     enabled: bool = True
     format: RuleFormat
+    target: Literal["cell", "row"] = "cell"
+
+    @model_validator(mode="after")
+    def _row(self):
+        if self.target == "row":
+            if self.format.icon:
+                raise ValueError("Satır kuralında ikon kullanılamaz (yalnız zemin, yazı rengi, kalın)")
+            self.format.paint = None  # rozet tek hücreye aittir
+        return self
 
 
 class GroupKeyItem(BaseModel):
     """Grubun satırları (K-90): alan = değer; değer null ise boş grup."""
     field: str
     value: Any = None
+
+
+# --- Karşılaştırma kipi (8.4A, K-225; docs/08 "Karşılaştırma kipi") -------------------------------------------------------------------------
+class CompareSpec(BaseModel):
+    """B tarafı: başka senaryonun en son biten planı ya da A'nın senaryosunun önceki biten koşusu (göreli). good: alanın iyi yönü (yalnız gösterim)."""
+    kind: Literal["scenario", "previous"]
+    scenario_id: int | None = None
+    good: dict[str, Literal["up", "down"]] = {}
+
+    @model_validator(mode="after")
+    def _scenario(self):
+        if self.kind == "scenario" and self.scenario_id is None:
+            raise ValueError("Karşılaştırılacak senaryo seçilmeli")
+        if self.kind == "previous":
+            self.scenario_id = None
+        return self
 
 
 class QueryRequest(BaseModel):
@@ -101,6 +170,7 @@ class QueryRequest(BaseModel):
     group_key: list[GroupKeyItem] = []
     rules: list[RuleSpec] = Field(default=[], max_length=MAX_RULES)  # satır başına _rules (K-95)
     chart_selection: "ChartSelection | None" = None  # grafik seçimi (K-179)
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225)
 
 
 # Ara toplam türleri (K-90, docs/08): toplam, ortalama (boşlar / sıfırlar hariç), ağırlıklı ortalama, en küçük,
@@ -122,21 +192,112 @@ class GroupsRequest(BaseModel):
     filters: list[FilterItem] = []
     sort: list[SortItem] = []
     chart_selection: "ChartSelection | None" = None  # grafik seçimi (K-179)
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225)
+
+
+# --- Özet kartları (8.4A, K-222; docs/08 "Toplam satırı", "Görünümler") ---------------------------------------------------------------------
+CARD_MAX = 6            # görünüm başına kart
+CARD_MAX_RULES = 5      # kart başına renk kuralı
+CardFn = Literal["sum", "avg", "wavg", "min", "max", "count"]   # Toplam · Ortalama · Ağırlıklı ortalama · En küçük · En büyük · Sayı (dolu satır)
+CARD_COLORS = ("red", "orange", "green")                        # eski kural rengi (yalnız okunur): Kırmızı · Turuncu · Yeşil (durum renkleri)
+CARD_SECOND = "~2"      # ikinci değerin (alt bilgi) ölçü kimliği: kartın kimliği + "~2" (docs/08 "Toplam satırı")
+
+
+class MeasureSpec(BaseModel):
+    """Özet kartın değeri: alan ve yöntem; ağırlıklı ortalamada ağırlık alanı (boşsa alanın tanımındaki ağırlık)."""
+    id: str = Field(min_length=1, max_length=24)
+    field: str
+    fn: CardFn
+    weight: str | None = None
+
+
+class CardRule(BaseModel):
+    """Kartın renk kuralı (demo düzeltmesi, K-222): değer, sayıya ya da hedefe göre koşul → zemin ve yazı rengi (tam palet); sırayla, ilk tutan.
+    Eski biçimdeki `color` (Kırmızı · Turuncu · Yeşil) okunur ve öyle kalır; istemci durum renklerine çevirir."""
+    op: Literal["gt", "ge", "lt", "le", "eq", "ne"]
+    against: Literal["value", "target"] = "value"
+    value: float | None = None
+    fill: str | None = Field(default=None, pattern=HEX_COLOR)
+    text: str | None = Field(default=None, pattern=HEX_COLOR)
+    color: Literal["red", "orange", "green"] | None = None
+
+    @field_validator("fill", "text")
+    @classmethod
+    def _lower(cls, v: str | None) -> str | None:
+        return v.lower() if v else v
+
+    @model_validator(mode="after")
+    def _value(self):
+        if self.against == "value" and self.value is None:
+            raise ValueError("Değer girilmeli")
+        if self.against == "target":
+            self.value = None
+        if self.fill or self.text:
+            self.color = None   # yeni biçim eskinin yerine geçer
+        return self
+
+
+class CardFooter(BaseModel):
+    """Kartın alt bilgisi (demo düzeltmesi, K-222): Yok · Hedef ve fark · İkinci değer (alan + yöntem) · Serbest metin."""
+    kind: Literal["none", "target", "second", "text"] = "none"
+    field: str | None = None
+    fn: CardFn | None = None
+    weight: str | None = None
+    text: str | None = Field(default=None, max_length=60)
+
+    @model_validator(mode="after")
+    def _parts(self):
+        if self.kind == "second" and (not self.field or not self.fn):
+            raise ValueError("İkinci değerin alanı ve yöntemi seçilmeli")
+        if self.kind != "second":
+            self.field = self.fn = self.weight = None
+        if self.kind != "text":
+            self.text = None
+        return self
+
+
+class SummaryCard(MeasureSpec):
+    """Görünümle saklanan özet kart (K-222). Yüzde alanda hedef ve kural değeri oran olarak saklanır. fill, text: koşulsuz zemin ve yazı rengi;
+    good: hedef yön (Üstü iyi · Altı iyi; boşsa Üstü iyi)."""
+    id: str = Field(min_length=1, max_length=20)
+    title: str = Field(default="", max_length=40)
+    target: float | None = None
+    good: Literal["up", "down"] | None = None
+    fill: str | None = Field(default=None, pattern=HEX_COLOR)
+    text: str | None = Field(default=None, pattern=HEX_COLOR)
+    footer: CardFooter | None = None
+    rules: list[CardRule] = Field(default=[], max_length=CARD_MAX_RULES)
+
+    @field_validator("fill", "text")
+    @classmethod
+    def _lower(cls, v: str | None) -> str | None:
+        return v.lower() if v else v
+
+    def second(self) -> MeasureSpec | None:
+        """İkinci değerin ölçüsü (alt bilgi "İkinci değer")."""
+        f = self.footer
+        if f is None or f.kind != "second":
+            return None
+        return MeasureSpec(id=self.id + CARD_SECOND, field=f.field, fn=f.fn, weight=f.weight)
 
 
 class TotalsRequest(BaseModel):
-    """Toplam satırı (K-210): süzgeçten geçen bütün satırların ara toplamları; gruplamanın isteği, gruplama alanı ve sıralama olmadan."""
+    """Toplam satırı (K-210): filtreden geçen bütün satırların ara toplamları; gruplamanın isteği, gruplama alanı ve sıralama olmadan.
+    measures (K-222): özet kart değerleri, aynı sorguda."""
     scenario_id: int | None = None  # dönem tablosunda dönemler bu senaryonun ufkundan (K-184); verilmezse kullanıcının seçili senaryosu
     fields: list[str] | None = None  # görünen kolonlar: varsayılan ara toplamlar yalnız bunlar için
     aggregates: dict[str, AggSpec] | None = None  # verilirse tam bu türler (görünen kolonlar için istemci gönderir)
     filters: list[FilterItem] = []
     chart_selection: "ChartSelection | None" = None  # grafik seçimi (K-179)
+    measures: list[MeasureSpec] = Field(default=[], max_length=CARD_MAX * 2)  # kart başına değer ve ikinci değer
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225)
 
 
 class IdsRequest(BaseModel):
     scenario_id: int | None = None  # dönem tablosunda dönemler bu senaryonun ufkundan (K-184); verilmezse kullanıcının seçili senaryosu
     filters: list[FilterItem] = []
     chart_selection: "ChartSelection | None" = None  # Ctrl + A grafik seçimindeki kayıtları seçer (K-179)
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225)
 
 
 class ValuesRequest(BaseModel):
@@ -144,6 +305,7 @@ class ValuesRequest(BaseModel):
     field: str
     search: str = ""
     filters: list[FilterItem] = []
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225)
 
 
 # --- Grafik (K-178, docs/08 "Grafik") ------------------------------------------------------------------------------
@@ -157,7 +319,9 @@ CHART_MAX_REF_LINES = 6
 CHART_MAX_CATEGORIES = 30  # kategori ekseninde gösterilecek değer sayısının üst sınırı ve varsayılanı
 CHART_MAX_POINTS = 2000    # dağılımda en çok nokta; aşımda eşit aralıklı örnekleme (K-179)
 CHART_IMAGE_MAX_CHARS = 2_000_000  # grafik görseli (PNG, base64): en çok 1,5 MB
-ChartKind = Literal["xy", "pie", "donut", "scatter"]  # grafik türü (K-179): çubuk ve çizgi, pasta, halka, dağılım
+# grafik türü (K-179): çubuk ve çizgi, pasta, halka, dağılım; karşılaştırma kipinde (K-225) karşılaştırmalı kart, fark çubuğu, şelale, halter
+ChartKind = Literal["xy", "pie", "donut", "scatter", "compare_card", "diff", "waterfall", "dumbbell"]
+COMPARE_KINDS = ("compare_card", "diff", "waterfall", "dumbbell")
 COLOR = r"^#[0-9A-Fa-f]{6}$"
 
 
@@ -204,6 +368,7 @@ class ChartRequest(BaseModel):
     within: list[ChartWithin] = Field(default=[], max_length=4)  # iniş (K-179): yalnız bu dönemin satırları
     facet: str | None = None  # küçük grafiklere böl (K-179): kategori alanı; en büyük 12 değer + "Diğer"
     scenario_id: int | None = None  # hafta başlangıcı bu senaryonun parametresinden (verilmezse kullanıcının seçili senaryosu)
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225): her seri A ve B olarak döner
 
 
 class ChartLabels(BaseModel):
@@ -298,6 +463,7 @@ class ChartExportRequest(BaseModel):
     points: PointsRequest | None = None    # dağılım
     image: str | None = Field(default=None, max_length=CHART_IMAGE_MAX_CHARS)  # PNG, base64; "Grafik" sayfası
     title: str = Field(default="", max_length=80)
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225)
 
 
 class ChartExportLogRequest(BaseModel):
@@ -328,6 +494,7 @@ class ChartDefinition(BaseModel):
     facet_scale: Literal["shared", "own"] = "shared"
     pie: ChartPie = ChartPie()
     scatter: ChartScatter | None = None
+    good: Literal["up", "down"] | None = None  # karşılaştırma görsellerinin iyi yönü (K-225); bileşenin kendi ayarı
 
 
 # --- Kayıtlı görünüm (K-89, docs/08 "Görünümler") ---------------------------------------------------------------
@@ -358,6 +525,41 @@ class PivotRule(BaseModel):
     enabled: bool = True
     condition: RuleCondition
     format: RuleFormat
+
+
+PIVOT_MAX_HEADER_RULES = 5
+
+
+class PivotHeaderRule(BaseModel):
+    """Satır başlığı kuralı (K-220): koşul satırın bir değerine (toplam sütunundaki sonucu) ya da bir satır alanının anahtarına bakar. Boyanan
+    satır alanları `targets` (demo düzeltmesi; bir ya da birden çok); boşsa değer kuralında en içteki satır alanı, satır alanı kuralında alanın
+    kendisi (eski kayıtlar aynen). Biçim yalnız zemin, yazı rengi, kalın."""
+    id: str = Field(min_length=1, max_length=40)
+    enabled: bool = True
+    on: Literal["value", "field"] = "value"
+    value: str | None = None
+    field: str | None = None
+    targets: list[str] = Field(default=[], max_length=3)
+    condition: RuleCondition
+    format: RuleFormat
+
+    @model_validator(mode="after")
+    def _basic(self):
+        self.format.icon, self.format.icon_color, self.format.paint = None, None, None
+        if not (self.format.fill or self.format.color or self.format.bold):
+            raise ValueError("En az bir biçim seçilmeli (zemin, yazı rengi ya da kalın)")
+        if self.on == "value" and not self.value:
+            raise ValueError("Değer seçilmeli")
+        if self.on == "field" and not self.field:
+            raise ValueError("Satır alanı seçilmeli")
+        return self
+
+
+class PivotBold(BaseModel):
+    """Başlıklar kalın (K-220): satır, sütun ve değer başlıkları; yalnız gösterim."""
+    rows: bool = False
+    columns: bool = False
+    values: bool = False
 
 
 class PivotValueSpec(BaseModel):
@@ -396,7 +598,9 @@ class PivotRequest(BaseModel):
     totals: PivotTotals = PivotTotals()
     sort: PivotSort = PivotSort()
     values_on: Literal["columns", "rows"] = "columns"   # değerlerin yeri: satırdaysa sütun sınırı yalnız sütunları sayar (K-214)
+    header_rules: list[PivotHeaderRule] = Field(default=[], max_length=PIVOT_MAX_HEADER_RULES)   # satır başlığı kuralları (K-220)
     scenario_id: int | None = None
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225): her değer A · B · Fark · Fark % olur
     offset: int = Field(default=0, ge=0)
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
 
@@ -427,6 +631,9 @@ class PivotExportRequest(BaseModel):
     names: dict[str, str] = {}       # değer id → ekrandaki ad (kısa ad ya da özel ad)
     widths: PivotWidths = {}         # satır başlığı kolonlarının ekrandaki genişliği (K-186)
     title: str | None = Field(default=None, max_length=80)
+    bold: PivotBold = PivotBold()    # başlıklar kalın (K-220)
+    header_rules: list[PivotHeaderRule] = Field(default=[], max_length=PIVOT_MAX_HEADER_RULES)
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225)
 
 
 class PivotDefinition(BaseModel):
@@ -440,6 +647,8 @@ class PivotDefinition(BaseModel):
     totals: PivotTotals = PivotTotals()
     sort: PivotSort = PivotSort()
     widths: PivotWidths = {}         # satır başlığı kolonlarının genişliği (K-186); yalnız gösterim
+    bold: PivotBold = PivotBold()    # başlıklar kalın (K-220); yalnız gösterim
+    header_rules: list[PivotHeaderRule] = Field(default=[], max_length=PIVOT_MAX_HEADER_RULES)   # satır başlığı kuralları (K-220)
 
 
 # --- Gantt (K-208) -------------------------------------------------------------------------------------------
@@ -545,7 +754,7 @@ class GanttRowTitle(BaseModel):
 
 
 class GanttPeriodRange(BaseModel):
-    """Dönem süzgeci (yalnız Gantt'a): plan dönemlerinin sıra numaraları (1 = ilk dönem); ufuk bugünle kaydığı için tarih değil sıra saklanır."""
+    """Dönem filtresi (yalnız Gantt'a): plan dönemlerinin sıra numaraları (1 = ilk dönem); ufuk bugünle kaydığı için tarih değil sıra saklanır."""
     from_: int | None = Field(default=None, alias="from", ge=1)
     to: int | None = Field(default=None, ge=1)
     model_config = ConfigDict(populate_by_name=True)
@@ -589,6 +798,8 @@ class ViewDefinition(BaseModel):
     gantt: "GanttDefinition | None" = None  # Gantt görünüm kipi (K-208); yoksa Gantt kurulmamış
     totals: bool | None = None  # toplam satırı açık mı (K-210); kapalıyken saklanmaz
     tree: str | None = Field(default=None, max_length=40)  # ağaç kipinin alan çifti (K-214); yoksa düz tablo
+    cards: list[SummaryCard] = Field(default=[], max_length=CARD_MAX)  # özet kartları (K-222); kartsızken saklanmaz
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225); kapalıyken saklanmaz
 
 
 class ViewPresetUpdate(BaseModel):
@@ -643,6 +854,8 @@ class ExportRequest(BaseModel):
     chart_selection: ChartSelection | None = None      # "ekrandaki filtrelerle" kapsamında grafik seçimi de uygulanır (K-179)
     chart_image: str | None = Field(default=None, max_length=CHART_IMAGE_MAX_CHARS)  # "Grafiği ekle": PNG (base64), "Grafik" sayfası
     totals: bool = False                               # toplam satırı (K-210): son veri satırından sonra kalın "Toplam"
+    cards: list[SummaryCard] = Field(default=[], max_length=CARD_MAX)  # özet kartları (K-222): Bilgi sayfasında
+    compare: CompareSpec | None = None  # karşılaştırma kipi (K-225): karşılaştırma alanları dört kolona açılır
 
 
 for _model in (QueryRequest, GroupsRequest, TotalsRequest, IdsRequest):  # ChartSelection dosyada sonra tanımlı

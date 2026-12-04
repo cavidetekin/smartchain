@@ -199,6 +199,8 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | Onaylı plan versiyonları | Yayınlanan planlar ve tarihçesi | Hep |
 | Kayıtlar | Çözüm logları, plan farkları, kullanıcı değişiklikleri, uyarılar ve aksiyonlar | İlk günden tutulur |
 
+- **Karşılaştırma sorgusu (8.4A, K-225):** iki planın karşılaştırması ayrı bir saklama katmanı değildir; liste sorgusu aynı liste tanımından A ve B kaynağını ayrı kurar (B koşusu `SourceContext`'te verilir; önbellekli listede B'nin önbelleği ilk kullanımda kurulur) ve tek sorguda birleştirir: iş anahtarı olan listede `FULL OUTER JOIN`, olmayanda `UNION ALL`. Plan tablolarının Id'si her koşuda değiştiği için eşleme Id ile yapılmaz (docs/08 "Karşılaştırma kipi").
+
 ### Ana veri ve planlama parametresi
 <sub>19. Mimari kararlar · Ana veri ve parametre</sub>
 

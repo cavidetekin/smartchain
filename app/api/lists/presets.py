@@ -1,7 +1,7 @@
 """Hazır görünümler (K-213; docs/12 "Hazır görünüm"): ürünle gelen, adı olan görünümler.
 
 Ürün varsayılanı burada, kurucu işlevle (istek anında kurulur; seçili senaryonun parametrelerini okuyabilir). System owner'ın düzenlediği hâli
-`adm.ViewPreset`'te, bütün görünüm içeriği olarak (kolonlar, süzgeç, sıralama, Gantt, pivot, grafik). Sürüm güncellemesi ürün varsayılanını
+`adm.ViewPreset`'te, bütün görünüm içeriği olarak (kolonlar, filtre, sıralama, Gantt, pivot, grafik). Sürüm güncellemesi ürün varsayılanını
 değiştirir, düzenlenmiş hâle dokunmaz.
 
 Hazır görünümü olan kapsamda (`listed`) seçicinin başında hazır görünümler durur, kullanıcının varsayılanı yoksa ilki açılır. Seçicide olmayan
@@ -10,6 +10,7 @@ hazır görünümler de vardır: "Isı haritası" Planlama › Gantt'ın Standar
 Isı haritasının renkleri Gantt ayarlarının koşullu kurallarıdır (K-213 madde 4): sınırlar senaryonun uyarı eşiklerinden (Aşırı yük, Düşük doluluk;
 ilk dolu kademe) ve satırın Doluluk eşiğinden (grubun hedef doluluğu; yoksa %90) okunur; tanımsızsa %100 ve %40.
 """
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Callable
@@ -377,8 +378,40 @@ SCOPES: dict[str, frozenset[str]] = {UTILIZATION_SCOPE: frozenset({ROW_LIST}), C
                                      DEMAND_PEGGING_SCOPE: frozenset({MP_PEGGING_LIST})}
 
 
+# Eklenen sekmenin kapsamı (K-223): `sekme-<ScreenTab.Id>`; tek hazır görünümü aynı adla ("Standart"), ürün varsayılanı listenin ürün Standart'ı.
+TAB_SCOPE = re.compile(r"^sekme-[1-9][0-9]{0,9}$")
+TAB_PRESET_TITLE = "Standart"
+
+
+def is_tab_scope(scope: str | None) -> bool:
+    return bool(scope) and bool(TAB_SCOPE.match(scope))
+
+
+def _tab_standard(list_name: str) -> Callable[[PresetContext], dict]:
+    def build(ctx: PresetContext) -> dict:
+        from ..repositories.lists import list_labels
+        from . import LISTS
+        from .definition import ADDITIONAL
+        defn = next(d for d in LISTS if d.name == list_name)
+        fields = list(defn.default_visible) or list(defn.fields[:1])
+        if any(ADDITIONAL.match(f) for f in fields):   # etiketsiz ek alan listede yok (K-88): görünüm açılırken uyarıyla atılmasın
+            labeled = list_labels(ctx.session, defn.table_name, defn.name) if ctx.session is not None else {}
+            fields = [f for f in fields if not ADDITIONAL.match(f) or f in labeled] or list(defn.fields[:1])
+        return _list_view(fields, **({"pivot": dict(defn.standard_pivot)} if defn.standard_pivot else {}))
+    return build
+
+
+def tab_preset(list_name: str, name: str) -> Preset | None:
+    """Eklenen sekmenin hazır görünümü (ad = kapsam = `sekme-<id>`); sekmenin varlığını görünüm servisi doğrular."""
+    return Preset(name, TAB_PRESET_TITLE, list_name, name, _tab_standard(list_name)) if is_tab_scope(name) else None
+
+
 def listed(key: str) -> list[Preset]:
     """Kapsamın seçicideki hazır görünümleri, sırasıyla."""
+    list_name, _, scope = key.partition("#")
+    tab = tab_preset(list_name, scope)
+    if tab is not None:
+        return [tab]
     return [p for p in PRESETS.values() if p.listed and p.key == key]
 
 

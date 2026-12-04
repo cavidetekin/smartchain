@@ -60,6 +60,10 @@
 .sc-input:disabled { background: var(--field-disabled-bg); color: var(--text-muted); cursor: not-allowed; }
 .sc-input--number { font-family: var(--font-num); font-variant-numeric: tabular-nums; text-align: right; }
 .sc-input--date { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* Seçim kutusunun oku (8.4A demo düzeltmesi; docs/12 Form alanları): yerel seçim, alan seçici (FieldSelect) ve aramalı seçimlerde aynı simge
+   (chevron-down), aynı yerde ve boyutta (.sc-search-select-box > svg ile aynı ölçüler). */
+.sc-input.sc-select { appearance: none; padding-right: 2.2rem; background-image: url("./chevron-down.svg"); background-repeat: no-repeat;
+  background-position: right var(--space-2) center; background-size: 1.0769rem 1.0769rem; }
 .sc-textarea { min-height: 4.9231rem; padding: var(--space-2) var(--space-3); resize: vertical; }
 .sc-field-help { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
 .sc-field.is-invalid .sc-input, .sc-input[aria-invalid="true"] { border-color: var(--status-over); }
@@ -224,7 +228,8 @@
 /* İki alan yan yana; menü ekrana sığmazsa alt alta (docs/12) */
 .sc-table-pop-pair { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .sc-table-pop-pair > .sc-field { flex: 1 1 0; min-width: min-content; }
-.sc-table-pop-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.sc-table-pop-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); }
+.sc-table-pop-actions .sc-chart-add { margin-right: auto; }  /* + Hesaplanan alan solda, Varsayılana dön sağda (K-221) */
 
 /* Araç çubuğu düğmeleri ve alan paneli (1.3 demo düzeltmeleri, docs/12) */
 .sc-table-fields { width: 23.0769rem; min-width: 18rem; max-width: calc(100vw - 2rem); }
@@ -271,9 +276,20 @@
 .sc-pivot-grid thead th.is-pinned { z-index: 4; text-align: left; }
 .sc-pivot-grid tbody th { position: sticky; z-index: 1; background: var(--surface); font-weight: var(--fw-regular, 400); text-align: left; }
 .sc-pivot-grid tbody td { text-align: right; }
+/* Başlıklar kalın (K-220): satır alanı hücreleri, sütun alanlarının başlıkları, değer adları (başlıkta ya da "Değer" kolonunda) */
+.sc-pivot-grid.is-bold-rows tbody th.sc-pivot-rowkey:not(.sc-pivot-value),
+.sc-pivot-grid.is-bold-columns thead th.sc-pivot-col:not(.sc-pivot-value),
+.sc-pivot-grid.is-bold-values thead th.sc-pivot-value > .sc-pivot-value-top,
+.sc-pivot-grid.is-bold-values tbody th.sc-pivot-value { font-weight: var(--fw-semibold); }
 .sc-pivot-grid .is-total { font-weight: var(--fw-semibold); }
 .sc-pivot-grid tbody tr.is-total th, .sc-pivot-grid tbody tr.is-total td, .sc-pivot-grid tbody td.is-total { background: var(--lead-50); }
 .sc-pivot-grid td.is-mixed { color: var(--text-muted); }
+/* Karşılaştırma kipi (K-225 demo düzeltmesi; docs/12): karşılaştırılan planın satırları ve başlıkları açık indigo, Fark ve Fark % başlıkları soluk,
+   her ölçünün dört satırı (ya da sütunu) sonraki ölçüden ince çizgiyle ayrılır */
+.sc-pivot-grid thead th.is-cmp-b, .sc-pivot-grid tbody th.is-cmp-b, .sc-pivot-grid tbody td.is-cmp-b { background: var(--compare-other-bg); }
+.sc-pivot-grid thead th.is-cmp-diff, .sc-pivot-grid thead th.is-cmp-diff > .sc-pivot-value-top, .sc-pivot-grid tbody th.is-cmp-diff { color: var(--text-muted); }
+.sc-pivot-grid .is-cmp-start { border-left: 1px solid var(--table-head-border); }
+.sc-pivot-grid tbody tr.is-cmp-end > th.sc-pivot-value, .sc-pivot-grid tbody tr.is-cmp-end > td { border-bottom-color: var(--table-head-border); }
 /* Hücre seçimi (K-215, K-216 madde 11 a): yalnız açık indigo zemin; çerçeve seçili bölgenin dış kenarında tek ince çizgi (komşusu seçili olmayan kenar).
    Kural rengi olan hücrede zemin kuralın, kenar çizgisi kalır. */
 .sc-pivot-grid tbody td.is-picked { --pk-t: 0rem; --pk-b: 0rem; --pk-l: 0rem; --pk-r: 0rem; background: var(--indigo-50);
@@ -657,6 +673,7 @@
 .sc-chart-body { position: relative; display: flex; flex: 1; min-height: 0; padding-top: 1.8462rem; overflow-x: hidden; overflow-y: auto; }  /* küçük grafikler sığmazsa bölme kaydırılır */
 .sc-chart-body.is-stale { opacity: 0.45; }
 .sc-chart-body > .sc-alert { align-self: flex-start; width: 100%; }
+.sc-chart-body > .sc-summary-cards { align-self: flex-start; width: 100%; }   /* karşılaştırmalı kart: kart satırı düzeni, içeriği kadar yükseklik (K-225) */
 .sc-chart-canvas { flex: 1; min-width: 0; min-height: 0; }
 .sc-chart-canvas svg { width: 100%; height: 100%; flex: initial; }  /* genel simge ölçüsü (app.css) grafiğin çizimine uygulanmaz */
 .sc-chart-state { margin: auto; color: var(--text-muted); }
@@ -666,6 +683,13 @@
 /* Ayar paneli (K-216 madde 11 b): genişlik kullanıcının (--panel-w; varsayılan 400 px); sol kenarda genişletme tutamacı; içerik kendi içinde kayar */
 .sc-chart-panel { position: relative; display: flex; flex: 0 0 var(--panel-w, 30.7692rem); min-width: 0; max-width: 75%; overflow: hidden; border-left: 1px solid var(--line); background: var(--surface); }
 .sc-chart-panel-body { flex: 1 1 auto; min-width: 0; overflow-y: auto; }
+/* Yan ayar panellerinin yazısı (K-218 madde 7, 8.4A demo düzeltmesi; docs/12 Ortak bileşenler › SettingsAside): bütün yazı, etiket, alt satır ve
+   düğme tablo yazısıyla aynı (--fs-base), panel başlığı bir kademe büyük (--fs-md). rem: kullanıcının yazı boyutuyla ölçeklenir (U-23). */
+.sc-chart-panel { font-size: var(--fs-base); }
+.sc-chart-panel :is(.sc-btn--sm, .sc-field-label, .sc-field-help, .sc-field-error, .sc-tabs-row-sub, .sc-condition-join,
+  .sc-condition-group-title, .sc-pivot-calc, .sc-chart-series-type, .sc-check, .sc-segment button, .sc-chart-count) { font-size: var(--fs-base); }
+.sc-chart-panel .sc-muted { font-size: var(--fs-base); }   /* ayrı kural: sc-muted kabuğun sınıfı (app.css) */
+.sc-chart-panel .sc-pivot-panel-head { font-size: var(--fs-md); }
 .sc-panel-resize { position: absolute; top: 0; bottom: 0; left: 0; z-index: 2; width: 0.4615rem; cursor: col-resize; touch-action: none; }
 .sc-panel-resize:hover, .sc-panel-resize.is-active { background: var(--indigo-300); }
 .sc-panel-resize:focus-visible { outline: none; background: var(--indigo-500); }
@@ -926,6 +950,9 @@ tr.is-clickable { cursor: pointer; }
 .sc-condition-group { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--table-border); border-radius: var(--radius); background: var(--surface); }
 .sc-condition-group-title { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .sc-condition-row { display: grid; grid-template-columns: 1.75rem minmax(10rem, 1.3fr) 6.5rem auto minmax(10rem, 1.3fr) auto; gap: var(--space-2); align-items: center; }
+.sc-condition-row > .sc-field { gap: 0; min-width: 0; }
+.sc-condition-row .sc-condition-remove { width: 1.8462rem; padding: 0; }
+.sc-condition-row .sc-condition-remove svg, .sc-condition-editor .sc-btn svg { width: 1rem; height: 1rem; }
 .sc-condition-row .sc-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .sc-condition-join { color: var(--text-muted); font-size: var(--fs-sm); text-align: right; }
 .sc-condition-source { display: inline-flex; border: 1px solid var(--lead-300); border-radius: var(--radius); overflow: hidden; }
@@ -1058,6 +1085,14 @@ tr.is-clickable { cursor: pointer; }
 .sc-validity-span:focus-visible { outline: none; }
 .sc-validity-span:focus-visible > .sc-validity-chip, .sc-validity-span.is-picked > .sc-validity-chip { border-color: currentColor; }
 /* Giriş penceresi standardı (K-187, docs/12 "Pencere ve form standardı"): iki kolonlu ızgara; tam satır alan; seviye ve kod satırı */
+/* Form grubu (docs/12 "Form grubu"; ui/FormGroup): başlık, altında ince çizgi; grup içinde alanlar alt alta, FormPair iki eşit kolon */
+.sc-form-group { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.sc-form-group + .sc-form-group { margin-top: var(--space-2); }
+.sc-form-group-title { padding-bottom: var(--space-1); border-bottom: 1px solid var(--line); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.sc-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
+.sc-form-pair .sc-segment-field { align-items: stretch; }
+.sc-form-pair .sc-segment { min-width: 0; min-height: 2.4615rem; }
+.sc-form-pair .sc-segment button { flex: 1 1 auto; min-width: 0; padding: 0 var(--space-2); }   /* çok seçenekli şerit (ikonlar) kolona sığar */
 .sc-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
 .sc-form-grid > .sc-form-full { grid-column: 1 / -1; }
 .sc-form-owner { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); align-items: start; }
@@ -1287,7 +1322,7 @@ tr.is-clickable { cursor: pointer; }
 .sc-gantt-color .sc-segment { margin-bottom: var(--space-2); }
 /* koşullu renk kuralı: renk · koşul · yukarı · ✕ (pivot kural listesinin dört kolonlu hâli) */
 .sc-gantt-panel .sc-pivot-rule-list > li { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); }
-/* huni: dönem aralığı ve alan süzgeci (tablonun süzgeç penceresinin genişliğinde) */
+/* huni: dönem aralığı ve alan filtresi (tablonun filtre penceresinin genişliğinde) */
 .sc-gantt-filter { width: 23.0769rem; max-height: min(36rem, 80vh); overflow-y: auto; padding: var(--space-3); }
 .sc-gantt-filter section + section { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .sc-gantt-filter-head { margin: 0 0 var(--space-2); font-size: var(--fs-base); font-weight: var(--fw-semibold); }
@@ -1321,7 +1356,7 @@ tr.is-clickable { cursor: pointer; }
 .sc-tip-table td.is-num { text-align: right; white-space: nowrap; }
 .sc-tip-note { margin: var(--space-1) 0 0; color: var(--text); }
 
-/* Ağaç kipi (K-214, docs/12 "Ağaç kipi"): ilk kolonda seviye girintisi ve ▸ / ▾ düğmesi (çocuksuz satırda aynı genişlikte boşluk); süzgece uymayan ata soluk */
+/* Ağaç kipi (K-214, docs/12 "Ağaç kipi"): ilk kolonda seviye girintisi ve ▸ / ▾ düğmesi (çocuksuz satırda aynı genişlikte boşluk); filtreye uymayan ata soluk */
 .sc-tree-lead { display: inline-flex; align-items: center; vertical-align: middle; }
 .sc-tree-toggle, .sc-tree-spacer { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.2308rem; height: 1.2308rem; margin-right: var(--space-1); }
 .sc-tree-toggle { padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); cursor: pointer; }
@@ -1329,3 +1364,154 @@ tr.is-clickable { cursor: pointer; }
 .sc-tree-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .sc-tree-toggle svg { width: 0.9231rem; height: 0.9231rem; }
 .sc-table-grid tr.sc-table-row.is-context td { color: var(--text-muted); }
+
+/* Hesaplanan alan penceresi (K-221, docs/12 "Hesaplanan alan"): formülün araç şeridi, sayı yazı tipinde formül kutusu */
+/* Formül kutusu pencerenin en belirgin öğesi (K-221 demo düzeltmesi): sayı yazı tipi, bir kademe büyük, ~5 satır; altında aynı genişlikte düğme satırı
+   (solda işlemler, sağ uçta Fonksiyon ve + Alan ekle; dar pencerede alt satıra kayar), varsa hata satırı */
+.sc-formula { gap: var(--space-2); }
+.sc-formula .sc-formula-input { min-height: 7.6923rem; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--fs-md); line-height: 1.5; }
+.sc-formula-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sc-formula-ops, .sc-formula-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.sc-formula-ops .sc-btn--sm { min-width: 2rem; padding: 0 var(--space-1); justify-content: center; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.sc-formula-gap { width: var(--space-2); }
+.sc-formula-end .sc-chart-add { align-self: center; }
+.sc-formula-percent { justify-content: flex-end; }
+.sc-formula-percent .sc-check { min-height: 2.4615rem; }   /* Ondalık kutusuyla aynı hizada */
+.sc-formula-dialog { max-height: calc(100vh - 2rem); }     /* alçak pencerede gövde kayar, Kaydet görünür kalır */
+.sc-formula-dialog .sc-dialog-body { min-height: 0; overflow: auto; margin: -0.2308rem; padding: 0.2308rem; }   /* odak halkası kesilmez */
+
+/* Özet kartları (8.4A, K-222 ve demo düzeltmesi; docs/12 "Özet kartları"): görünümün üstünde eşit genişlikte ve eşit yükseklikte kartlar; değer tablo
+   yazısının ~2 katı, başlık ve alt bilgi tablo yazısı boyutunda; hepsi rem (kullanıcının yazı boyutuyla ölçeklenir). Renk satır içi (zemin, yazı). */
+.sc-summary-cards { display: grid; flex: none; gap: var(--space-2); align-items: stretch; }
+.sc-summary-cards > .sc-summary-card { display: flex; flex-direction: column; gap: 0.1538rem; min-width: 0; min-height: 0; overflow: hidden;
+  padding: var(--space-1) var(--space-3) var(--space-2); container-type: inline-size; }
+.sc-summary-card > .sc-tip-anchor { display: block; min-width: 0; }
+.sc-summary-title { display: block; overflow: hidden; color: var(--text-muted); font-size: var(--fs-base); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+/* değer kesilmez: dar kartta kartın genişliğiyle küçülür (en çok 2rem, en az 1,25rem) */
+.sc-summary-value { margin: 0; overflow: hidden; font-family: var(--font-num); font-size: clamp(1.25rem, 20cqi, 2rem); font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold); line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+.sc-summary-side .sc-summary-value { font-size: clamp(1.1rem, 9.5cqi, 2rem); }
+.sc-summary-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sc-summary-side { display: flex; flex-direction: column; min-width: 0; }
+.sc-summary-side + .sc-summary-side { position: relative; padding-left: var(--space-3); }
+/* ayraç yazı renginin soluk tonu: boyalı ve boyasız kartta aynı ağırlıkta (koyu zeminde de görünür) */
+.sc-summary-side + .sc-summary-side::before { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: currentColor; content: ""; opacity: 0.2; }
+.sc-summary-side:first-child { padding-right: var(--space-3); }
+.sc-summary-plan { overflow: hidden; color: var(--text-muted); font-size: var(--fs-base); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.sc-summary-foot { display: -webkit-box; margin: auto 0 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-base); line-height: 1.3;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2; }   /* dar kartta iki satıra iner */
+.sc-summary-delta { font-weight: var(--fw-medium); }
+.sc-summary-card.is-painted .sc-summary-title, .sc-summary-card.is-painted .sc-summary-plan, .sc-summary-card.is-painted .sc-summary-foot { color: inherit; }
+.sc-summary-bar { display: block; width: 100%; margin-top: var(--space-1); }
+.sc-summary-panel-host { position: absolute; right: 0; bottom: 0; z-index: 6; display: flex; max-width: 92%; box-shadow: var(--shadow-popover); }
+.sc-summary-panel-host .sc-chart-panel { flex: 0 0 auto; width: var(--panel-w); max-width: 100%; }   /* genişlik içerikten değil panelin ayarından */
+.sc-summary-panel-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); }
+.sc-summary-edit-body .sc-form-group + .sc-form-group { margin-top: var(--space-1); }
+.sc-summary-rules-empty { margin: 0; }
+.sc-summary-rule { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.sc-summary-rule-cond { display: grid; grid-template-columns: 4rem auto minmax(0, 1fr) 2rem; align-items: center; gap: var(--space-2); }
+.sc-summary-rule-cond .sc-field { gap: 0; }
+.sc-summary-rule-cond .sc-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }  /* etiket ekran okuyucuda */
+
+/* Karşılaştırma kipi (8.4A, K-225; docs/12 "Karşılaştırma kipi ve görselleri"): alanın dört alt kolonu (A · B · Fark · Fark %) tek kolon grubunda;
+   iki katlı başlık (üstte etiket ortalı, altta parçalar), gruplar arası ince çizgi. Renkler yalnız --compare-* adlarıyla. */
+.sc-table-grid thead th.sc-cmp-th { height: auto; border-left: 1px solid var(--table-head-border); }
+.sc-table-grid td.sc-cmp-td { padding-left: 0; padding-right: 0; border-left: 1px solid var(--table-head-border); }
+.sc-table-grid th.sc-cmp-th .sc-table-sort { justify-content: center; }
+/* grup başlığı yatay kaydırmada kaybolmaz (8.4A demo 44): etiket, grup görünür oldukça görünen kısmın içinde kalır (sabitlenmiş kolonların sağında) */
+.sc-table-grid th.sc-cmp-th .sc-table-label { position: sticky; left: calc(var(--pin-w, 0rem) + var(--space-2)); right: calc(var(--rowmenu-w, 0rem) + var(--space-2)); }
+.sc-cmp { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; align-items: center; }
+.sc-cmp-part { overflow: hidden; padding: 0 var(--space-2); text-align: right; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.sc-cmp-part--d, .sc-cmp-part--p { align-self: stretch; display: flex; align-items: center; justify-content: flex-end; }
+.sc-cmp-arrow { margin-right: 0.25em; font-size: 0.85em; }
+.sc-cmp-head { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--table-head-border); }
+.sc-cmp-head-part { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.15rem; min-width: 0; padding: 0.15rem var(--space-2);
+  border: 0; background: transparent; color: inherit; font: inherit; font-weight: var(--fw-medium); white-space: nowrap; cursor: pointer; }
+.sc-cmp-head-part svg { flex: none; width: 0.8462rem; height: 0.8462rem; }
+.sc-cmp-head-part:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sc-chip-compare .sc-chip-filter-text { font-variant-numeric: tabular-nums; }
+.sc-cmp-good { margin-top: var(--space-3); gap: 0; }   /* "Hedef yön" form grubu: satırlar sık */
+.sc-cmp-good-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; }
+.sc-cmp-good-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-cmp-hint { margin: var(--space-1) 0 0; }
+
+/* Sekme yönetimi (8.4A, K-223; docs/12 "Sekme yönetimi"): standart ayar paneli pencerenin sağında, sayfanın üstüne biner */
+.sc-tabs-panel-host { position: fixed; top: 0; right: 0; bottom: 0; z-index: 45; display: flex; max-width: 92%; box-shadow: var(--shadow-popover); }
+.sc-tabs-panel-host .sc-chart-panel { flex: 0 0 auto; width: var(--panel-w); max-width: 100%; }
+.sc-tabs-panel-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); }
+.sc-tabs-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.sc-tabs-row { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.sc-tabs-row.is-open { border-color: var(--indigo-300); }
+.sc-tabs-row-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1); }
+.sc-tabs-move { display: flex; flex-direction: column; }
+.sc-tabs-move .sc-tool-btn { width: 1.5385rem; height: 1.2308rem; }
+.sc-tabs-row-main { display: flex; flex-direction: column; gap: 0.1538rem; min-width: 0; overflow: hidden; padding: var(--space-1); border: 0; border-radius: var(--radius); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sc-tabs-row-main:hover { background: var(--lead-50); }
+.sc-tabs-row-main:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sc-tabs-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.sc-tabs-row-name { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-tabs-row-sub { overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.sc-tabs-row.is-hidden .sc-tabs-row-name, .sc-tabs-row.is-hidden .sc-tabs-row-sub { color: var(--text-muted); }
+.sc-tabs-row-actions { display: flex; gap: var(--space-1); }
+.sc-tabs-editor { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--line); background: var(--lead-50); border-radius: 0 0 var(--radius) var(--radius); }
+.sc-tabs-fixed, .sc-tabs-link { display: flex; flex-direction: column; gap: var(--space-2); }
+/* Dar panelde koşul satırı iki satır: alan · işlem · ✕, altında Değer / Alan ve değer (panel yatay kaymaz) */
+.sc-tabs-editor .sc-condition-row { grid-template-columns: 1.25rem minmax(0, 1.2fr) minmax(5.4rem, 0.7fr) auto minmax(0, 1.3fr) auto; gap: var(--space-1); }   /* tek satır: Alan · İşlem · Değer/Alan · Değer */
+.sc-condition-row .sc-input { padding-left: var(--space-2); }
+.sc-condition-row .sc-input.sc-select, .sc-condition-row .sc-search-select-box .sc-input { padding-right: 1.9rem; }
+.sc-tabs-editor .sc-condition-group { padding: var(--space-2); }
+.sc-tabs-master { margin: 0; }
+.sc-tabs-link .sc-radio-options { display: flex; flex-direction: column; gap: var(--space-1); }
+.sc-tabs-link .sc-radio-options .sc-check { align-items: flex-start; }
+.sc-tabs-link .sc-radio-options .sc-check input { margin-top: 0.1538rem; flex: none; }
+.sc-tabs-panel-body { min-width: 0; }
+.sc-tabs-lock { width: 0.9231rem; height: 0.9231rem; vertical-align: -0.1538rem; }
+.sc-tabs-roles { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; border: 0; }
+.sc-tabs-roles legend { width: 100%; margin-bottom: var(--space-1); }
+.sc-tabs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sc-tabs-foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); }
+/* Sekmenin sabit filtresi: filtre çipi biçiminde, gri zemin ve kilit; kaldırılamaz */
+.sc-chip-locked { gap: var(--space-1); padding-left: var(--space-2); border-color: var(--line); background: var(--neutral-bg); color: var(--neutral-text); }
+.sc-chip-locked > svg { width: 0.9231rem; height: 0.9231rem; }
+.sc-chip-locked .sc-chip-filter-text { padding-left: 0; padding-right: var(--space-2); cursor: default; }
+/* Pano (K-224, docs/12 "Pano"): 12 kolonlu ızgara; sayfa bütün olarak kayar (U-22 istisnası), tablo ve pivot parçaları kendi içinde */
+.sc-board { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; --dash-row: 5.8462rem; }
+.sc-board-empty { display: grid; flex: 1 1 auto; place-items: center; min-height: 8rem; border: 1px dashed var(--line); border-radius: var(--radius); }
+.sc-dash-scroll { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; }
+.sc-dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: var(--dash-row); gap: var(--space-3); }
+.sc-dash-part { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  border: 1px solid var(--card-border); border-radius: var(--radius-lg); background: var(--surface); }
+.sc-dash-part.is-dragging { z-index: 2; box-shadow: var(--shadow-popover); opacity: 0.92; }
+.sc-dash-head { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: 2.4615rem; padding: 0 var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--line); }
+.sc-dash-grid.is-editing .sc-dash-head { cursor: move; user-select: none; }
+.sc-dash-head:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sc-dash-title { overflow: hidden; font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.sc-dash-meta { flex: none; color: var(--text-muted); white-space: nowrap; }
+.sc-dash-missing { flex: none; width: 1.0769rem; height: 1.0769rem; color: var(--text-muted); }
+.sc-dash-actions { display: inline-flex; flex: none; gap: var(--strip-gap); margin-left: auto; cursor: default; }
+/* Parçanın tek çerçevesi (demo düzeltmesi): içerik doğrudan parçaya oturur; tablo, pivot, grafik ve Gantt'ın kendi çerçevesi parçada yok */
+.sc-dash-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+.sc-dash-body > .sc-table, .sc-dash-body > .sc-gantt-wrap { flex: 1 1 auto; min-height: 0; }
+.sc-dash-body .sc-table-scroll, .sc-dash-body .sc-pivot-wrap, .sc-dash-body .sc-chart-pane, .sc-dash-body .sc-gantt-grid { border: 0; border-radius: 0; }
+.sc-dash-body .sc-summary-cards { overflow-y: auto; padding: var(--space-2) var(--space-3) var(--space-3); }
+.sc-dash-body .sc-table-toolbar, .sc-dash-body .sc-table-status { padding-inline: var(--space-3); }
+.sc-dash-body .sc-table-toolbar { padding-top: var(--space-2); }
+.sc-dash-body > .sc-board-empty, .sc-dash-body > .sc-muted { margin: var(--space-2) var(--space-3); }
+/* Ortak filtre kutusu (demo düzeltmesi): parçaların üstünde, pano genişliğinde, parçalarla aynı görünüm; her zaman en üstte, taşınmaz */
+.sc-dash-filters { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: 2.4615rem;
+  margin-bottom: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--card-border); border-radius: var(--radius-lg); background: var(--surface); }
+.sc-dash-filters .sc-chip-filter { font-size: var(--fs-sm); }
+/* Düzenleme kipi: başlık parça formunu açar; parçada ortak filtrelerin nasıl uygulandığı (doğrudan · yol · uygulanmaz) */
+.sc-dash-title-btn { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--fw-semibold); text-align: left; cursor: pointer; }
+.sc-dash-title-btn:hover { color: var(--indigo-700); text-decoration: underline; }
+.sc-dash-applies { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-sm); }
+.sc-dash-apply { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.sc-dash-apply .sc-select { max-width: 22rem; min-height: 0; padding-block: 0; font-size: var(--fs-sm); }
+.sc-dash-targets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-3); }
+.sc-dash-resize { position: absolute; right: 0; bottom: 0; width: 0.9231rem; height: 0.9231rem; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--text-muted) 50%); border-bottom-right-radius: var(--radius-lg); }
+.sc-dash-filter .sc-select { min-width: 6.1538rem; text-align: left; }
+.sc-dash-filter .sc-select.is-on { border-color: var(--field-border-focus); }

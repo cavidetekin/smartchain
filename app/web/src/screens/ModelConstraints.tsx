@@ -19,6 +19,10 @@ import type { Row } from "../table/types";
 import { EditBar, UnsavedGuard, useTableEdits } from "../table/useTableEdits";
 import { type DetailTab, MasterDetail, OverflowTabs, Tooltip } from "../ui";
 import type { MenuAction } from "../ui/PopMenu";
+import { AddedTab } from "../tabs/AddedTab";
+import type { DetailMaster } from "../tabs/screenTabs";
+import { TabsMenuContext } from "../tabs/TabsMenu";
+import { contentKey, ScreenTabsContext, useScreenTabs, useScreenTabsContext } from "../tabs/useScreenTabs";
 import { HISTORY_HINTS } from "./DataScreen";
 import { useManyLocations, withLocation } from "./locationField";
 import { MaterialHoldsTab } from "./MaterialHolds";
@@ -32,9 +36,10 @@ export const FACTOR = "UnconstrainedCapacityFactor", TARGET = "TargetUtilization
 const VALUE_FIELDS = [FACTOR, TARGET];
 const FIELD_LABEL: Record<string, string> = { [FACTOR]: T.factor, [TARGET]: T.target };
 type Tab = "kaynak-grubu" | "tedarikci-limiti" | "malzeme-blokaji";
-const TABS: { value: Tab; label: string }[] = [{ value: "kaynak-grubu", label: T.tabs.groups }, { value: "tedarikci-limiti", label: T.tabs.suppliers },
+/** Ürün sekmeleri (anahtarlar `app/shared/screen-tabs.json` "31" ile aynı; K-223). */
+export const TABS: { value: Tab; label: string }[] = [{ value: "kaynak-grubu", label: T.tabs.groups }, { value: "tedarikci-limiti", label: T.tabs.suppliers },
                                                  { value: "malzeme-blokaji", label: T.tabs.holds }];
-const HISTORY_TABS: DetailTab<"gecmis">[] = [{ value: "gecmis", label: T.history, count: 1 }];
+export const HISTORY_TABS: DetailTab<"gecmis">[] = [{ value: "gecmis", label: T.history, count: 1 }];
 const HINTS: FieldHints = { LocationCode: { width: 7 }, Code: { width: 9 }, Name: { width: 18 }, IsCritical: { width: 5.5 }, CapacityUnit: { width: 8 }, [FACTOR]: { width: 13 }, [TARGET]: { width: 11 },
                             Origin: { width: 8 } };
 const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase("tr") + s.slice(1);
@@ -59,6 +64,8 @@ function GroupsTab({ lead }: { lead: ReactNode }) {
   const [saving, setSaving] = useState(false);
   const [tick, setTick] = useState(0);
   const [card, setCard] = useState<Row | null>(null);
+  const [cardTab, setCardTab] = useState<string>("gecmis");
+  const screenTabs = useScreenTabsContext();
   const [picked, setPicked] = useState<string[]>([]);
   const manyLocations = useManyLocations();   // birden çok lokasyonda kart başlığı "lokasyon · kod" (K-194)
   const key = (row: Row) => String(row.Id);
@@ -139,7 +146,14 @@ function GroupsTab({ lead }: { lead: ReactNode }) {
 
   // Kart: Geçmiş kaynak grubu kimliğiyle (Baz) ve izleyen senaryodaki değişikliklerin senaryolu anahtarıyla; çoklu seçimde seçili grupların hepsi (K-171)
   const ids = !card ? [] : picked.length ? picked.map(Number) : [card.Id];
-  const renderBody = ({ tabs: strip, controls }: { tabs: ReactNode; controls: ReactNode }) => (card ? (
+  // eklenen detay sekmeleri (K-223): üst kayıt kaynak grubu; çoklu seçimde seçili grupların hepsi
+  const detailMaster: DetailMaster | null = card ? { table: "core.ResourceGroup", list: LIST, ids } : null;
+  const tabs = screenTabs ? screenTabs.detailTabs(HISTORY_TABS, detailMaster) : HISTORY_TABS;
+  const current = tabs.some((t) => t.value === cardTab) ? cardTab : tabs[0]?.value ?? "gecmis";
+  const added = screenTabs?.added(current);
+  const renderBody = ({ tabs: strip, controls }: { tabs: ReactNode; controls: ReactNode }) => (card && added ? (
+    <AddedTab key={contentKey(added, detailMaster)} tab={added} lead={strip} end={controls} compact master={detailMaster} />
+  ) : card ? (
     <DataTable key={`g:${ids.join(",")}`} list={ids.length > 1 ? "record-history-many" : "record-history"} compact cellMenu={NO_ITEMS} fieldHints={HISTORY_HINTS}
                baseFilters={[{ field: "TableName", op: "in", values: [TABLE] }, { field: "RecordKey", op: "in", values: ids.flatMap((i) => [String(i), `${i}@${sid}`]) }]}
                toolbarLead={strip} toolbarEnd={controls} reloadKey={tick} />
@@ -157,8 +171,8 @@ function GroupsTab({ lead }: { lead: ReactNode }) {
                       <UnsavedGuard dirty={edits.dirty} />
                     </>
                   )}
-                  detail={card ? { title: ids.length > 1 ? T.manyRecords(formatNumber(ids.length)) : withLocation(manyLocations, card.LocationCode, String(card.Code ?? "")), tabsLabel: T.cardTabs, tabs: HISTORY_TABS, tab: "gecmis" as const,
-                                   onTab: () => undefined, renderBody } : null} />
+                  detail={card ? { title: ids.length > 1 ? T.manyRecords(formatNumber(ids.length)) : withLocation(manyLocations, card.LocationCode, String(card.Code ?? "")), tabsLabel: T.cardTabs, tabs, tab: current,
+                                   onTab: setCardTab, renderBody, menu: screenTabs?.detailMenu(detailMaster) ?? null } : null} />
   );
 }
 
@@ -166,18 +180,25 @@ export function ModelConstraints() {
   // Seçili sekme adreste (`?sekme=`); useSearchParams kullanılmaz (internetsizlik testi, bkz. Kapasite yönetimi)
   const location = useLocation();
   const navigate = useNavigate();
-  const wanted = new URLSearchParams(location.search).get("sekme");
-  const current: Tab = TABS.some((t) => t.value === wanted) ? wanted as Tab : TABS[0].value;
-  const lead = <OverflowTabs<Tab> label={T.sections} value={current} options={TABS}
-                                  onChange={(v) => navigate({ pathname: location.pathname, search: v === TABS[0].value ? "" : `?sekme=${v}` }, { replace: true })} />;
+  const screenTabs = useScreenTabs("31", TABS);   // sekme yönetimi (K-223)
+  const current = screenTabs.current(new URLSearchParams(location.search).get("sekme") ?? TABS[0].value);
+  const extra = screenTabs.added(current);
+  const lead = <OverflowTabs<string> label={T.sections} value={current} options={screenTabs.options}
+                                     onChange={(v) => navigate({ pathname: location.pathname, search: v === TABS[0].value ? "" : `?sekme=${v}` }, { replace: true })} />;
   return (
     <section className="sc-page--fill">
       <header className="sc-page-head">
         <h1>{T.title}</h1>
       </header>
-      {current === "kaynak-grubu" && <GroupsTab lead={lead} />}
-      {current === "tedarikci-limiti" && <SupplierLimitsTab lead={lead} />}
-      {current === "malzeme-blokaji" && <MaterialHoldsTab lead={lead} />}
+      <ScreenTabsContext.Provider value={screenTabs}>
+        <TabsMenuContext.Provider value={screenTabs.menu}>
+          {extra && <AddedTab key={extra.key} tab={extra} lead={lead} />}
+          {current === "kaynak-grubu" && <GroupsTab lead={lead} />}
+          {current === "tedarikci-limiti" && <SupplierLimitsTab lead={lead} />}
+          {current === "malzeme-blokaji" && <MaterialHoldsTab lead={lead} />}
+        </TabsMenuContext.Provider>
+      </ScreenTabsContext.Provider>
+      {screenTabs.panel}
     </section>
   );
 }

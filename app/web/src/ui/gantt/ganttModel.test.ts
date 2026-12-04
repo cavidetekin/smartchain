@@ -1,5 +1,5 @@
 // Gantt modeli (K-208, docs/12 "Gantt standardı"): koşullar (ekranda yazan yuvarlanmış değere), ısı haritasının renk kademeleri (elle kurulmuş
-// örnek), alana göre renk, dolgu oranı, açıklama şeridi, zaman ekseni (tek satır başlık, bugün, yakınlaştırma yalnız genişlik), dönem süzgeci,
+// örnek), alana göre renk, dolgu oranı, açıklama şeridi, zaman ekseni (tek satır başlık, bugün, yakınlaştırma yalnız genişlik), dönem filtresi,
 // ayarın tam biçime getirilmesi ve hazır ayarın görünüm anahtarları olmadan karşılaştırılması, bölme ve eksen yerleşimi.
 import { describe, expect, it } from "vitest";
 
@@ -204,7 +204,7 @@ describe("yerleşim", () => {
   });
 });
 
-describe("dönem süzgeci ve ayarın biçimi", () => {
+describe("dönem filtresi ve ayarın biçimi", () => {
   it("dönem aralığı sıra numarasıyla, uçlar dahil; boş uç sınırsız", () => {
     expect(inRange(PERIODS, null).map((p) => p.no)).toEqual([1, 2, 3, 4]);
     expect(inRange(PERIODS, { from: 2, to: 3 }).map((p) => p.no)).toEqual([2, 3]);

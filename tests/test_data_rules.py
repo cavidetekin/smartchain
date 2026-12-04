@@ -291,6 +291,9 @@ def test_labels_follow_the_dictionary_in_editors_and_rule_texts(env):
     client, people, eng = env
     with eng.begin() as c:
         owner = ensure_user(c, PREFIX + "owner", "System owner", "Owner")
+        # değiştirilen etiketler sonunda eski hâline döner: boş kalan ek alan etiketi (ör. AdditionalText1 "Malzeme sınıfı") alanı gizler ve
+        # sonraki testleri bozar; sıralı koşuda bunu yalnız alfabetik sırada sonra gelen sentetik yükleme örtüyordu (paralel koşuda ortaya çıktı, K-217)
+        saved = c.execute(sa.text("SELECT FieldName, Label FROM adm.FieldDefinition WHERE TableName = N'Material' AND FieldName LIKE N'Additional%'")).all()
         c.execute(sa.text("UPDATE adm.FieldDefinition SET Label = NULL WHERE TableName = N'Material' AND FieldName LIKE N'Additional%'"))
     try:
         names = {f["name"] for f in client.get("/api/data-rules/fields/Material", headers=auth(people[ADMIN])).json()}
@@ -308,7 +311,8 @@ def test_labels_follow_the_dictionary_in_editors_and_rule_texts(env):
             assert c.execute(sa.text("SELECT ResultText FROM adm.DataRule WHERE Name = N'Palet'")).scalar().startswith("Kutu sayısı = ")
     finally:
         with eng.begin() as c:
-            c.execute(sa.text("UPDATE adm.FieldDefinition SET Label = NULL WHERE TableName = N'Material' AND FieldName = N'AdditionalNumber1'"))
+            for field, label in saved:
+                c.execute(sa.text("UPDATE adm.FieldDefinition SET Label = :l WHERE TableName = N'Material' AND FieldName = :f"), {"l": label, "f": field})
 
 
 @db

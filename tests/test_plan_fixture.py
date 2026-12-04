@@ -1,4 +1,4 @@
-"""Plan fikstürü (K-205, geliştirme 8.0): dosyanın güncelliği, üç plan ve 12 durum, alokasyon kuralının bellekteki karşılığı, yükleme ve tutarlılık.
+"""Plan fikstürü (K-205, geliştirme 8.0): dosyanın güncelliği, üç plan ve 13 durum, alokasyon kuralının bellekteki karşılığı, yükleme ve tutarlılık.
 
 Yükleme testi işlem içinde çalışır ve geri alınır: test veritabanındaki fikstür planlarına dokunmaz.
 """
@@ -24,7 +24,11 @@ def test_file_is_current(fx):
     assert fx == plan.generate(date.fromisoformat(fx["generated_on"]))
 
 
-def test_three_plans_and_twelve_situations(fx):
+def prev_of(fx):
+    return next(p for p in fx["plans"] if p["name"] == "Baz · önceki gece")["fulfillment"]
+
+
+def test_three_plans_and_thirteen_situations(fx):
     plans = {p["name"]: p for p in fx["plans"]}
     assert list(plans) == NAMES and [p["scenario"] for p in fx["plans"]] == ["Baz", "Baz", "Fazla mesaili"] and [p["night"] for p in fx["plans"]] == [0, -1, 0]
     b = plans["Baz · güncel"]
@@ -45,6 +49,9 @@ def test_three_plans_and_twelve_situations(fx):
     assert [s for s in supply if s["SupplyType"] == "Satın alma" and s["RoundedQuantity"] > s["Quantity"]]         # 10 yuvarlanmış
     assert [s for s in supply if s["material"] == d.LATE_MATERIAL and s["lead_days"] == d.LATE_LEAD_DAYS]          # 11 geçmiş sipariş tarihi (yüklemede)
     assert not [f for f in b["fulfillment"] if "|SO-1041|" in f["demand"][1] or "|SO-1042|" in f["demand"][1]]     # 12 teklif karşılanmaz
+    early = [f for f in b["fulfillment"] if "|SO-1013|" in f["demand"][1]]                                          # 13 talepsiz dönemde erken
+    same = [f for f in prev_of(fx) if "|SO-1013|" in f["demand"][1]]
+    assert len(early) == 1 and len(same) == 1 and early[0]["week"] == same[0]["week"] - 1
     # önceki gece: aynı talepler, birkaç kayıt farklı; Fazla mesaili: daha çok ek mesai, daha az gecikme
     prev, more = plans["Baz · önceki gece"], plans["Fazla mesaili"]
     assert [f["demand"] for f in prev["fulfillment"]] == [f["demand"] for f in b["fulfillment"]] and prev["supply"] != supply
@@ -129,6 +136,45 @@ def test_load_writes_three_consistent_plans(db_engine):
             assert all(f"{i} · " in text for i in range(1, 13)) and text.count("geçti") == 3
         finally:
             s.rollback()
+
+
+@pytest.mark.db
+@pytest.mark.slow
+@pytest.mark.parametrize("days", [1, 4, 7, 11, 18])
+def test_load_is_consistent_whatever_the_load_day(db_engine, days):
+    """Yükleme günü verinin üretim gününden sonraki bir gün ya da haftaysa da planlar tutarlı (geliştirme veritabanındaki hata, 04.12.2026: üretim
+    günü 27.11 Cuma, yükleme 04.12 Cuma; planın ilk dönemi bugünden başlayan kısa dönem, önceki haftanın ek mesaisi ona düşüyordu)."""
+    from datetime import timedelta
+    with Session(db_engine) as s:
+        try:
+            on = plan.data_day(s, plan.synthetic_version(s))
+            today = on + timedelta(days=days)
+            out = plan.load_plans(s, today=today, on=on)        # tutarlılık denetimi düşerse PlanFixtureError
+            for o in out:
+                assert checks.problems(s, o["plan_run"], today) == [], (days, o["plan"])
+            first = (d.monday(today) - d.monday(on)).days // 7 + 1   # planın ilk döneminin haftası
+            assert all(x["week"] > first for p in plan.fixture_for(on, today)["plans"] for x in p["overtime"])   # ilk dönemde ek mesai yok
+        finally:
+            s.rollback()
+
+
+def test_overtime_of_past_weeks_does_not_fall_into_the_short_first_period():
+    """Geliştirme veritabanındaki hata (04.12.2026): üretim günü 27.11 Cuma, yükleme 04.12 Cuma. Eski hesap 2. haftanın ek mesaisini (Fazla mesaili
+    15 saat) yazıyordu; o hafta yüklemede tek günlük ilk döneme (sınır 3 saat) düşüyordu. Yeni hesapta ilk dönemde ek mesai yok."""
+    on, today = date(2026, 11, 27), date(2026, 12, 4)
+    assert any(x["week"] == 2 for p in plan.generate(on)["plans"] for x in p["overtime"])          # dosyanın kendi günü için doğru
+    assert all(x["week"] >= 3 for p in plan.fixture_for(on, today)["plans"] for x in p["overtime"])
+
+
+def test_fixture_file_is_used_only_in_its_own_week():
+    """Dosya üretim günü ve aynı hafta için; sonraki haftada ek mesai o haftanın dönemlerine göre yeniden hesaplanır (bellekte)."""
+    from datetime import timedelta
+    on = date.fromisoformat(plan.read()["generated_on"])
+    assert plan.fixture_for(on) == plan.read() and plan.fixture_for(on, d.monday(on) + timedelta(days=6)) == plan.read()   # aynı haftanın Pazar'ı
+    later = plan.fixture_for(on, on + timedelta(days=7))
+    assert later is not plan.read() and {p["name"] for p in later["plans"]} == set(NAMES)
+    first = (d.monday(on + timedelta(days=7)) - d.monday(on)).days // 7 + 1
+    assert all(x["week"] > first for p in later["plans"] for x in p["overtime"])
 
 
 @pytest.mark.db

@@ -303,7 +303,7 @@ def test_transactions_supply_and_pegging_lists(api, db_engine, world):
             assert r["RootPeggingId"] == by[r["ParentPeggingId"]]["RootPeggingId"]
         if r["ParentPeggingId"] is None:
             assert r["RootPeggingId"] == r["PeggingId"]
-    # ağaç kipi ataları kayıt alanının liste süzgeciyle okur (sayı ya da sayı metni); sayı olmayan değer reddedilir
+    # ağaç kipi ataları kayıt alanının liste filtresiyle okur (sayı ya da sayı metni); sayı olmayan değer reddedilir
     some = [tree[0]["PeggingId"], tree[-1]["PeggingId"]]
     got = query(api, "plan-pegging", [{"field": "PeggingId", "op": "in", "values": [str(some[0]), some[1]]}], ["PeggingId"])
     assert {r["PeggingId"] for r in got} == set(some)
@@ -388,3 +388,31 @@ def test_pegging_chain(api, db_engine, world):
         post(api, "/api/plan-flow", 404, start={"kind": "transaction", "id": transfer})
     post(api, "/api/plan-flow/expand", 404, ref="x:1", side="left")
     assert post(api, "/api/plan-flow/export-log", no="ÜP-000071")["file_name"] == "pegging-zinciri-ÜP-000071.png"
+
+
+def test_end_user_reads_plan_screens(db_engine, world):
+    """End user plan ekranlarını okur (43 okuma, K-216; docs/06 istisnası; 8.4A demo düzeltmesi): plan listeleri, sekmeler, plan koşuları, pegging zinciri
+    ve Excel; kişisel görünüm serbest (K-99). Şirket Standart'ı ve sekme yönetimi kapalı."""
+    from app.api.lists import LISTS
+    from app.api.lists.plan_tables import PLAN_FUNCTION
+
+    end = TestClient(create_app(), raise_server_exceptions=False)
+    end.headers.update(auth(world["users"][END_USER]))
+    plan_lists = [d.name for d in LISTS if d.function == PLAN_FUNCTION]
+    assert {"plan-material-period", "plan-pegging", "plan-demand-fulfillment", "plan-resource-group-period"} <= set(plan_lists)
+    for name in plan_lists:
+        r = end.post(f"/api/{name}/query", json={"scenario_id": world["base"], "limit": 1})
+        assert r.status_code == 200, (name, r.text)
+    for no in ("10", "15", "33"):
+        got = end.get(f"/api/screens/{no}/tabs")
+        assert got.status_code == 200 and got.json()["can_manage"] is False, (no, got.text)
+    assert end.get(f"/api/plan-runs?scenario_id={world['base']}").status_code == 200
+    with db_engine.connect() as c:
+        pegging = c.execute(sa.text("SELECT TOP 1 Id FROM planning.Pegging WHERE PlanRunId = :r ORDER BY Id"), {"r": world["run"]}).scalar()
+    assert end.post("/api/plan-flow", json={"start": {"kind": "pegging", "id": pegging}}).status_code == 200
+    assert end.post("/api/plan-material-summary/export", json={"scenario_id": world["base"], "fields": ["MaterialCode", "MaterialName"]}).status_code in (200, 202)  # Excel (86)
+    made = end.post("/api/plan-material-summary/views", json={"name": "pytest End user", "definition": {"columns": [{"field": "MaterialCode"}]}})
+    assert made.status_code == 201, made.text
+    assert end.delete(f"/api/plan-material-summary/views/{made.json()['id']}").status_code == 204
+    assert end.put("/api/plan-material-summary/views/standard", json={"definition": {"columns": [{"field": "MaterialCode"}]}}).status_code == 403
+    assert end.put("/api/screens/15/tabs", json={"screen": [], "detail": []}).status_code == 403

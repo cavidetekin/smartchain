@@ -18,10 +18,12 @@ function marked(text: string, query: string): ReactNode {
   return <>{text.slice(0, at)}<mark>{text.slice(at, at + query.length)}</mark>{text.slice(at + query.length)}</>;
 }
 
-export function SearchSelect({ label, value, onChange, options, error, disabled, emptyText }: {
+export function SearchSelect({ label, value, onChange, options, error, disabled, emptyText, onQuery }: {
   label: string; value: string; onChange(value: string): void; options: SearchOption[]; error?: string; disabled?: boolean;
   /** Eşleşen yokken listede yazan metin. */
   emptyText: string;
+  /** Yazılan metin (seçenekler sunucudan aranıyorsa; ör. koşul editörünün değer listesi). */
+  onQuery?(query: string): void;
 }) {
   const id = useId();
   const selected = useMemo(() => options.find((o) => o.value === value), [options, value]);
@@ -36,6 +38,7 @@ export function SearchSelect({ label, value, onChange, options, error, disabled,
     return found.slice(0, MAX_SHOWN);
   }, [options, query]);
   useFloating(list, input, open);
+  useEffect(() => { onQuery?.((query ?? "").trim()); }, [query]);  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active >= shown.length) setActive(0); }, [shown, active]);
   useEffect(() => {   // etkin öğe görünür kalsın
     if (open) list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });

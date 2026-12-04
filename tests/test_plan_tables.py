@@ -18,7 +18,7 @@ from db import dictionary
 from db.models import metadata
 
 PLAN = ("PlannedSupply", "PlannedDemand", "DemandFulfillment", "PlannedOvertime", "PlannedAllocationTransfer", "MaterialTransaction", "CapacityLoad", "Pegging")
-SYSTEM = {"Id", "PlanRunId", "UpdatedAt"}
+SYSTEM = {"Id", "PlanRunId"}  # teknik kolonlar sözlüğe girmez; Yazılma zamanı Tür "Sistem" ile girer (K-221)
 
 
 def table(name: str) -> sa.Table:
@@ -80,7 +80,8 @@ def test_plan_tables_are_in_the_dictionary():
         t = table(name)
         assert t.info["field_class"] == "Plan"
         listed = {field for tname, field in rows if tname == name}
-        assert listed == set(t.c.keys()) - SYSTEM, name                                                                # sistem alanları sözlüğe girmez
+        assert listed == set(t.c.keys()) - SYSTEM, name                                                                # teknik kolonlar sözlüğe girmez
+        assert rows[name, "UpdatedAt"]["FieldKind"] == "Sistem" and rows[name, "UpdatedAt"]["StandardLabel"] == "Yazılma zamanı", name
         assert all(rows[name, f]["FieldClass"] == "Plan" and rows[name, f]["StandardLabel"] and len(rows[name, f]["StandardLabel"]) <= 40 for f in listed), name
         assert not any(rows[name, f]["ManualOverrides"] or rows[name, f]["EditableInWorkspace"] for f in listed), name     # plan çıktısına manuel değer girilmez
     assert rows["PlannedSupply", "SupplyNo"]["StandardLabel"] == "No" and rows["MaterialTransaction", "DocumentNo"]["StandardLabel"] == "No"
@@ -88,7 +89,7 @@ def test_plan_tables_are_in_the_dictionary():
     assert "Plan" in metadata.tables["adm.FieldDefinition"].c.FieldClass.info["values"]
     with_class = [t.name for t in metadata.tables.values() if t.info.get("field_class")]
     assert len(with_class) == len(set(with_class))                                                                     # sözlükte tablo adı tekildir
-    assert {t.schema for t in metadata.tables.values() if t.info.get("field_class") and t.name not in PLAN} == {"core", "param"}
+    assert {t.schema for t in metadata.tables.values() if t.info.get("field_class") and t.name not in PLAN} == {"core", "param", "cache"}  # önbellek (K-221)
 
 
 # ------------------------------------------------------------------ talep kopyası ve özet (veritabanı)

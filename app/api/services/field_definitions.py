@@ -4,11 +4,14 @@ Görünüm ve kurallar alan adını saklar, etiketi değil: etiket değişince y
 alan listeden kalkar, görünüm açılırken ayıklanır (views._clean); kayıt değişmediği için etiket dönünce görünüm de döner.
 """
 import json
+import logging
 
 from sqlalchemy.orm import Session
 
 from app.validation import texts
+from db import dictionary
 from db.dictionary import is_additional
+from db.models import metadata
 
 from ..errors import AppError
 from ..lists import FIELD_DEFINITIONS, LISTS
@@ -19,6 +22,61 @@ from .auth import CurrentUser
 LABEL_MAX = 40  # K-88
 ACTION = "Alan etiketi değişikliği"
 OBJECT = "FieldDefinition"
+log = logging.getLogger("smartchain.dictionary")
+
+
+def list_field_class(defn) -> str | None:
+    """Listenin hesapladığı kolonların sözlük sınıfı (K-221): önbellek tablosundan okunan liste Önbellek, plan listesi Plan; öteki listeler sözlüğe
+    satır açmaz."""
+    if defn.table.startswith("cache."):
+        return "Önbellek"
+    if defn.plan:
+        return "Plan"
+    return None
+
+
+def list_rows() -> list[dict]:
+    """Plan ve önbellek listelerinin tabloda olmayan kolonları: liste adıyla sözlük satırı (S-7 B), Tür Sistem; standart etiket listenin etiketinden,
+    açıklama notundan."""
+    out = []
+    for defn in LISTS:
+        field_class = list_field_class(defn)
+        if field_class is None or defn.name == FIELD_DEFINITIONS.name:
+            continue
+        table = metadata.tables.get(defn.table)
+        source = defn.sa_table
+        for name in defn.fields:
+            if table is not None and name in table.c:
+                continue
+            col = source.c.get(name)
+            label = defn.labels.get(name) or ((getattr(col, "info", None) or {}).get("label") if col is not None else None) or name
+            out.append({"TableName": defn.name, "FieldName": name, "FieldClass": field_class, "FieldKind": dictionary.KIND_SYSTEM,
+                        "EditableInWorkspace": False, "ValuePriority": "ERP ezer", "ManualOverrides": False, "IfEmpty": None, "IsRequired": False,
+                        "StandardLabel": label[:dictionary.LABEL_LENGTH],
+                        "Description": dictionary.description(name, defn.notes.get(name) or label)})
+    return out
+
+
+def sync_dictionary(session: Session) -> dict[str, int]:
+    """Sözlüğü tamamlar (K-221): docs'tan gelen tablo satırları (Tür dahil) ve listelerin hesapladığı kolonlar. API başlarken çalışır; tekrar
+    çalıştırmak güvenlidir, System owner'ın etiketi ezilmez. Commit eder."""
+    result = dictionary.sync(session.connection(), metadata, list_rows())
+    session.commit()
+    return result
+
+
+def sync_on_startup() -> None:
+    """API başlangıcı: veritabanına ulaşılamazsa uyarı loglanır, uygulama yine açılır."""
+    from sqlalchemy.orm import Session as OrmSession
+
+    from ..db import get_engine
+    try:
+        with OrmSession(get_engine()) as session:
+            found = sync_dictionary(session)
+        if found["added"] or found["updated"]:
+            log.info("Veri sözlüğü tamamlandı: %s eklendi, %s güncellendi", found["added"], found["updated"])
+    except Exception as exc:  # noqa: BLE001 - başlangıç sözlük yüzünden durmaz
+        log.warning("Veri sözlüğü tamamlanamadı: %s", exc)
 
 
 def _row(session: Session, table: str, field: str) -> dict:
@@ -29,8 +87,8 @@ def _row(session: Session, table: str, field: str) -> dict:
 
 
 def _usage(session: Session, table: str, field: str) -> tuple[int, int]:
-    """(kullanan görünüm, kullanan kural): yalnız o tabloya bağlı listelerde."""
-    names = [d.name for d in LISTS if d.table_name == table]
+    """(kullanan görünüm, kullanan kural): yalnız o tabloya bağlı listelerde; liste adıyla satırda o listede (K-221)."""
+    names = [d.name for d in LISTS if d.table_name == table or d.name == table]
     views = rules = 0
     for raw in repo.view_definitions(session, names):
         data = json.loads(raw)
@@ -53,7 +111,7 @@ def detail(session: Session | None, table: str, field: str) -> dict:
         views, rules = _usage(session, table, field)
         return {"table": row["TableName"], "field": row["FieldName"], "label": row["Label"],
                 "standard_label": row["StandardLabel"], "description": row["Description"], "is_additional": is_additional(field),
-                "field_class": row["FieldClass"],
+                "field_class": row["FieldClass"], "field_kind": row["FieldKind"],
                 "manual_overrides": row["ManualOverrides"], "editable_in_workspace": row["EditableInWorkspace"],
                 "is_required": row["IsRequired"], "if_empty": row["IfEmpty"],
                 "options": {"field_class": FIELD_DEFINITIONS.values["FieldClass"]},

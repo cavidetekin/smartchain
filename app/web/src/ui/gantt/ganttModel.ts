@@ -2,7 +2,7 @@
 // biçimi (`view.gantt`; hazır ayar aynı biçimde, görünüme ait `open` ve `period` olmadan; eski biçim okunurken çevrilir), renk ve ikon koşulları
 // (istemcide; işleç adları tablodaki koşullu biçimle aynı, göreli tarih dahil), alana göre kalıcı renk, satırın bölme ve eksen yerleşimi (kutular
 // bölmede ortalanır, dört yanda eşit boşluk), çok dönemli kutuların şeritlere dizilmesi, zaman ekseninin sütunları (tek satır başlık), dönem
-// süzgeci, odak alanları. Terimler: kutu (bir kaydın Başlangıç'ından Bitiş'ine dönemlerdeki görünümü), kutu ekseni (bir kaynağın kutuları),
+// filtresi, odak alanları. Terimler: kutu (bir kaydın Başlangıç'ından Bitiş'ine dönemlerdeki görünümü), kutu ekseni (bir kaynağın kutuları),
 // kutu bilgisi (kutunun içinde yazan alanlar).
 import { fold } from "../../format";
 import { tr } from "../../i18n/tr";
@@ -70,10 +70,10 @@ export interface GanttConfig {
   axes: GanttAxis[];
 }
 
-/** Dönem süzgeci (yalnız Gantt'a): plan dönemlerinin sıra numaraları (1 = ilk dönem); ufuk bugünle kaydığı için tarih değil sıra saklanır. */
+/** Dönem filtresi (yalnız Gantt'a): plan dönemlerinin sıra numaraları (1 = ilk dönem); ufuk bugünle kaydığı için tarih değil sıra saklanır. */
 export interface GanttRange { from: number | null; to: number | null }
 
-/** Görünümle saklanan Gantt (`view.gantt`): ayar + açık mı + dönem süzgeci. */
+/** Görünümle saklanan Gantt (`view.gantt`): ayar + açık mı + dönem filtresi. */
 export interface GanttViewConfig extends GanttConfig { v: 1; open: boolean; period: GanttRange | null }
 
 export const MAX_AXES = 4;
@@ -295,7 +295,7 @@ export function periodHeader(p: GanttPeriod): string {
   return p.label;
 }
 
-/** Dönem süzgecinin içindeki dönemler (sıra numarasıyla; uçlar dahil). */
+/** Dönem filtresinin içindeki dönemler (sıra numarasıyla; uçlar dahil). */
 export function inRange(periods: readonly GanttPeriod[], range: GanttRange | null): GanttPeriod[] {
   if (!range || (range.from === null && range.to === null)) return [...periods];
   return periods.filter((p) => (range.from === null || p.no >= range.from) && (range.to === null || p.no <= range.to));

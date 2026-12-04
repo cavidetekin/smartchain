@@ -143,7 +143,7 @@ describe("Talep karşılama", () => {
     expect([...sent].reverse().find((s) => s.url.startsWith("/api/plan-flow"))!.body).toMatchObject({ start: { kind: "pegging", id: 77 }, depth: 1 });
   });
 
-  it("Sipariş: taban süzgeci sipariş türleri; Detayı göster talebin karşılamaları; Pegging zinciri yalnız karşılaması olan talepte, demand başlangıcıyla", async () => {
+  it("Sipariş: taban filtresi sipariş türleri; Detayı göster talebin karşılamaları; Pegging zinciri yalnız karşılaması olan talepte, demand başlangıcıyla", async () => {
     const { user, sent } = await openScreen();
     await user.click(tab("Sipariş"));
     const row = await screen.findByText("SO-1027");
@@ -164,7 +164,7 @@ describe("Talep karşılama", () => {
     expect([...sent].reverse().find((s) => s.url.startsWith("/api/plan-flow"))!.body).toMatchObject({ start: { kind: "demand", id: 71 }, depth: 1 });
   });
 
-  it("Tahmin: taban süzgeci Tahmin, kendi kapsamında; Müşteri'den Detayı göster: Siparişler · Tahminler müşteri süzgeciyle", async () => {
+  it("Tahmin: taban filtresi Tahmin, kendi kapsamında; Müşteri'den Detayı göster: Siparişler · Tahminler müşteri filtresiyle", async () => {
     const { user, sent } = await openScreen();
     await user.click(tab("Tahmin"));
     await waitFor(() => expect(lastQuery(sent, PD)!.body.filters).toEqual([{ field: "DemandType", op: "in", values: ["Tahmin"] }]));

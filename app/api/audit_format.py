@@ -71,6 +71,13 @@ FIELD_LABELS = {
     "ManualOverrides": "Manuel",
     # Veri kalitesi: yok say (K-174)
     "warnings": "Uyarılar", "count": "Uyarı sayısı",
+    # Hesaplanan alan (K-221)
+    "TableName": "Tablo", "Formula": "Formül", "ResultKind": "Sonuç türü", "Decimals": "Ondalık", "IsPercent": "Yüzde",
+    "DefaultAggregate": "Ara toplam yöntemi", "WeightField": "Ağırlık alanı", "FieldName": "Alan",
+    # Sekme yönetimi (K-223)
+    "screen": "Ekran", "tabs_added": "Eklenen sekmeler", "tabs_deleted": "Silinen sekmeler", "tabs_changed": "Değişen sekmeler",
+    # Pano (K-224)
+    "dashboard_tab": "Pano sekmesi", "parts_before": "Önceki parça sayısı", "dashboard_parts": "Parçalar", "dashboard_filters": "Ortak filtre alanları",
 }
 
 # Kodlu değerler; anahtara göre. Burada olmayan değer (ad, adres, serbest metin) olduğu gibi görünür.

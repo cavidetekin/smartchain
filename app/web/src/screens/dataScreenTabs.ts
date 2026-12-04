@@ -69,7 +69,7 @@ export function relationSlug(label: string): string {
   return label.toLocaleLowerCase("tr").replace(/[çğıöşüâîû]/g, (ch) => map[ch]).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-/** Ekranın adres sorgusu: sekme, çok tablolu sekmede tablo, açık kart (K-171), yalnız bir kaydı gösteren süzgeç (`yalniz`, K-174). */
+/** Ekranın adres sorgusu: sekme, çok tablolu sekmede tablo, açık kart (K-171), yalnız bir kaydı gösteren filtre (`yalniz`, K-174). */
 export function screenQuery(tab: TabDef, table: TableDef, card: { id: string; tab: CardTab } | null, only: string | null = null): string {
   return new URLSearchParams({
     sekme: tab.key, ...(tab.tables.length > 1 ? { tablo: table.slug } : {}),

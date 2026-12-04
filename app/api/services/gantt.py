@@ -2,7 +2,7 @@
 
 - **Kutu ucu** `POST /api/<kutu kaynağı>/gantt`: bir kutu kaynağının (liste) satırları, senaryonun plan dönemlerine oturtulmuş kutular olarak. Kutu
   kaynakları ve bağ alanları otomatiktir (`lists/gantt.py`, `links`): istek satır listesini söyler, bağ alanını sunucu bilir. Kaynak listenin sorgu
-  kurucusu kullanılır: süzgeç, ilişkili alanlar, satır kapsamı ve (plan listesinde) plan hesabının veri versiyonu liste sorgusuyla aynıdır. Dönem
+  kurucusu kullanılır: filtre, ilişkili alanlar, satır kapsamı ve (plan listesinde) plan hesabının veri versiyonu liste sorgusuyla aynıdır. Dönem
   atamasını sunucu yapar: Başlangıç'ın düştüğü dönemden Bitiş'in düştüğü döneme kadar (Bitiş boşsa ya da öncesindeyse tek dönem); plan
   başlangıcından önceki tarih ilk döneme oturur, ufuktan sonra başlayan kutu dönmez (sayısı `outside`'da), ufkun dışına taşan kutu ufkun sonuna kadar.
 - **Pegging bağları** `POST /api/<satır listesi>/gantt/related`: seçilen kaydın pegging ile doğrudan bağlı olduğu kayıtlar (Pegging tablosundan).
@@ -80,13 +80,14 @@ def _lists() -> dict[str, ListDefinition]:
 
 def _validation_builder(session: Session, defn: ListDefinition, *definitions) -> Builder:
     """Yalnız alan ve koşul doğrulaması için (veri okunmaz): definitions'ta geçen ilişkili alanlar tanınır (görünüm listesindeki gibi sınırsız)."""
-    related = list(dict.fromkeys(f for d in definitions for f in relations.scan(d))) if defn.related_table else []
-    return Builder(defn, repo.read_labels(session, defn.table_name), version=0, today=date.today(), related=related,
-                   labels_of=lists.labels_of(session), related_limit=False)
+    calc_extra, calc_related = lists.calc_args(session, defn, everything=True)  # hesaplanan alanlar tanınır (K-221)
+    related = list(dict.fromkeys([*(f for d in definitions for f in relations.scan(d)), *calc_related])) if defn.related_table else []
+    return Builder(defn, lists.list_labels(session, defn), version=0, today=date.today(), related=related,
+                   labels_of=lists.labels_of(session), related_limit=False, **calc_extra)
 
 
 def rows(session: Session | None, defn: ListDefinition, req: GanttRowsRequest, role: str | None = None, user_id: int | None = None) -> dict:
-    """Gantt'ın satırları (`POST /api/<satır listesi>/gantt/rows`): tablonun süzgeci ve sıralamasıyla, tek istekte (en çok MAX_ROWS)."""
+    """Gantt'ın satırları (`POST /api/<satır listesi>/gantt/rows`): tablonun filtresi ve sıralamasıyla, tek istekte (en çok MAX_ROWS)."""
     def work():
         b = lists._builder(session, defn, role, user_id, req)
         q = (sa.select(*b.select_columns(req.fields or None)).where(b.base_clause(), *b.where(req.filters))

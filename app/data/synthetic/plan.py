@@ -1,7 +1,7 @@
 """Plan fikstürü (K-205, geliştirme 8.0): sentetik veri için basit kuralla üretilmiş, dondurulmuş üç plan.
 
 Ürünün planlama mantığına girmez; amaç doğru plan değil, tutarlı ve dolu bir plan. Kural bilerek basittir: talepten geriye, ağacı patlatarak,
-kapasite sınırı olmadan; optimizasyon yok. 12 durum plan parametresinde açıkça listelenir (`PLANS`).
+kapasite sınırı olmadan; optimizasyon yok. 13 durum plan parametresinde açıkça listelenir (`PLANS`).
 
 Üretim (`generate`): bellekte `dataset.generate(on)`; veritabanı okunmaz. Zaman sentetik verinin haftalarıyla (hafta 1 = üretim gününün Pazartesi'si)
 tutulur; kayıtlar kodla (iş anahtarı) tutulur, Id ve tarih tutulmaz. Böylece dosya üretim gününden bağımsızdır (`plan_fixture.json`, repoda).
@@ -13,7 +13,7 @@ hareketler ve yükler ürünün türetmesiyle (`app.planning.derive`) kurulur, p
 Ön koşul (K-209): fikstür haftalarla kurulduğu için senaryonun plan ekseni fikstürün haftalarını (`dataset.HORIZON_WEEKS`) haftalık dönemlerle
 kapsamalıdır; kapsamıyorsa `plan`, `load` ve `reset` hiçbir şey silmeden durur (`check_horizon`). Kullanıcının ufuk ayarına dokunulmaz (K-175).
 
-Komutlar: `python -m app.data.synthetic plan` (yükler) · `plan --regenerate` (yalnız dosyayı yazar) · `plan --summary` (özet ve 12 durumun kanıtı).
+Komutlar: `python -m app.data.synthetic plan` (yükler) · `plan --regenerate` (yalnız dosyayı yazar) · `plan --summary` (özet ve 13 durumun kanıtı).
 """
 import copy
 import json
@@ -29,7 +29,7 @@ from . import dataset as d
 FIXTURE = Path(__file__).with_name("plan_fixture.json")
 SOLVER = "Fikstür"          # fikstür plan hesapları bununla tanınır (PlanRun.Solver)
 ENGINE = "Kısıtsız MRP"
-FIRST_OVERTIME_WEEK = 2     # ilk hafta kısa dönem olabilir: ek mesai yazılmaz
+FIRST_OVERTIME_WEEK = 2     # planın ilk dönemi (bugünün haftası) kısa olabilir: ek mesai ondan sonraki haftadan başlar
 PRODUCTION, PURCHASE = "Üretim", "Satın alma"
 PLAN_SRC, ORDER_SRC = "Plan", "Sipariş"
 EPS = 1e-6
@@ -43,7 +43,7 @@ class PlanSpec:
     night: int = 0                              # gece kayması (gün): 0 bugün, -1 dün
     use_overtime: bool = True
     overtime: dict = field(default_factory=dict)  # kaynak grubu → günlük ek mesai limiti (senaryonun farkı); boşsa Baz girişleri
-    late: dict = field(default_factory=dict)    # sipariş no → ((pay, kaç hafta geç), …)
+    late: dict = field(default_factory=dict)    # sipariş no → ((pay, kaç hafta geç; eksi: erken), …)
     unmet: tuple = ()                           # karşılanmayan siparişler
     fixed: tuple = ()                           # malzeme kodu: ilk üretim planı kaydı sabitlenir
     manual: dict = field(default_factory=dict)  # malzeme kodu → (miktar çarpanı, kaç hafta öne): ilk üretim planı kaydı elle değiştirilir
@@ -54,9 +54,12 @@ class PlanSpec:
 
 
 ISL5_LATE = {"SO-1012": ((0.5, 0), (0.5, 1)), "SO-1014": ((0.5, 0), (0.5, 1))}
+# Durum 13 (8.4A): talebi olmayan dönemde erken karşılama. MAM-003'ün vade haftasından önceki haftada talebi yok; sipariş bir hafta erken karşılanır
+# (Talep karşılama haritasında yeşil kutunun ikinci hâli, K-216 madde 4).
+EARLY_ORDER = "SO-1013"
 PLANS = (
     PlanSpec("Baz · güncel", "Baz",
-             late={d.LATE_ORDER: ((0.6, 0), (0.4, 1)), **ISL5_LATE}, unmet=(d.IMPOSSIBLE_ORDER,),
+             late={d.LATE_ORDER: ((0.6, 0), (0.4, 1)), **ISL5_LATE, EARLY_ORDER: ((1.0, -1),)}, unmet=(d.IMPOSSIBLE_ORDER,),
              fixed=("ALT-001",), manual={"ALT-002": (1.2, 1)}, alternative={d.ALTERNATIVE_PARENT: "V2"}, split={"WO-5012": (0.5, 0.5)}),
     PlanSpec("Baz · önceki gece", "Baz", night=-1,
              late={d.LATE_ORDER: ((0.6, 0), (0.4, 1)), **ISL5_LATE}, unmet=(d.IMPOSSIBLE_ORDER,),
@@ -257,8 +260,12 @@ class _Need:
 
 
 class _Generator:
-    def __init__(self, ds: d.Dataset, spec: PlanSpec):
+    def __init__(self, ds: d.Dataset, spec: PlanSpec, today: date | None = None):
+        """today: yükleme günü. Planın ilk dönemi bugünden başlar (kısa olabilir); bugünün haftasından önceki haftalar yüklemede o döneme düşer
+        (`_Resolver.period`). Ek mesai bu dönemlere göre hesaplanır: verinin üretim günüyle yükleme günü farklı haftalardaysa da tutarlı."""
         self.ds, self.spec, self.w = ds, spec, _World(ds)
+        self.current = max(1, ds.week_of(today)) if today else 1   # planın ilk döneminin haftası
+        self.today = max(today, ds.start) if today else ds.start
         self.rules = allocation_rules(self.w)
         self.keys_of = defaultdict(set)
         for m, lvl, k in self.rules:
@@ -560,14 +567,14 @@ class _Generator:
                 base = float(rec["_v"].get("BaseQuantity") or 1)
                 for r in w.route.get(rec["RouteCode"], []):
                     if not r.get("IsLotBasedUsage") and r.get("ResourceGroupId") and (r.get("Consumption") or 0) > 0:
-                        load[(r["ResourceGroupId"], rec["week"])] += rec["Quantity"] * float(r["Consumption"]) / base
+                        load[(r["ResourceGroupId"], max(rec["week"], self.current))] += rec["Quantity"] * float(r["Consumption"]) / base
             elif rec["Source"] == ORDER_SRC:
                 for o in ds.rows("WorkOrderOperation"):
                     if o["WorkOrderId"] == rec["_wo"] and not o.get("IsCompleted") and o.get("IsActive", True) and not o.get("IsLotBasedUsage"):
                         rem = o.get("RemainingConsumption")
                         rem = float(rem) if rem is not None else float(o.get("PlannedConsumption") or 0) - float(o.get("ConfirmedConsumption") or 0)
                         if rem > 0 and o.get("ResourceGroupId"):
-                            load[(o["ResourceGroupId"], rec["week"])] += rem * rec["_share"]
+                            load[(o["ResourceGroupId"], max(rec["week"], self.current))] += rem * rec["_share"]
         params = copy.copy(ds.params)
         if self.spec.overtime:
             rows = []
@@ -582,7 +589,7 @@ class _Generator:
             params["OvertimeLimit"] = rows
         view = copy.copy(ds)
         view.params = params
-        days = cap_ref.daily(view, ds.start, ds.start + timedelta(days=7 * d.HORIZON_WEEKS - 1))
+        days = cap_ref.daily(view, self.today, ds.start + timedelta(days=7 * d.HORIZON_WEEKS - 1))   # ilk dönem bugünden başlar
         cap: dict[tuple[int, int], list[float]] = defaultdict(lambda: [0.0, 0.0])
         for (g, _r, day), v in days.items():
             c = cap[(g, ds.week_of(day))]
@@ -592,7 +599,7 @@ class _Generator:
         for (g, wk), q in sorted(load.items(), key=lambda x: (x[0][1], w.group[x[0][0]]["Code"])):
             available, limit = cap.get((g, wk), (0.0, 0.0))
             over = q - available
-            if wk >= FIRST_OVERTIME_WEEK and over > EPS and limit > EPS:
+            if wk >= self.current + FIRST_OVERTIME_WEEK - 1 and over > EPS and limit > EPS:
                 out.append({"group": w.group[g]["Code"], "week": wk, "Overtime": math.floor(min(over, limit) * 100) / 100, "CapacityUnit": w.group[g]["CapacityUnit"]})
         return out
 
@@ -610,27 +617,32 @@ class _Generator:
                 "overtime": overtime, "transfers": self.transfers, "pegging": pegging}
 
 
-def generate(on: date | None = None) -> dict:
-    """Üç planın fikstürü (bellekte)."""
+def generate(on: date | None = None, today: date | None = None) -> dict:
+    """Üç planın fikstürü (bellekte). today: yükleme günü (boşsa üretim günü; dosya böyle üretilir)."""
     ds = d.generate(on)
     return {"_note": "Plan fikstürü (K-205, geliştirme 8.0). Üretilmiş dosya: python -m app.data.synthetic plan --regenerate. Kayıtlar iş anahtarıyla, zaman "
                      "sentetik verinin haftasıyla (1 = üretim gününün haftası) tutulur; yükleyici güncel veri versiyonuna ve senaryonun dönemlerine çevirir.",
-            "seed": ds.seed, "generated_on": ds.generated_on.isoformat(), "plans": [_Generator(ds, spec).run() for spec in PLANS]}
+            "seed": ds.seed, "generated_on": ds.generated_on.isoformat(), "plans": [_Generator(ds, spec, today).run() for spec in PLANS]}
 
 
-_GENERATED: dict[date, dict] = {}
+_GENERATED: dict[tuple[date, date], dict] = {}
 
 
-def fixture_for(on: date) -> dict:
-    """Verinin üretim gününe ait fikstür: dosya o güne aitse dosya, değilse aynı betik o gün için bellekte üretir. Sentetik verinin bazı tarihleri
-    (tahmin dönemleri, iş günüyle hesaplanan teslimler) üretim gününe göre hafta değiştirir; başka günün planı bakiyeyi bozabilir."""
-    if FIXTURE.exists():
+def fixture_for(on: date, today: date | None = None) -> dict:
+    """Verinin üretim gününe ve yükleme gününün haftasına ait fikstür: dosya üretim günü için (yükleme aynı haftada) üretilmiştir; o güne ve haftaya
+    aitse dosya, değilse aynı betik bellekte üretir. Sentetik verinin bazı tarihleri (tahmin dönemleri, iş günüyle hesaplanan teslimler) üretim gününe
+    göre hafta değiştirir; başka günün planı bakiyeyi bozabilir. Yükleme sonraki bir haftadaysa planın ilk dönemi bugünden başlar ve ek mesai buna
+    göre yeniden hesaplanır (aynı haftanın içinde ek mesai değişmez: ilk dönemde ek mesai yazılmaz)."""
+    today = today or on
+    week = d.monday(max(today, on))
+    if FIXTURE.exists() and week == d.monday(on):
         fx = read()
         if fx.get("generated_on") == on.isoformat():
             return fx
-    if on not in _GENERATED:
-        _GENERATED[on] = generate(on)
-    return _GENERATED[on]
+    key = (on, week)
+    if key not in _GENERATED:
+        _GENERATED[key] = generate(on, today if week != d.monday(on) else None)
+    return _GENERATED[key]
 
 
 def write(path: Path = FIXTURE) -> dict:
@@ -911,7 +923,7 @@ def load_plans(session, today: date | None = None, fixture: dict | None = None, 
     today = today or date.today()
     version = synthetic_version(session)
     on = on or data_day(session, version)
-    fixture = fixture or fixture_for(on)
+    fixture = fixture or fixture_for(on, today)
     check_horizon(session, on, today, tuple(dict.fromkeys(p["scenario"] for p in fixture["plans"])))   # K-209: silmeden önce
     delete_runs(session.connection(), fixture_runs(session))
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -949,7 +961,7 @@ def _table(rows: list, head: list[str]) -> list[str]:
 
 
 def summary(session, today: date | None = None) -> str:
-    """Yüklü fikstür planlarının özeti: plan başına satır sayıları, Baz · güncel'de 12 durumun kanıt satırları, öteki planların farkları, denetimler."""
+    """Yüklü fikstür planlarının özeti: plan başına satır sayıları, Baz · güncel'de 13 durumun kanıt satırları, öteki planların farkları, denetimler."""
     import sqlalchemy as sa
     from app.planning import capacity_view, checks
     today = today or date.today()
@@ -1030,6 +1042,9 @@ def summary(session, today: date | None = None) -> str:
     section("12 · Plana dahil olmayan talep (Teklif)", q(
         "SELECT d.OrderNo, d.DemandType, d.DemandQuantity, d.IsIncluded, d.FulfilledQuantity FROM planning.PlannedDemand d WHERE d.PlanRunId = :r AND d.IsIncluded = 0"),
         ["Sipariş", "Tür", "Talep", "Plana dahil", "Karşılanan"])
+    section("13 · Talebi olmayan dönemde erken karşılama (SO-1013)", q(
+        "SELECT f.OrderNo, f.PeriodStart, d.DuePeriodStart, f.Quantity, f.IsTardy FROM planning.DemandFulfillment f JOIN planning.PlannedDemand d "
+        "ON d.Id = f.PlannedDemandId WHERE f.PlanRunId = :r AND f.OrderNo = N'SO-1013'"), ["Sipariş", "Karşılama dönemi", "Vade dönemi", "Miktar", "Geç"])
     metrics_rows = []
     for rid, (name, _) in named.items():
         m = dict(session.execute(sa.text("SELECT MetricCode, Value FROM planning.PlanMetric WHERE PlanRunId = :r"), {"r": rid}).all())

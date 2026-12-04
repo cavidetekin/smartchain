@@ -125,6 +125,7 @@ def write_pivot_workbook(target: "str | BinaryIO", model: dict, info: list[tuple
         return cache[key]
 
     values, on_rows = model["values"], model["values_on"] == "rows"
+    bold_rows, bold_values = bool(model.get("bold", {}).get("rows")), bool(model.get("bold", {}).get("values"))   # başlıklar kalın (K-220)
     R, V = len(model["row_labels"]), len(values)
     left_cols = R + (1 if on_rows else 0)
     span = 1 if on_rows else V
@@ -174,13 +175,16 @@ def write_pivot_workbook(target: "str | BinaryIO", model: dict, info: list[tuple
                 if sub:
                     continue
                 height = (row.get("spans") or [1] * R)[j] * lines   # satır alanı hücresi grubu boyunca birleşir, değer üstte (K-186)
+                hf = (row.get("header") or [None] * R)[j]           # satır başlığı kuralı (K-220)
+                style = fmt(bold=row["total"] or bold_rows or bool(hf and hf.bold), fill=hf.fill if hf else None, color=hf.color if hf else None,
+                            top=height > 1, over=over)
                 if height > 1:
-                    ws.merge_range(y, j, y + height - 1, j, label, fmt(bold=row["total"], top=True, over=over))
-                elif label or over:
-                    ws.write_string(y, j, label, fmt(bold=row["total"], over=over))
+                    ws.merge_range(y, j, y + height - 1, j, label, style)
+                elif label or over or hf:
+                    ws.write_string(y, j, label, style)
             own = values[sub].get("format") if on_rows else None   # değerin satır biçimi (K-186)
             if on_rows:
-                ws.write_string(y, R, values[sub]["name"], fmt(bold=row["total"] or bool(own and own.bold), fill=own.fill if own else None,
+                ws.write_string(y, R, values[sub]["name"], fmt(bold=row["total"] or bold_values or bool(own and own.bold), fill=own.fill if own else None,
                                                              color=own.color if own else None, over=over))
             for s, col in enumerate(model["columns"]):
                 for k in ([sub] if on_rows else range(V)):

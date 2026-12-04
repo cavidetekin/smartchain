@@ -1,6 +1,7 @@
 // Alan paneli (U-6): listenin bütün alanları aramalı onay kutusu listesinde; kapalı alanlar buradan geri açılır.
 // Altında "İlişkili alanlar" (K-182): satırın bağlı olduğu kayıtlar başlık olarak; başlık açılınca o kaydın alanları yüklenir.
-import { ChevronDown, ChevronRight } from "lucide-react";
+// En altta "+ Hesaplanan alan" (K-221): yalnız fonksiyon 106 yazma yetkisinde (Admin, System owner).
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { type Ref, useEffect, useState } from "react";
 
 import { fold } from "../format";
@@ -14,7 +15,8 @@ const LABEL_SEP = " · ";
 
 type Loaded = Record<string, RelatedCatalog | "loading" | "error">;
 
-export function FieldPanel({ ref, columns, visibility, onToggle, onReset, relations = [], order = [], loadRelated, onToggleRelated, pick, allowed, label }: {
+export function FieldPanel({ ref, columns, visibility, onToggle, onReset, relations = [], order = [], loadRelated, onToggleRelated, pick, allowed, label,
+                             onAddCalculated }: {
   ref?: Ref<HTMLDivElement>;
   /** Tablonun kendi alanları. */
   columns: ListColumn[];
@@ -33,6 +35,8 @@ export function FieldPanel({ ref, columns, visibility, onToggle, onReset, relati
   allowed?(column: ListColumn): boolean;
   /** Seçici kipinde grubun adı. */
   label?: string;
+  /** "+ Hesaplanan alan" (K-221); verilmezse düğme yok (yetki ya da liste hesaplanan alan almıyor). */
+  onAddCalculated?(): void;
 }) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -148,6 +152,9 @@ export function FieldPanel({ ref, columns, visibility, onToggle, onReset, relati
         )}
       </div>
       <div className="sc-table-pop-actions">
+        {onAddCalculated && (
+          <button type="button" className="sc-chart-add" onClick={onAddCalculated}><Plus aria-hidden="true" />{tr.calcField.add}</button>
+        )}
         <Button size="sm" variant="ghost" onClick={onReset}>{T.resetFields}</Button>
       </div>
     </div>

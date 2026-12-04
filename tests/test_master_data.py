@@ -83,7 +83,7 @@ def test_standard_view_shows_all_transferred_fields():
         if name == "master-allocation-rule":   # K-199: seviye ve anahtar tablonun kendisidir (açık); manuel değer girilemez (kolon kapalı)
             expected = {"UpdatedAt", "ManualState"}
         assert hidden == expected & set(c), name
-        assert all(x.get("standard_filter") is None for x in c.values())  # süzgeç yok (K-169)
+        assert all(x.get("standard_filter") is None for x in c.values())  # filtre yok (K-169)
     assert cols("master-location")["IsActive"]["default_visible"]  # versiyonsuz: pasif lokasyon kalır (K-153)
     for name in ("transaction-stock", "transaction-work-order", "transaction-purchase-order"):
         c = cols(name)

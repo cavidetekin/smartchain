@@ -1,6 +1,6 @@
 """Veri kalitesi listeleri (ekran 05, fonksiyon 20; K-174): uyarılar ve detay kartının Talep zinciri, liste sözleşmesiyle. Sürümsüz.
 
-Uyarılar: sekmeler `Importance` ve `State` süzgeciyle (yalnız süzmede). Kolonlar Durum, Tablo, Kayıt, Mesaj, Tespit tarihi; gizli Kontrol (kural
+Uyarılar: sekmeler `Importance` ve `State` filtresiyle (yalnız süzmede). Kolonlar Durum, Tablo, Kayıt, Mesaj, Tespit tarihi; gizli Kontrol (kural
 ya da Smartchain kontrolünün adı, gruplamak için) ve Gerekçe. Yok sayılan sekmesi ayrı liste (`data-quality-ignored`): aynı kaynak, Standart
 görünümünde Gerekçe açık; görünümleri sekmeye özgü. Sıralama Durum (Yeni önce), sonra Tespit tarihi. Satırda Kayda git hedefi (`TargetList`: Ana
 veri ya da İşlem verisi listesi, `RecordKey`) ve Kural oluştur'un hedef alanı (`FixField`).

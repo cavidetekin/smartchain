@@ -595,11 +595,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "MAM-003",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -2026,11 +2026,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "ALT-007",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -2070,11 +2070,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "ALT-008",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -2114,11 +2114,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "ALT-009",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -6356,11 +6356,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-017",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -6400,11 +6400,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-018",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": true,
@@ -6444,11 +6444,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-019",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": true,
@@ -6488,11 +6488,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-020",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -6532,11 +6532,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-021",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": true,
@@ -6576,11 +6576,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-022",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -6620,11 +6620,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-023",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -6664,11 +6664,11 @@
      "SupplyType": "Üretim",
      "Source": "Plan",
      "material": "PRC-024",
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0,
      "RoundedQuantity": 18.0,
      "ProposedQuantity": 18.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": true,
@@ -12600,11 +12600,11 @@
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "SAT-007",
-     "week": 4,
+     "week": 3,
      "Quantity": 8.0,
      "RoundedQuantity": 50.0,
      "ProposedQuantity": 8.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -13553,9 +13553,9 @@
      "Source": "Plan",
      "material": "SAT-017",
      "week": 3,
-     "Quantity": 71.0,
-     "RoundedQuantity": 71.0,
-     "ProposedQuantity": 71.0,
+     "Quantity": 215.0,
+     "RoundedQuantity": 215.0,
+     "ProposedQuantity": 215.0,
      "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
@@ -13575,9 +13575,9 @@
      "Source": "Plan",
      "material": "SAT-017",
      "week": 4,
-     "Quantity": 201.0,
-     "RoundedQuantity": 201.0,
-     "ProposedQuantity": 201.0,
+     "Quantity": 57.0,
+     "RoundedQuantity": 57.0,
+     "ProposedQuantity": 57.0,
      "proposed_week": 4,
      "IsManual": false,
      "IsFixed": false,
@@ -15907,9 +15907,9 @@
      "Source": "Plan",
      "material": "HAM-017",
      "week": 3,
-     "Quantity": 260.8,
-     "RoundedQuantity": 260.8,
-     "ProposedQuantity": 260.8,
+     "Quantity": 403.0,
+     "RoundedQuantity": 403.0,
+     "ProposedQuantity": 403.0,
      "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
@@ -15929,9 +15929,9 @@
      "Source": "Plan",
      "material": "HAM-017",
      "week": 4,
-     "Quantity": 311.6,
-     "RoundedQuantity": 311.6,
-     "ProposedQuantity": 311.6,
+     "Quantity": 169.4,
+     "RoundedQuantity": 169.4,
+     "ProposedQuantity": 169.4,
      "proposed_week": 4,
      "IsManual": false,
      "IsFixed": false,
@@ -16258,11 +16258,11 @@
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-021",
-     "week": 4,
+     "week": 3,
      "Quantity": 127.8,
      "RoundedQuantity": 127.8,
      "ProposedQuantity": 127.8,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -16545,9 +16545,9 @@
      "Source": "Plan",
      "material": "HAM-023",
      "week": 3,
-     "Quantity": 266.85,
-     "RoundedQuantity": 266.85,
-     "ProposedQuantity": 266.85,
+     "Quantity": 434.25,
+     "RoundedQuantity": 434.25,
+     "ProposedQuantity": 434.25,
      "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
@@ -16567,9 +16567,9 @@
      "Source": "Plan",
      "material": "HAM-023",
      "week": 4,
-     "Quantity": 261.75,
-     "RoundedQuantity": 261.75,
-     "ProposedQuantity": 261.75,
+     "Quantity": 94.35,
+     "RoundedQuantity": 94.35,
+     "ProposedQuantity": 94.35,
      "proposed_week": 4,
      "IsManual": false,
      "IsFixed": false,
@@ -17116,11 +17116,11 @@
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-030",
-     "week": 4,
+     "week": 3,
      "Quantity": 95.4,
      "RoundedQuantity": 95.4,
      "ProposedQuantity": 95.4,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -17424,11 +17424,11 @@
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-036",
-     "week": 4,
+     "week": 3,
      "Quantity": 36.0,
      "RoundedQuantity": 36.0,
      "ProposedQuantity": 36.0,
-     "proposed_week": 4,
+     "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
      "IsSubcontract": false,
@@ -17623,9 +17623,9 @@
      "Source": "Plan",
      "material": "HAM-039",
      "week": 3,
-     "Quantity": 39.0,
-     "RoundedQuantity": 39.0,
-     "ProposedQuantity": 39.0,
+     "Quantity": 235.2,
+     "RoundedQuantity": 235.2,
+     "ProposedQuantity": 235.2,
      "proposed_week": 3,
      "IsManual": false,
      "IsFixed": false,
@@ -17644,32 +17644,10 @@
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-039",
-     "week": 4,
-     "Quantity": 157.9,
-     "RoundedQuantity": 157.9,
-     "ProposedQuantity": 157.9,
-     "proposed_week": 4,
-     "IsManual": false,
-     "IsFixed": false,
-     "IsSubcontract": false,
-     "alloc": null,
-     "work_order": null,
-     "version": null,
-     "version_material": null,
-     "BOMCode": null,
-     "RouteCode": null,
-     "supplier": "TED-02",
-     "lead_days": 10
-    },
-    {
-     "ref": "S845",
-     "SupplyType": "Satın alma",
-     "Source": "Plan",
-     "material": "HAM-039",
      "week": 5,
-     "Quantity": 259.4,
-     "RoundedQuantity": 259.4,
-     "ProposedQuantity": 259.4,
+     "Quantity": 221.1,
+     "RoundedQuantity": 221.1,
+     "ProposedQuantity": 221.1,
      "proposed_week": 5,
      "IsManual": false,
      "IsFixed": false,
@@ -17684,7 +17662,7 @@
      "lead_days": 10
     },
     {
-     "ref": "S846",
+     "ref": "S845",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-039",
@@ -17706,7 +17684,7 @@
      "lead_days": 10
     },
     {
-     "ref": "S847",
+     "ref": "S846",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-039",
@@ -17728,7 +17706,7 @@
      "lead_days": 10
     },
     {
-     "ref": "S848",
+     "ref": "S847",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-039",
@@ -17750,7 +17728,7 @@
      "lead_days": 10
     },
     {
-     "ref": "S849",
+     "ref": "S848",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-039",
@@ -17772,7 +17750,7 @@
      "lead_days": 10
     },
     {
-     "ref": "S850",
+     "ref": "S849",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17794,7 +17772,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S851",
+     "ref": "S850",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17816,7 +17794,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S852",
+     "ref": "S851",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17838,7 +17816,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S853",
+     "ref": "S852",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17860,7 +17838,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S854",
+     "ref": "S853",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17882,7 +17860,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S855",
+     "ref": "S854",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17904,7 +17882,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S856",
+     "ref": "S855",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17926,7 +17904,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S857",
+     "ref": "S856",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17948,7 +17926,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S858",
+     "ref": "S857",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -17970,7 +17948,7 @@
      "lead_days": 14
     },
     {
-     "ref": "S859",
+     "ref": "S858",
      "SupplyType": "Satın alma",
      "Source": "Plan",
      "material": "HAM-040",
@@ -18116,7 +18094,7 @@
       "SalesOrderLine",
       "ORM-01|SO-1013|1|0"
      ],
-     "week": 4,
+     "week": 3,
      "Quantity": 18.0
     },
     {
@@ -18432,12 +18410,6 @@
     },
     {
      "group": "ISL5",
-     "week": 4,
-     "Overtime": 5.0,
-     "CapacityUnit": "SAAT"
-    },
-    {
-     "group": "ISL5",
      "week": 5,
      "Overtime": 5.0,
      "CapacityUnit": "SAAT"
@@ -18471,7 +18443,7 @@
      "week": 3,
      "level": "Müşteri",
      "key": "MUS-A",
-     "Quantity": 51.0,
+     "Quantity": 123.0,
      "Uom": "ADET"
     },
     {
@@ -18479,7 +18451,7 @@
      "week": 4,
      "level": "Müşteri",
      "key": "MUS-A",
-     "Quantity": 143.0,
+     "Quantity": 71.0,
      "Uom": "ADET"
     },
     {
@@ -33077,24 +33049,6 @@
     {
      "ref": "G817",
      "supply": {
-      "type": "Satın alma siparişi",
-      "po": "ORM-01|PO-2072|1"
-     },
-     "demand": {
-      "type": "Üretim planı",
-      "supply": "S73",
-      "material": "SAT-009"
-     },
-     "parent": "G13",
-     "root": "ORM-01|SO-1013|1|0",
-     "Quantity": 60.0,
-     "Level": 1,
-     "consuming": "MAM-003",
-     "IsFromGeneral": false
-    },
-    {
-     "ref": "G818",
-     "supply": {
       "type": "Stok",
       "stock": "ORM-01|SAT-009|ANA||Serbest||||"
      },
@@ -33105,13 +33059,13 @@
      },
      "parent": "G13",
      "root": "ORM-01|SO-1013|1|0",
-     "Quantity": 12.0,
+     "Quantity": 72.0,
      "Level": 1,
      "consuming": "MAM-003",
      "IsFromGeneral": true
     },
     {
-     "ref": "G819",
+     "ref": "G818",
      "supply": {
       "type": "Stok",
       "stock": "ORM-01|SAT-009|ANA||Serbest||||"
@@ -33129,6 +33083,24 @@
      "IsFromGeneral": true
     },
     {
+     "ref": "G819",
+     "supply": {
+      "type": "Satın alma siparişi",
+      "po": "ORM-01|PO-2072|1"
+     },
+     "demand": {
+      "type": "Üretim planı",
+      "supply": "S85",
+      "material": "SAT-009"
+     },
+     "parent": "G27",
+     "root": "ORM-01|SO-1002|1|0",
+     "Quantity": 60.0,
+     "Level": 1,
+     "consuming": "MAM-006",
+     "IsFromGeneral": false
+    },
+    {
      "ref": "G820",
      "supply": {
       "type": "Stok",
@@ -33141,7 +33113,7 @@
      },
      "parent": "G27",
      "root": "ORM-01|SO-1002|1|0",
-     "Quantity": 80.0,
+     "Quantity": 20.0,
      "Level": 1,
      "consuming": "MAM-006",
      "IsFromGeneral": true
@@ -34950,7 +34922,7 @@
      "ref": "G921",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S659"
+      "supply": "S658"
      },
      "demand": {
       "type": "Üretim planı",
@@ -40872,7 +40844,7 @@
      "ref": "G1250",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S766"
+      "supply": "S765"
      },
      "demand": {
       "type": "Üretim planı",
@@ -42078,7 +42050,7 @@
      "ref": "G1317",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S795"
+      "supply": "S794"
      },
      "demand": {
       "type": "Üretim planı",
@@ -44993,8 +44965,8 @@
     {
      "ref": "G1479",
      "supply": {
-      "type": "Satın alma siparişi",
-      "po": "ORM-01|PO-2008|1"
+      "type": "Satın alma planı",
+      "supply": "S843"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45003,7 +44975,7 @@
      },
      "parent": "G378",
      "root": "ORM-01|SO-1013|1|0",
-     "Quantity": 50.0,
+     "Quantity": 196.2,
      "Level": 3,
      "consuming": "PRC-017",
      "IsFromGeneral": false
@@ -45011,26 +44983,8 @@
     {
      "ref": "G1480",
      "supply": {
-      "type": "Satın alma planı",
-      "supply": "S844"
-     },
-     "demand": {
-      "type": "Üretim planı",
-      "supply": "S332",
-      "material": "HAM-039"
-     },
-     "parent": "G378",
-     "root": "ORM-01|SO-1013|1|0",
-     "Quantity": 146.2,
-     "Level": 3,
-     "consuming": "PRC-017",
-     "IsFromGeneral": false
-    },
-    {
-     "ref": "G1481",
-     "supply": {
-      "type": "Satın alma planı",
-      "supply": "S845"
+      "type": "Satın alma siparişi",
+      "po": "ORM-01|PO-2008|1"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45039,7 +44993,25 @@
      },
      "parent": "G379",
      "root": "ORM-01|SO-1016|1|0",
-     "Quantity": 185.3,
+     "Quantity": 38.3,
+     "Level": 3,
+     "consuming": "PRC-017",
+     "IsFromGeneral": false
+    },
+    {
+     "ref": "G1481",
+     "supply": {
+      "type": "Satın alma planı",
+      "supply": "S844"
+     },
+     "demand": {
+      "type": "Üretim planı",
+      "supply": "S333",
+      "material": "HAM-039"
+     },
+     "parent": "G379",
+     "root": "ORM-01|SO-1016|1|0",
+     "Quantity": 147.0,
      "Level": 3,
      "consuming": "PRC-017",
      "IsFromGeneral": false
@@ -45065,8 +45037,8 @@
     {
      "ref": "G1483",
      "supply": {
-      "type": "Satın alma planı",
-      "supply": "S844"
+      "type": "Satın alma siparişi",
+      "po": "ORM-01|PO-2008|1"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45084,7 +45056,7 @@
      "ref": "G1484",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S845"
+      "supply": "S844"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45102,7 +45074,7 @@
      "ref": "G1485",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S845"
+      "supply": "S844"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45120,7 +45092,7 @@
      "ref": "G1486",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S845"
+      "supply": "S844"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45138,7 +45110,7 @@
      "ref": "G1487",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S846"
+      "supply": "S845"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45156,7 +45128,7 @@
      "ref": "G1488",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S846"
+      "supply": "S845"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45174,7 +45146,7 @@
      "ref": "G1489",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S847"
+      "supply": "S846"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45192,7 +45164,7 @@
      "ref": "G1490",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S848"
+      "supply": "S847"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45210,7 +45182,7 @@
      "ref": "G1491",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S849"
+      "supply": "S848"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45264,7 +45236,7 @@
      "ref": "G1494",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S850"
+      "supply": "S849"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45282,7 +45254,7 @@
      "ref": "G1495",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S851"
+      "supply": "S850"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45300,7 +45272,7 @@
      "ref": "G1496",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S853"
+      "supply": "S852"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45318,7 +45290,7 @@
      "ref": "G1497",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S854"
+      "supply": "S853"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45336,7 +45308,7 @@
      "ref": "G1498",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S856"
+      "supply": "S855"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45354,7 +45326,7 @@
      "ref": "G1499",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S859"
+      "supply": "S858"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45372,7 +45344,7 @@
      "ref": "G1500",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S851"
+      "supply": "S850"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45390,7 +45362,7 @@
      "ref": "G1501",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S852"
+      "supply": "S851"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45408,7 +45380,7 @@
      "ref": "G1502",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S853"
+      "supply": "S852"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45426,7 +45398,7 @@
      "ref": "G1503",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S853"
+      "supply": "S852"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45444,7 +45416,7 @@
      "ref": "G1504",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S853"
+      "supply": "S852"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45462,7 +45434,7 @@
      "ref": "G1505",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S855"
+      "supply": "S854"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45480,7 +45452,7 @@
      "ref": "G1506",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S855"
+      "supply": "S854"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45498,7 +45470,7 @@
      "ref": "G1507",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S856"
+      "supply": "S855"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45516,7 +45488,7 @@
      "ref": "G1508",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S857"
+      "supply": "S856"
      },
      "demand": {
       "type": "Üretim planı",
@@ -45534,7 +45506,7 @@
      "ref": "G1509",
      "supply": {
       "type": "Satın alma planı",
-      "supply": "S858"
+      "supply": "S857"
      },
      "demand": {
       "type": "Üretim planı",

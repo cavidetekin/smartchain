@@ -1,5 +1,5 @@
 // Ana veri (ekran 03) ve İşlem verisi (ekran 29) (K-168, K-169): sekmeler, tablo seçimi (kayıt sayılarıyla, tek tabloda yok), adres ve
-// hatırlanan seçim, Standart görünümde süzgeç yok, salt okunur.
+// hatırlanan seçim, Standart görünümde filtre yok, salt okunur.
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -80,7 +80,7 @@ const picker = () => screen.queryByRole("combobox", { name: "Tablo" });
 describe("Ana veri", () => {
   const openMaster = (path = "/veri/ana-veri") => open(path, "Ana veri");
 
-  it("beş sekme (Proje yok); varsayılan Malzeme; End user okur, düzenleme yok; süzgeç yok", async () => {
+  it("beş sekme (Proje yok); varsayılan Malzeme; End user okur, düzenleme yok; filtre yok", async () => {
     await openMaster();
     expect(within(tabs("Ana veri bölümleri")).getAllByRole("radio").map((r) => r.textContent))
       .toEqual(["Malzeme", "Ürün ağacı ve rota", "Kaynak", "Tedarikçi ve müşteri", "Lokasyon ve birim"]);
@@ -115,6 +115,7 @@ describe("Ana veri", () => {
   it("son sekme ve tablo hatırlanır", async () => {
     const user = await openMaster();
     await waitFor(() => expect(picker()).toBeInTheDocument());
+    await screen.findByText("Çelik çubuk", {}, { timeout: 5000 });   // tablo hazır: yüklenirken çizilen şerit yerini asıl şeride bırakmış olur
     await user.selectOptions(picker()!, "master-material-reference");
     await screen.findByRole("columnheader", { name: /Süre katsayısı/ }, { timeout: 5000 });
     await user.click(within(tabs("Ana veri bölümleri")).getByRole("radio", { name: "Lokasyon ve birim" }));

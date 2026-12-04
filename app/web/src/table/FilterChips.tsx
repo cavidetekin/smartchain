@@ -1,8 +1,9 @@
 // Aktif filtre etiketleri (U-12, mockup m24f-0379): sayacın yanında her filtre bir etiket; etikete tıklayınca filtre
 // menüsü açılır, × tek tıkla kaldırır.
-import { X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 
 import { tr } from "../i18n/tr";
+import { Tooltip } from "../ui/Tooltip";
 import { describeFilter } from "./filters";
 import type { ListColumn, ListFilter } from "./types";
 
@@ -34,5 +35,17 @@ export function FilterChips({ filters, byField, onEdit, onRemove }: {
         );
       })}
     </ul>
+  );
+}
+
+/** Sekmenin sabit filtresi (K-223, docs/12 "Sekme yönetimi"): aktif filtre çipi biçiminde, gri zeminli ve kilit ikonlu; ✕ yok, kaldırılamaz. */
+export function LockedChip({ text }: { text: string }) {
+  return (
+    <Tooltip content={tr.screenTabs.locked} focusable>
+      <span className="sc-chip-filter sc-chip-locked" data-testid="locked-chip">
+        <Lock aria-hidden="true" />
+        <span className="sc-chip-filter-text">{text}</span>
+      </span>
+    </Tooltip>
   );
 }

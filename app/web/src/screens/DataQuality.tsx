@@ -13,6 +13,9 @@ import { DataTable, type FieldHints, type RowMenuSpec, type Selection } from "..
 import { listApi, type ListFilter, type Row } from "../table/types";
 import { Alert, Badge, type BadgeTone, Dialog, MasterDetail, OverflowTabs, TextareaField } from "../ui";
 import { type MenuAction, MenuActions, MenuItem, RowPopMenu } from "../ui/PopMenu";
+import { AddedTab } from "../tabs/AddedTab";
+import { TabsMenuContext } from "../tabs/TabsMenu";
+import { useScreenTabs } from "../tabs/useScreenTabs";
 import { onlyRecordUrl } from "./dataScreenTabs";
 
 const T = tr.dataQuality;
@@ -26,7 +29,8 @@ type Tab = "yuksek" | "normal" | "yok-sayilan";
 // Yok sayılan sekmesi ayrı liste: Standart görünümünde Gerekçe açık, görünümleri sekmeye özgü (K-174)
 const WARNINGS_LIST = "data-quality-warnings";
 const IGNORED_LIST = "data-quality-ignored";
-const TABS: { value: Tab; label: string }[] = [
+/** Ürün sekmeleri (anahtarlar `app/shared/screen-tabs.json` "05" ile aynı; K-223). */
+export const TABS: { value: Tab; label: string }[] = [
   { value: "yuksek", label: T.tabs.high }, { value: "normal", label: T.tabs.normal }, { value: "yok-sayilan", label: T.tabs.ignored },
 ];
 const FILTERS: Record<Tab, ListFilter[]> = {
@@ -134,7 +138,10 @@ export function DataQuality() {
   const navigate = useNavigate();
   const { search, pathname } = useLocation();
   const params = new URLSearchParams(search);
-  const tab: Tab = TABS.find((t) => t.value === params.get("sekme"))?.value ?? "yuksek";
+  const screenTabs = useScreenTabs("05", TABS);   // sekme yönetimi (K-223)
+  const chosen = screenTabs.current(params.get("sekme") ?? "yuksek");
+  const extra = screenTabs.added(chosen);
+  const tab: Tab = TABS.find((t) => t.value === chosen)?.value ?? "yuksek";
   const ignoredTab = tab === "yok-sayilan";
   const canAct = can(me, 21, "write");
   const actReason = canAct ? null : forbiddenReason(21, "write");
@@ -148,7 +155,7 @@ export function DataQuality() {
   const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
   useJobRefresh(QUALITY_JOBS, refresh);  // kontrol bitince liste tazelenir
 
-  const choose = (next: Tab) => {
+  const choose = (next: string) => {
     setCard(null);
     navigate(`${pathname}?${new URLSearchParams({ sekme: next }).toString()}`, { replace: true });
   };
@@ -212,13 +219,17 @@ export function DataQuality() {
       <MasterDetail<CardTab>
         id="data-quality-card"
         master={(
-          <DataTable key={tab} list={ignoredTab ? IGNORED_LIST : WARNINGS_LIST} baseFilters={FILTERS[tab]} fieldHints={HINTS} cellRender={cellRender} reloadKey={reloadKey}
-                     rowMenu={rowMenu} rowProps={rowProps} selectionMenu={selectionMenu} onSelection={setPicked}
-                     selectedRowId={card ? Number(card.id) : undefined}
-                     toolbarLead={<OverflowTabs<Tab> label={T.tabsLabel} value={tab} onChange={choose} options={TABS} />} />
+          <TabsMenuContext.Provider value={screenTabs.menu}>
+            {extra ? <AddedTab key={extra.key} tab={extra} lead={<OverflowTabs<string> label={T.tabsLabel} value={chosen} onChange={choose} options={screenTabs.options} />} /> : (
+              <DataTable key={tab} list={ignoredTab ? IGNORED_LIST : WARNINGS_LIST} baseFilters={FILTERS[tab]} fieldHints={HINTS} cellRender={cellRender} reloadKey={reloadKey}
+                         rowMenu={rowMenu} rowProps={rowProps} selectionMenu={selectionMenu} onSelection={setPicked}
+                         selectedRowId={card ? Number(card.id) : undefined}
+                         toolbarLead={<OverflowTabs<string> label={T.tabsLabel} value={chosen} onChange={choose} options={screenTabs.options} />} />
+            )}
+          </TabsMenuContext.Provider>
         )}
         onClose={() => setCard(null)} hideTitle
-        detail={card ? {
+        detail={card && extra?.type !== "Pano" ? {
           title, tabsLabel: T.cardTabs, tabs: cardTabs, tab: cardTab, onTab: (t) => setCard({ ...card, tab: t }),
           renderBody: ({ tabs, controls }) => <CardBody warnings={cardRows} tab={cardTab} tabs={tabs} controls={controls} reloadKey={reloadKey} />,
         } : null} />
@@ -235,6 +246,7 @@ export function DataQuality() {
         </RowPopMenu>
       )}
       {ignoring && <IgnoreDialog ids={ignoring} onClose={() => setIgnoring(null)} onDone={() => { setIgnoring(null); refresh(); }} />}
+      {screenTabs.panel}
     </section>
   );
 }

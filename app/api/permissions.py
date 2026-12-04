@@ -1,4 +1,4 @@
-"""Yetki matrisi (fonksiyon 90; K-99, K-100): 4 rol × 103 fonksiyon, Faz 1'de kodda sabit, tek kaynak.
+"""Yetki matrisi (fonksiyon 90; K-99, K-100): 4 rol × 107 fonksiyon, Faz 1'de kodda sabit, tek kaynak.
 
 Grup düzeyi docs/06 fonksiyon 90'daki tabloyla birebirdir (test). Arayüz rolün düzeylerini GET /api/auth/me ile alır;
 app/shared/permissions.json yalnız üretilmiş kopyadır (ön yüz testleri, ileride matris ekranı 2.4):
@@ -68,6 +68,8 @@ GROUP_ROWS: tuple[GroupRow, ...] = (
     GroupRow("A2", "A", "Dünden bugüne", 101, 101, (F, F, F, R)),
     GroupRow("B6", "B", "İşlem verisi", 102, 102, (F, F, F, R)),  # K-169: Ana veri görüntüleme ile aynı
     GroupRow("C2", "C", "Model kısıtları", 103, 103, (F, F, F, R)),  # K-189: Key user ve üstü yazar, End user görür
+    GroupRow("K4", "K", "Sekme yönetimi", 104, 104, (F, N, N, N)),  # K-223: yalnız System owner
+    GroupRow("K5", "K", "Pano, hesaplanan alan, özet kart", 105, 107, (F, F, R, R)),  # K-221, K-222, K-224: Admin ve System owner yönetir, öteki roller görür
 )
 
 # Fonksiyon istisnaları: grup düzeyinden ayrılan hücreler (rol → düzey) ve gerekçesi.
@@ -75,6 +77,8 @@ EXCEPTIONS: dict[int, tuple[dict[str, Level], str]] = {
     9: ({ADMIN: R, KEY_USER: R}, "Ham veri temizliğini yalnız System owner başlatır; Admin ve Key user sonucu görür (K-156)"),
     24: ({END_USER: R}, "Kapasite yönetimi'ni End user görür (özet ve girişler salt okunur); girişleri Key user ve üstü yapar (K-185)"),
     25: ({END_USER: R}, "Öncelik yönetimi'ni End user görür; öncelik gruplarını Key user ve üstü girer (K-195)"),
+    43: ({END_USER: R}, "43 okuma plan ekranlarının ortak okuma yetkisidir (K-207, K-216): End user Kaynak doluluk, Malzeme planı ve Talep karşılama'yı "
+                        "görür; planlama fonksiyonu ve veri değişikliği yok (K-99; 8.4A demo düzeltmesi)"),
     48: ({END_USER: S}, "End user kendi işlerini görür: arka planda hazırlanan Excel'in bildirimi ve indirmesi (K-99)"),
     86: ({END_USER: F}, "Excel'e aktarma End user'ın hakkı (K-99)"),
     87: ({END_USER: S}, "End user yalnız kendi dışa aktarım kayıtlarını görür"),
@@ -188,6 +192,10 @@ _NAMES = """
 101 Dünden bugüne
 102 İşlem verisi görüntüleme
 103 Model kısıtları
+104 Sekme yönetimi
+105 Pano düzenleme
+106 Hesaplanan alan
+107 Özet kart yönetimi
 """
 
 

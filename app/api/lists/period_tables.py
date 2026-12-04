@@ -123,6 +123,7 @@ RESOURCE_GROUP_PERIODS = ListDefinition(
     related_table=relations.register_links("period:resource-group", (("ResourceGroupId", "Kaynak grubu"),)),
     order_by=PERIOD_ORDER, period=("ResourceGroupId", "PeriodStart"),
     chart_value="AvailableCapacity",   # grafik ilk açılışta Kullanılabilir kapasite ile gelir (K-186)
+    compare_key=("ResourceGroupId", "PeriodStart"),   # senaryo karşılaştırması (K-225; plana bağlı değil: "Önceki plan" yok)
     standard_pivot={
         "v": 1, "open": True, "rows": [{"field": "ResourceGroupCode"}], "columns": [{"field": "Period"}], "values_on": "rows",
         "values": [{"id": "d1", "field": "TotalCapacity", "fn": "sum"}, {"id": "d2", "field": "AvailableCapacity", "fn": "sum"},

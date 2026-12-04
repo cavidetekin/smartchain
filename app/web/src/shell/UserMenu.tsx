@@ -37,7 +37,7 @@ export function UserMenu({ fontSize, onFontSize }: Props) {
     <div className="sc-user">
       {changed && <span className="sc-user-note" role="status">{tr.user.passwordChanged}</span>}
       <button type="button" className="sc-chip sc-chip-btn" aria-haspopup="dialog" aria-expanded={open}
-              aria-label={`${tr.user.menu}: ${name}`} onClick={() => setOpen(!open)}>
+              aria-label={`${tr.user.menu}: ${name}`} title={name} onClick={() => setOpen(!open)}>
         <CircleUser aria-hidden="true" />
         <span>{name}</span>
       </button>

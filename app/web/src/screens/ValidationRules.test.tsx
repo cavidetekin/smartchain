@@ -189,7 +189,7 @@ function Harness({ initial }: { initial: ConditionRow[][] }) {
   const [groups, setGroups] = useState(initial);
   return (
     <>
-      <ConditionEditor fields={FIELDS} groups={groups} onChange={setGroups} />
+      <ConditionEditor fields={FIELDS} groups={groups} freeText onChange={setGroups} />
       <output data-testid="groups">{JSON.stringify(groups)}</output>
     </>
   );
@@ -238,9 +238,40 @@ describe("koşul editörü (ortak bileşen, K-139)", () => {
     render(<Harness initial={[[{ field: "MaterialLevel", operator: "=", value: null, compare_field: null }]]} />);
     const box = screen.getByRole("combobox", { name: "Değer" });  // datalist bağlı metin kutusu
     expect(box.tagName).toBe("INPUT");
+    expect(box).toHaveAttribute("autocomplete", "off");   // tarayıcı başka alanlara yazılmış değerleri önermez (8.4A demo düzeltmesi)
     const list = document.getElementById(box.getAttribute("list")!)!;
     expect([...list.querySelectorAll("option")].map((o) => o.getAttribute("value"))).toEqual(["Hammadde", "Yarı mamul", "Nihai ürün"]);
     await user.type(box, "RAW");
     expect(state()[0][0].value).toBe("RAW");
+  });
+
+  it("boşken yalnız '+ Koşul ekle'; ilk koşuldan sonra '+ VEYA grubu ekle' (8.4A demo düzeltmesi)", async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[]} />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Koşul ekle"]);
+    await user.click(screen.getByRole("button", { name: "Koşul ekle" }));
+    expect(state()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "VEYA grubu ekle" })).toBeInTheDocument();
+  });
+
+  it("değer listesinden seçim (freeText yok): '=' aramalı seçim, 'Listede' aramalı çoklu seçim; yalnız alanın kendi değerleri", async () => {
+    const user = userEvent.setup();
+    function Strict() {
+      const [groups, setGroups] = useState<ConditionRow[][]>([[{ field: "MaterialLevel", operator: "=", value: null, compare_field: null }]]);
+      return <><ConditionEditor fields={FIELDS} groups={groups} onChange={setGroups} /><output data-testid="groups">{JSON.stringify(groups)}</output></>;
+    }
+    render(<Strict />);
+    await user.click(screen.getByRole("combobox", { name: "Değer" }));
+    const list = await screen.findByRole("listbox", { name: "Değer" });
+    expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["Hammadde", "Yarı mamul", "Nihai ürün"]);
+    await user.click(within(list).getByRole("option", { name: "Yarı mamul" }));
+    expect(state()[0][0].value).toBe("Yarı mamul");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Operatör" }), "Listede");
+    await user.click(screen.getByRole("combobox", { name: "Değer" }));
+    const multi = await screen.findByRole("listbox", { name: "Değer" });
+    expect(multi).toHaveAttribute("aria-multiselectable", "true");
+    await user.click(within(multi).getByRole("option", { name: "Hammadde" }));
+    await user.click(within(multi).getByRole("option", { name: "Nihai ürün" }));
+    expect(state()[0][0]).toMatchObject({ operator: "Listede", value: "Hammadde, Nihai ürün" });
   });
 });

@@ -7,6 +7,7 @@ export { type DetailTab, firstFilledTab, MasterDetail, useMasterDetail } from ".
 export { Card, KpiCard } from "./Card";
 export { Drawer } from "./Drawer";
 export { FieldSummary, type SummaryItem } from "./FieldSummary";
+export { FormGroup, FormPair } from "./FormGroup";
 export { ConfirmDialog, Dialog } from "./Dialog";
 export { type DayBox, DayBoxes } from "./DayBoxes";
 export { type SearchOption, SearchSelect } from "./SearchSelect";

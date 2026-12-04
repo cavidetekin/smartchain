@@ -308,6 +308,8 @@ describe("kullanıcı menüsü", () => {
   it("oturumdaki kullanıcıyı ve yazı boyutunu gösterir; boyut ölçekler, çıkışta standarda döner (kayıtta saklanır)", async () => {
     const user = userEvent.setup();
     const { unmount } = renderApp();
+    // dar pencerede ad üç noktayla kısalır; tam ad ipucunda (8.4A demo, bulgu 44)
+    expect(screen.getByRole("button", { name: "Kullanıcı menüsü: Mert Planlama" })).toHaveAttribute("title", "Mert Planlama");
     await user.click(screen.getByRole("button", { name: "Kullanıcı menüsü: Mert Planlama" }));
     expect(screen.getByRole("dialog", { name: "Kullanıcı menüsü" })).toHaveTextContent("Mert Planlamaplanlama · System owner");
     expect(document.documentElement.style.fontSize).toBe("13px");

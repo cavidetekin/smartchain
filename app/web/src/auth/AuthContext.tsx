@@ -27,6 +27,11 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+/** Oturumdaki kullanıcı; sağlayıcı yoksa (ör. bileşen testi) null. Ortak bileşenler yetkiye göre düğme gösterirken kullanır (K-221). */
+export function useMe(): Me | null {
+  return useContext(AuthContext)?.me ?? null;
+}
+
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("AuthProvider yok");

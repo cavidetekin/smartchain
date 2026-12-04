@@ -16,7 +16,7 @@ from .definition import ListDefinition, columns
 GROUP_PERIOD = "plan-resource-group-period"
 CAPACITY_LOAD = "plan-capacity-load"
 ROW_LISTS = ("master-resource-group", "plan-material-summary", "plan-demand-material")   # Gantt'ın satır tablosu olabilen listeler
-# satır listesi → kutu kaynakları yalnız bunlar (otomatik bağların süzgeci; Stok haritası yalnız malzemenin plan listeleri, K-214)
+# satır listesi → kutu kaynakları yalnız bunlar (otomatik bağların filtresi; Stok haritası yalnız malzemenin plan listeleri, K-214)
 ONLY_SOURCES: dict[str, tuple[str, ...]] = {"plan-material-summary": ("plan-material-period", "plan-material-transaction", "plan-planned-supply"),
                                             "plan-demand-material": ("plan-material-period", "plan-demand-fulfillment")}   # Karşılama haritası (K-216)
 # satır listesi → ((kutu kaynağı, bağ alanı), …): doğrudan bağı olmayan özel ilişkiler (8.4'te eklenir)

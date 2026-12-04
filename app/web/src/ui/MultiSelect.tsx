@@ -16,12 +16,14 @@ function marked(text: string, query: string): ReactNode {
   return <>{text.slice(0, at)}<mark>{text.slice(at, at + query.length)}</mark>{text.slice(at + query.length)}</>;
 }
 
-export function MultiSelect<T extends string | number>({ label, options, value, onChange, placeholder, emptyText, disabled }: {
+export function MultiSelect<T extends string | number>({ label, options, value, onChange, placeholder, emptyText, disabled, onQuery }: {
   label: string; options: readonly T[]; value: readonly T[]; onChange(next: T[]): void;
   /** Hiçbiri ya da hepsi seçiliyken kutuda yazan (ör. "Tümü"). */
   placeholder: string;
   /** Eşleşen yokken listede yazan metin. */
   emptyText: string; disabled?: boolean;
+  /** Yazılan metin (seçenekler sunucudan aranıyorsa; ör. koşul editörünün değer listesi). */
+  onQuery?(query: string): void;
 }) {
   const id = useId();
   const [query, setQuery] = useState<string | null>(null);     // null: yazılmıyor (kutuda seçilenler)
@@ -32,6 +34,7 @@ export function MultiSelect<T extends string | number>({ label, options, value, 
   const q = (query ?? "").trim();
   const shown = useMemo(() => (q ? options.filter((o) => fold(String(o)).includes(fold(q))) : [...options]), [options, q]);
   useFloating(list, input, open);
+  useEffect(() => { onQuery?.(q); }, [q]);  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active >= shown.length) setActive(0); }, [shown, active]);
   useEffect(() => {   // etkin öğe görünür kalsın
     if (open) list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });

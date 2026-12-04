@@ -315,6 +315,121 @@ def test_0091_adds_fulfillment_columns_and_empties_the_cache(scratch):
         engine.dispose()
 
 
+OLD_TERM = "süzgeç"   # K-226 öncesi terim; geçiş 0092 açıklamada değiştirir
+
+
+def test_0092_adds_shared_component_tables_and_field_kind(scratch):
+    """K-221, K-223, K-224, K-226 (geçiş 0092): hesaplanan alan, sekme, pano parçası ve ortak filtre tabloları; FieldDefinition'a FieldKind (sözlük
+    docs'tan eşitlenir: sistem ve önbellek alanları Sistem, öteki satırlar Veri); ViewPreset açıklamasında "filtre". Geri alış hepsini kaldırır,
+    sözlüğün Veri dışındaki satırlarını siler, açıklama eski hâline döner."""
+    assert _alembic(scratch, "upgrade", "0091").returncode == 0
+    engine = sa.create_engine(scratch)
+    tables = "SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID(N'adm') AND name IN (N'CalculatedField', N'ScreenTab', N'DashboardPart', N'DashboardFilter')"
+    desc = ("SELECT CAST(value AS nvarchar(max)) FROM sys.extended_properties WHERE major_id = OBJECT_ID(N'adm.ViewPreset') AND minor_id = 0 "
+            "AND name = N'MS_Description'")
+    try:
+        with engine.begin() as c:
+            had = c.execute(sa.text("SELECT COUNT(*) FROM adm.FieldDefinition")).scalar()
+        up = _alembic(scratch, "upgrade", "0092")
+        assert up.returncode == 0, up.stdout + up.stderr
+        with engine.connect() as c:
+            assert {r[0] for r in c.execute(sa.text(tables))} == {"CalculatedField", "ScreenTab", "DashboardPart", "DashboardFilter"}
+            kinds = dict(c.execute(sa.text("SELECT FieldKind, COUNT(*) FROM adm.FieldDefinition GROUP BY FieldKind")).all())
+            assert set(kinds) == {"Veri", "Sistem"} and kinds["Sistem"] > 0
+            assert c.execute(sa.text("SELECT FieldKind FROM adm.FieldDefinition WHERE TableName = N'MaterialPeriod' AND FieldName = N'Demand'")).scalar() == "Sistem"
+            data = kinds["Veri"]
+            text = c.execute(sa.text(desc)).scalar()
+            assert "filtre" in text and OLD_TERM not in text
+        down = _alembic(scratch, "downgrade", "0091")
+        assert down.returncode == 0, down.stdout + down.stderr
+        with engine.connect() as c:
+            assert not {r[0] for r in c.execute(sa.text(tables))}
+            assert "FieldKind" not in {r[0] for r in c.execute(sa.text("SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(N'adm.FieldDefinition')"))}
+            assert c.execute(sa.text("SELECT COUNT(*) FROM adm.FieldDefinition")).scalar() == data and had >= 0
+            assert OLD_TERM in c.execute(sa.text(desc)).scalar()
+    finally:
+        engine.dispose()
+
+
+def _migration_0093():
+    import importlib.util
+    path = ROOT / "db" / "migrations" / "versions" / "0093_hesaplanan_alan_kod_adi_k_221.py"
+    spec = importlib.util.spec_from_file_location("m0093", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_0093_name_rewrite_is_exact():
+    """Geçiş 0093'ün ad çevirisi tam ad eşleşmesiyle (veritabanısız): Calc_1, Calc_10'u bozmaz; ekler ve yollar taşınır; geri çeviri ilk hâli verir."""
+    m = _migration_0093()
+    text = '{"columns": ["Calc_1", "Calc_10", "Calc_1__a", "MaterialId/Calc_3", "Calc_123"], "f": "[Calc_1] * 2", "x": "MyCalc_1", "y": "Calc_new"}'
+    moved = m.forward(text)
+    assert moved == ('{"columns": ["Calculated_01", "Calculated_10", "Calculated_01__a", "MaterialId/Calculated_03", "Calculated_123"], '
+                     '"f": "[Calculated_01] * 2", "x": "MyCalc_1", "y": "Calc_new"}')
+    assert m.backward(moved) == text and m.forward(moved) == moved
+
+
+def test_0093_renames_calculated_fields_and_their_uses(scratch):
+    """K-221 demo düzeltmesi (geçiş 0093): Calc_<n> → Calculated_<nn> hesaplanan alanda, sözlükte, formülde ve adı JSON'da taşıyan tanımlarda
+    (görünüm, standart görünüm, hazır görünüm, sekme filtresi, pano parçası, ortak filtre); kolon açıklaması docs/02'den. Geri alış geri çevirir."""
+    import json
+    assert _alembic(scratch, "upgrade", "0092").returncode == 0
+    engine = sa.create_engine(scratch)
+    now = "SYSUTCDATETIME()"
+    view = {"columns": ["Code", "Calc_1", "Calc_12"], "sort": [{"field": "Calc_1", "desc": True}], "widths": {"Calc_1": 120},
+            "compare": {"fields": ["Calc_1__a", "Calc_1__d"]}, "rules": [{"field": "Calc_12", "against": "Calc_1"}]}
+    comment = ("SELECT CAST(value AS nvarchar(max)) FROM sys.extended_properties WHERE major_id = OBJECT_ID(N'adm.CalculatedField') AND name = N'MS_Description' "
+               "AND minor_id = COLUMNPROPERTY(OBJECT_ID(N'adm.CalculatedField'), N'FieldName', 'ColumnId')")
+    try:
+        with engine.begin() as c:
+            for table in ("adm.TableView", "adm.TableViewStandard", "adm.ViewPreset", "adm.DashboardPart", "adm.DashboardFilter"):
+                c.execute(sa.text(f"ALTER TABLE {table} NOCHECK CONSTRAINT ALL"))   # deneme veritabanı: kullanıcı ve sekme satırı kurulmaz
+            for i, (name, formula) in enumerate((("Calc_1", "[SafetyStock] * 2"), ("Calc_12", "[Calc_1] + [Calc_10]"), ("Calc_10", "1")), start=1):
+                c.execute(sa.text(f"INSERT INTO adm.CalculatedField (TableName, FieldName, Label, Formula, CreatedAt, UpdatedAt) "
+                                  f"VALUES (N'Material', :n, :l, :f, {now}, {now})"), {"n": name, "l": f"alan {i}", "f": formula})
+                c.execute(sa.text("INSERT INTO adm.FieldDefinition (TableName, FieldName, FieldClass, FieldKind) VALUES (N'Material', :n, N'Ana veri', N'Hesaplanan')"),
+                          {"n": name})
+            c.execute(sa.text(f"INSERT INTO adm.TableView (ListName, OwnerUserId, Name, IsShared, Definition, CreatedAt, UpdatedAt) "
+                              f"VALUES (N'materials', 1, N'görünüm', 0, :d, {now}, {now})"), {"d": json.dumps(view, ensure_ascii=False)})
+            c.execute(sa.text(f"INSERT INTO adm.TableViewStandard (ListName, Definition, KnownFields, UpdatedAt, UpdatedBy) VALUES (N'materials', :d, :k, {now}, 1)"),
+                      {"d": json.dumps(view), "k": '["Code", "Calc_1"]'})
+            c.execute(sa.text(f"INSERT INTO adm.ViewPreset (Name, Scope, Definition, UpdatedAt, UpdatedBy) VALUES (N'hazır', N'materials', :d, {now}, 1)"),
+                      {"d": json.dumps(view)})
+            tab = c.execute(sa.text(f"INSERT INTO adm.ScreenTab (ScreenNo, Area, Origin, FixedFilter, CreatedAt, UpdatedAt) OUTPUT inserted.Id "
+                                    f"VALUES (N'15', N'Ekran', N'Eklenen', :f, {now}, {now})"),
+                            {"f": '[{"conditions": [{"field": "Calc_12", "op": ">", "value": 1}]}]'}).scalar_one()
+            c.execute(sa.text(f"INSERT INTO adm.DashboardPart (TabId, PartType, ListName, Title, Definition, UpdatedAt) VALUES (:t, N'Tablo', N'materials', N'p', :d, {now})"),
+                      {"t": tab, "d": json.dumps(view)})
+            c.execute(sa.text("INSERT INTO adm.DashboardFilter (TabId, Seq, TableName, FieldName) VALUES (:t, 1, N'Material', N'Calc_10')"), {"t": tab})
+        up = _alembic(scratch, "upgrade", "0093")
+        assert up.returncode == 0, up.stdout + up.stderr
+        moved = {"columns": ["Code", "Calculated_01", "Calculated_12"], "sort": [{"field": "Calculated_01", "desc": True}], "widths": {"Calculated_01": 120},
+                 "compare": {"fields": ["Calculated_01__a", "Calculated_01__d"]}, "rules": [{"field": "Calculated_12", "against": "Calculated_01"}]}
+        with engine.connect() as c:
+            fields = dict(c.execute(sa.text("SELECT FieldName, Formula FROM adm.CalculatedField")).all())
+            assert fields == {"Calculated_01": "[SafetyStock] * 2", "Calculated_12": "[Calculated_01] + [Calculated_10]", "Calculated_10": "1"}
+            assert {r[0] for r in c.execute(sa.text("SELECT FieldName FROM adm.FieldDefinition WHERE FieldKind = N'Hesaplanan'"))} == {
+                "Calculated_01", "Calculated_10", "Calculated_12"}
+            for q in ("SELECT Definition FROM adm.TableView", "SELECT Definition FROM adm.TableViewStandard", "SELECT Definition FROM adm.ViewPreset",
+                      "SELECT Definition FROM adm.DashboardPart"):
+                assert json.loads(c.execute(sa.text(q)).scalar()) == moved, q
+            assert json.loads(c.execute(sa.text("SELECT KnownFields FROM adm.TableViewStandard")).scalar()) == ["Code", "Calculated_01"]
+            assert "Calculated_12" in c.execute(sa.text("SELECT FixedFilter FROM adm.ScreenTab")).scalar()
+            assert c.execute(sa.text("SELECT FieldName FROM adm.DashboardFilter")).scalar() == "Calculated_10"
+            assert "Calculated_01" in c.execute(sa.text(comment)).scalar()
+        down = _alembic(scratch, "downgrade", "0092")
+        assert down.returncode == 0, down.stdout + down.stderr
+        with engine.connect() as c:
+            assert {r[0] for r in c.execute(sa.text("SELECT FieldName FROM adm.CalculatedField"))} == {"Calc_1", "Calc_10", "Calc_12"}
+            assert c.execute(sa.text("SELECT Formula FROM adm.CalculatedField WHERE FieldName = N'Calc_12'")).scalar() == "[Calc_1] + [Calc_10]"
+            assert json.loads(c.execute(sa.text("SELECT Definition FROM adm.TableView")).scalar()) == view
+            assert c.execute(sa.text("SELECT FieldName FROM adm.DashboardFilter")).scalar() == "Calc_10"
+            assert "Calc_1," in c.execute(sa.text(comment)).scalar()
+    finally:
+        engine.dispose()
+
+
 def test_0077_cleans_user_definitions_and_keeps_renamed_data(scratch):
     """K-198 (geçiş 0077): kalkan alanları kullanan kullanıcı tanımları silinir ve çıktıda listelenir; malzemedeki eski adı kullananlar yeni ada
     çevrilir; malzemede elle girilmiş değer silinir, alttaki değer geçerli olur; arzın sipariş alanları bağlı satırdan doldurulur."""

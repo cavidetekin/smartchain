@@ -1,6 +1,6 @@
 // Grafik ayar modeli (K-178, docs/12 "Grafik standardı"): görünümdeki `chart` anahtarıyla birebir (docs/08). Saf işlevler: varsayılanlar, ilk açılış
 // kuralı, alan seçenekleri, sunucu isteği. Çizim kütüphanesinden bağımsızdır.
-import type { ColumnType, ListColumn, ListFilter } from "../../table/types";
+import type { ColumnType, GoodDirection, ListColumn, ListFilter } from "../../table/types";
 
 export type ChartBucket = "day" | "week" | "month" | "quarter" | "year";   // saat kırılımı yok
 /** count: "Say" (satır sayısı; alan istemez). distinct: "Benzersiz say" (alandaki farklı değer sayısı; listenin bütün alanları; K-179). */
@@ -14,8 +14,10 @@ export type LegendPosition = "top" | "bottom" | "right";
 export type TitleAlign = "left" | "center" | "right";
 export type TitleSize = "small" | "medium" | "large";
 export type BarWidth = "thin" | "medium" | "thick";
-/** Grafik türü (K-179): çubuk ve çizgi, pasta, halka, dağılım. */
-export type ChartKind = "xy" | "pie" | "donut" | "scatter";
+/** Karşılaştırma görselleri (K-225): yalnız karşılaştırma kipinde; karşılaştırmalı kart, fark çubuğu, şelale, halter. */
+export type CompareChartKind = "compare_card" | "diff" | "waterfall" | "dumbbell";
+/** Grafik türü (K-179): çubuk ve çizgi, pasta, halka, dağılım; karşılaştırma kipinde dört görsel (K-225). */
+export type ChartKind = "xy" | "pie" | "donut" | "scatter" | CompareChartKind;
 export type PieLabel = "value" | "percent" | "none";
 export type FacetScale = "shared" | "own";
 /** Dağılım: iki sayısal alan, satır başına nokta; isteğe bağlı renk kırılımı. point_color: renk kırılımı yokken noktaların rengi (boşsa paletten). */
@@ -36,6 +38,8 @@ export interface ChartSeries {
   labels: { show: boolean; decimals: number; zero: boolean };
   /** line: "Eşik çizgisini göster"; kapalıyken yalnız eşik üstü renk uygulanır. */
   threshold: { value: number; color: string; line: boolean } | null;
+  /** Çizimde türetilen serinin adı (karşılaştırmada "Seri (Baz)"); görünüme girmez. */
+  label?: string;
 }
 
 export interface ValueAxis { title: string; min: number | null; max: number | null; unit: string; grid: boolean }
@@ -68,6 +72,8 @@ export interface ChartConfig {
   facet_scale: FacetScale;
   pie: { label: PieLabel };
   scatter: ScatterConfig | null;
+  /** İyi yön (K-225): karşılaştırma görsellerinde ve çubuk–çizgide farkın rengi; yoksa nötr. */
+  good?: GoodDirection | null;
 }
 
 /** Sunucunun cevabı (`POST /api/<liste>/chart`). */
@@ -78,7 +84,9 @@ export interface ChartData {
   /** Küçük grafikler (K-179); yoksa null. */
   facets?: { field: string; values: ChartKey[]; other: boolean } | null;
   /** data: kırılım × yatay eksen (küçük grafik varsa küçük grafik × kırılım × yatay eksen); birim karışıksa null. */
-  series: { id: string; data: (number | null)[][] | (number | null)[][][] | null; mixed_units: boolean }[];
+  series: { id: string; data: (number | null)[][] | (number | null)[][][] | null; mixed_units: boolean;
+            /** Karşılaştırma kipinde (K-225) sunucunun açtığı seri: istekteki seri ve taraf. */
+            compare?: { series: string; part: "a" | "b" } }[];
   rows: number;
   week_start: string;
 }
@@ -96,6 +104,10 @@ export interface PointsData {
 export interface PointsRequest { filters: ListFilter[]; x: string; y: string; color: string | null; limit: number }
 export const MAX_POINTS = 2000;
 export const KINDS: ChartKind[] = ["xy", "pie", "donut", "scatter"];
+export const COMPARE_KINDS: CompareChartKind[] = ["compare_card", "diff", "waterfall", "dumbbell"];
+export const isCompareKind = (kind: ChartKind): kind is CompareChartKind => (COMPARE_KINDS as ChartKind[]).includes(kind);
+/** Karşılaştırma kipi kapalıyken karşılaştırma görseli çubuk ve çizgi çizilir (K-225; görünüm değişmez). */
+export const drawnChart = (chart: ChartConfig, compare: boolean): ChartConfig => (!compare && isCompareKind(chart.kind) ? { ...chart, kind: "xy" } : chart);
 
 export const OTHER_KEY = "__other__";
 export const MAX_SERIES = 8;
@@ -167,7 +179,7 @@ export function normalizeChart(raw: Partial<ChartConfig> & Pick<ChartConfig, "x"
   const axis = (a: Partial<ValueAxis> | undefined, grid: boolean): ValueAxis => ({
     title: a?.title ?? "", min: a?.min ?? null, max: a?.max ?? null, unit: a?.unit ?? "", grid: a?.grid ?? grid });
   return {
-    v: 1, open: raw.open ?? true, kind: KINDS.includes(raw.kind as ChartKind) && (raw.kind !== "scatter" || raw.scatter) ? raw.kind as ChartKind : "xy",
+    v: 1, open: raw.open ?? true, kind: [...KINDS, ...COMPARE_KINDS].includes(raw.kind as ChartKind) && (raw.kind !== "scatter" || raw.scatter) ? raw.kind as ChartKind : "xy",
     layout: raw.layout === "full" ? "full" : "split", height: clampHeight(raw.height ?? DEFAULT_HEIGHT),
     x: { field: raw.x.field, bucket: raw.x.bucket ?? null }, split: raw.split ?? null, order: raw.order === "name" ? "name" : "value",
     limit: Math.min(MAX_CATEGORIES, Math.max(1, raw.limit ?? MAX_CATEGORIES)),
@@ -183,6 +195,7 @@ export function normalizeChart(raw: Partial<ChartConfig> & Pick<ChartConfig, "x"
     title: raw.title ?? "", title_align: raw.title_align ?? "left", title_size: raw.title_size ?? "medium",
     facet: raw.facet ?? null, facet_scale: raw.facet_scale === "own" ? "own" : "shared", pie: { label: raw.pie?.label ?? "percent" },
     scatter: raw.scatter ? { x: raw.scatter.x, y: raw.scatter.y, color: raw.scatter.color ?? null, point_color: raw.scatter.point_color ?? null } : null,
+    ...(raw.good === "up" || raw.good === "down" ? { good: raw.good } : {}),
   };
 }
 
@@ -261,12 +274,13 @@ export function chartRequest(chart: ChartConfig, filters: ListFilter[], scenario
   const bucket = drill.length ? drill[drill.length - 1].to : chart.x.bucket;
   const weekly = bucket === "week" || drill.some((d) => d.bucket === "week");
   const pie = isPie(chart);
+  const single = pie || isCompareKind(chart.kind);   // pasta ve karşılaştırma görselleri yalnız ilk seriyi çizer; kırılım ve küçük grafik yok (K-225)
   return {
-    filters, x: { field: chart.x.field, bucket }, split: pie ? null : chart.split, order: chart.order,
-    series: (pie ? chart.series.slice(0, 1) : chart.series).map((s) => ({ id: s.id, field: s.fn === "count" ? null : s.field, fn: s.fn })),  // pasta yalnız ilk seriyi çizer
+    filters, x: { field: chart.x.field, bucket }, split: single ? null : chart.split, order: chart.order,
+    series: (single ? chart.series.slice(0, 1) : chart.series).map((s) => ({ id: s.id, field: s.fn === "count" ? null : s.field, fn: s.fn })),
     limit: chart.limit,
     ...(drill.length ? { within: drill.map((d) => ({ bucket: d.bucket, keys: d.keys })) } : {}),
-    ...(chart.facet ? { facet: chart.facet } : {}),
+    ...(chart.facet && !isCompareKind(chart.kind) ? { facet: chart.facet } : {}),
     ...(scenarioId !== undefined && weekly ? { scenario_id: scenarioId } : {}),
   };
 }

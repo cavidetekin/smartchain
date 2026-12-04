@@ -1,6 +1,8 @@
 // Sistem ayarları (ekran 25, fonksiyon 96 ve 92; K-104, K-105, K-164, docs/12): sürüm satırı; sekmeler Veri sözlüğü · Giriş ve oturum · Sistem sağlığı ·
 // Zamanlanmış işler. Ayar ekranı standardı: birden çok bölümlü sekmede solda alt menü, sıkı form, bölüm şeridinde Vazgeç ve Kaydet.
-// Veri sözlüğünde şimdilik yalnız etiket düzenlenir; öteki alanlar pasif form öğesi, 5.1'de yalnız aktifleşir.
+// Veri sözlüğünde şimdilik yalnız etiket düzenlenir; öteki alanlar pasif form öğesi, 5.1'de yalnız aktifleşir. Sözlük sistem ve liste alanlarını ve
+// hesaplanan alanları da gösterir (K-221); "+ Hesaplanan alan" ve hesaplanan alan satırının Düzenle · Sil seçenekleri fonksiyon 106 yazma yetkisinde.
+import { Plus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -8,10 +10,12 @@ import { ApiError, emitNotice } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../auth/permissions";
 import { tr } from "../i18n/tr";
+import { type CalculatedField, calculatedFieldsApi } from "../table/calculatedFields";
 import { DataTable, type FieldHints } from "../table/DataTable";
+import { FormulaDialog } from "../table/FormulaDialog";
 import { useRowMenu } from "../table/rowMenu";
 import { UnsavedGuard } from "../table/useTableEdits";
-import { Alert, Checkbox, ConfirmDialog, Dialog, NumberField, Segment, SelectField, SettingsCard, SettingsLayout, SwitchRow, TextField, Tooltip } from "../ui";
+import { Alert, Button, Checkbox, ConfirmDialog, Dialog, NumberField, Segment, SelectField, SettingsCard, SettingsLayout, SwitchRow, TextField, Tooltip } from "../ui";
 import { ScheduledJobs } from "./ScheduledJobs";
 import { type FieldDetail, type PolicyValues, systemOwnerApi } from "./systemOwnerApi";
 
@@ -91,19 +95,65 @@ function FieldDialog({ table, field, onClose, onDone }: { table: string; field: 
 }
 
 /** Tablo ekrana sığar (K-166 görsel kontrol): varsayılan genişliklerle 10 kolon 1440 px'te taşıyordu. */
-const DICTIONARY_HINTS: FieldHints = { TableName: { width: 11 }, FieldName: { width: 12 }, DisplayLabel: { width: 12 }, FieldClass: { width: 8 },
+const DICTIONARY_HINTS: FieldHints = { TableName: { width: 11 }, FieldName: { width: 12 }, DisplayLabel: { width: 12 }, FieldClass: { width: 8 }, FieldKind: { width: 8 },
   ValuePriority: { width: 8 }, ManualOverrides: { width: 6 }, EditableInWorkspace: { width: 6 }, IsRequired: { width: 6 }, IfEmpty: { width: 9 }, IsAdditional: { width: 6 } };
 
+const C = tr.calcField;
+const isCalculated = (field: unknown) => String(field).startsWith("Calculated_");  // hesaplanan alanın adı sistemden: Calculated_<nn> (K-221)
+
 function Dictionary({ lead }: { lead?: ReactNode }) {
+  const me = useAuth().me!;
+  const canCalc = can(me, 106, "write");
   const [reloadKey, setReloadKey] = useState(0);
   const [open, setOpen] = useState<{ table: string; field: string } | null>(null);
-  // ⋯ menüsü (K-171): Düzenle → alan penceresi (düzenleme açan seçenek "Düzenle")
-  const rowMenu = useRowMenu((row) => T.editField(String(row.TableName), String(row.FieldName)),
-                             (row) => [{ label: tr.table.editItem, onClick: () => setOpen({ table: String(row.TableName), field: String(row.FieldName) }) }]);
+  const [calc, setCalc] = useState<{ editing?: CalculatedField } | null>(null);
+  const [removing, setRemoving] = useState<CalculatedField | null>(null);
+  const find = async (table: string, field: string) => (await calculatedFieldsApi.list(table)).find((f) => f.field === field) ?? null;
+  const withCalc = (table: string, field: string, then: (f: CalculatedField) => void) => {
+    find(table, field).then((f) => f && then(f)).catch((e: unknown) => emitNotice(errorText(e)));
+  };
+  // ⋯ menüsü (K-171): Düzenle → alan penceresi (düzenleme açan seçenek "Düzenle"); hesaplanan alanda formül penceresi ve Sil (K-221)
+  const rowMenu = useRowMenu((row) => T.editField(String(row.TableName), String(row.FieldName)), (row) => {
+    const [table, field] = [String(row.TableName), String(row.FieldName)];
+    if (isCalculated(field) && canCalc) {
+      return [{ label: tr.table.editItem, onClick: () => withCalc(table, field, (f) => setCalc({ editing: f })) },
+              { label: C.remove, onClick: () => withCalc(table, field, setRemoving) }];
+    }
+    return [{ label: tr.table.editItem, onClick: () => setOpen({ table, field }) }];
+  });
+  const reload = () => setReloadKey((n) => n + 1);
+  const remove = async () => {
+    const f = removing!;
+    setRemoving(null);
+    try {
+      await calculatedFieldsApi.remove(f.id);
+      emitNotice(C.deleted(f.label));
+      reload();
+    } catch (e) {
+      emitNotice(errorText(e));
+    }
+  };
   return (
     <>
-      <DataTable list="field-definitions" rowMenu={rowMenu.rowMenu} reloadKey={reloadKey} fieldHints={DICTIONARY_HINTS} toolbarLead={lead} />
+      <DataTable list="field-definitions" rowMenu={rowMenu.rowMenu} reloadKey={reloadKey} fieldHints={DICTIONARY_HINTS}
+                 toolbarLead={(
+                   <>
+                     {lead}
+                     {canCalc && <Button variant="primary" icon={Plus} onClick={() => setCalc({})}>{C.add}</Button>}
+                   </>
+                 )} />
       {rowMenu.element}
+      {calc && (
+        <FormulaDialog editing={calc.editing} onClose={() => setCalc(null)} onSaved={(f) => {
+          emitNotice(C.saved(f.label));
+          setCalc(null);
+          reload();
+        }} />
+      )}
+      {removing && (
+        <ConfirmDialog title={C.deleteTitle} message={C.deleteText} confirmLabel={C.deleteConfirm} danger onCancel={() => setRemoving(null)}
+                       onConfirm={() => void remove()} />
+      )}
       {open && (
         <FieldDialog {...open} onClose={() => setOpen(null)} onDone={() => {
           emitNotice(T.labelSaved(`${open.table}.${open.field}`));

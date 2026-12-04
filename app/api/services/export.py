@@ -30,6 +30,7 @@ from ..lists import LISTS, ListDefinition
 from ..lists.groups import build_tree
 from ..lists.query import UNIT, Builder, ListQueryError
 from ..lists import chart as chart_query
+from ..lists import compare as cmp
 from ..lists import pivot as pivot_query
 from ..lists.request import PIVOT_VALUE_WIDTH, ChartExportLogRequest, ChartExportRequest, ExportRequest, PivotExportRequest, PivotRequest, PivotValueSpec
 from ..repositories import data_versions, export as repo, lists as list_repo, views as view_repo
@@ -67,7 +68,8 @@ def _now_local() -> datetime:
 
 
 BUCKETS = {"day": "Gün", "week": "Hafta", "month": "Ay", "quarter": "Çeyrek", "year": "Yıl"}
-KINDS = {"xy": "Çubuk ve çizgi", "pie": "Pasta", "donut": "Halka", "scatter": "Dağılım"}
+KINDS = {"xy": "Çubuk ve çizgi", "pie": "Pasta", "donut": "Halka", "scatter": "Dağılım", "compare_card": "Karşılaştırmalı kart", "diff": "Fark çubuğu",
+         "waterfall": "Şelale", "dumbbell": "Halter"}
 FNS = {"sum": "Toplam", "avg": "Ortalama", "min": "En düşük", "max": "En yüksek", "count": "Say", "distinct": "Benzersiz say"}
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 IMAGE_MAX_BYTES = 1_500_000
@@ -101,6 +103,49 @@ def _scenario_info(session: Session, defn: ListDefinition, user_id: int, req) ->
     return [("Senaryo", scenarios.get(session, list_service.scenario_of(session, user_id, req))["Name"])]
 
 
+def _compare_info(session: Session, user_id: int, req) -> list[tuple[str, str]]:
+    """Karşılaştırma kipinde (K-225) Bilgi sayfasının "Karşılaştırma" satırı: "Baz ↔ Fazla mesai +" ya da "Baz ↔ Önceki plan (01.12.2026 22:05)"."""
+    spec = getattr(req, "compare", None)
+    if spec is None:
+        return []
+    from app.params import scenarios
+    from app.planning import runs
+    a = list_service.scenario_of(session, user_id, req)
+    if spec.kind == "scenario":
+        other = scenarios.get(session, spec.scenario_id)["Name"]
+    else:
+        found = runs.finished(session, a, 2)
+        at = (found[1]["EndedAt"] or found[1]["StartedAt"]) if len(found) > 1 else None
+        when = at.replace(tzinfo=timezone.utc).astimezone().strftime("%d.%m.%Y %H:%M") if isinstance(at, datetime) else ""
+        other = f"{cmp.PREVIOUS_PLAN} ({when})" if when else cmp.PREVIOUS_PLAN
+    return [("Karşılaştırma", f"{scenarios.get(session, a)['Name']} ↔ {other}")]
+
+
+def _compare_export(b: Builder, req: ExportRequest) -> ExportRequest:
+    """Karşılaştırmada (K-225) her karşılaştırma alanı dört kolon (iki planın adıyla, Fark, Fark %); ara toplam türleri tarafların alt alanlarına, kuralı ve kartı
+    ana alana bağlı olan B'ye geçer."""
+    measures = list_service.compare_measures(b)
+    fields = []
+    for f in req.fields:
+        fields += [cmp.part(f, p) for p in cmp.PARTS] if f in measures else [f]
+    widths = {**req.widths, **{cmp.part(f, p): w for f, w in req.widths.items() if f in measures for p in cmp.PARTS}}
+    aggregates = None
+    if req.aggregates is not None:
+        aggregates = {}
+        for f, spec in req.aggregates.items():
+            if f not in measures:
+                aggregates[f] = spec
+                continue
+            for p in ("a", "b"):
+                aggregates[cmp.part(f, p)] = cmp.side_spec(spec, p, measures)
+            if spec.fn == "sum":
+                aggregates[cmp.part(f, "d")] = spec
+    rules = [r.model_copy(update={"field": cmp.part(r.field, "b")}) if r.field in measures else r for r in req.rules]
+    cards = [c.model_copy(update={"field": cmp.part(c.field, "b"), "weight": cmp.part(c.weight, "b") if c.weight in measures else c.weight})
+             if c.field in measures else c for c in req.cards]
+    return req.model_copy(update={"fields": list(dict.fromkeys(fields)), "widths": widths, "aggregates": aggregates, "rules": rules, "cards": cards})
+
+
 def _file_name(defn: ListDefinition, version: dict | None, ext: str, part: str = "") -> str:
     version_part = f"veri-v{version['Id']}_" if version else ""
     return f"smartchain_{defn.file_slug or defn.name}_{part}{version_part}{_now_local():%Y-%m-%d_%H%M}.{ext}"
@@ -120,6 +165,8 @@ def _plan(session: Session, defn: ListDefinition, user_id: int, req: ExportReque
     # Rol kayıttan: arka plan işinde de işi başlatanın görebildiği satırlar (row_scope, K-101).
     b = list_service._builder(session, defn, repo.user_role(session, user_id), user_id, req)
     version = data_versions.read_current(session) if defn.versioned else None
+    if req.compare is not None:
+        req = _compare_export(b, req)
     unknown = [f for f in req.fields if f not in b.columns]
     if unknown:
         raise ListQueryError([{"field": "fields", "problem": f"Bilinmeyen alan: {', '.join(unknown)}"}])
@@ -139,27 +186,34 @@ def _plan(session: Session, defn: ListDefinition, user_id: int, req: ExportReque
     file_name = _file_name(defn, version, "xlsx")
     labels = {f: c["label"] for f, c in b.columns.items()}
     columns = [b.columns[f] for f in fields]
+    card_rows = []
+    if req.cards:  # özet kartları (K-222): dosyanın satırlarıyla aynı filtreden, Bilgi sayfasında
+        measured = list_service.measure_values(session, b, filters, {}, b.measure_specs(req.cards, "cards"))
+        card_rows = [describe.describe_card(c.model_dump(mode="json"), measured["measures"].get(c.id), b.columns[c.field],
+                                            measured["measure_decimals"].get(c.id)) for c in req.cards]
 
     info = [
         ("Liste", defn.title or defn.name),
         ("Kaynak", _source(version)),
         *_scenario_info(session, defn, user_id, req),
+        *_compare_info(session, user_id, req),
         ("Satırlar", f"{'Filtrelenmiş' if req.scope.rows == 'filtered' else 'Tümü (filtresiz)'} · {describe.tr_number(rows, 0)}"),
         ("Kolonlar", f"{'Görünen' if req.scope.columns == 'visible' else 'Tümü'} · {len(columns)}: "
                      + ", ".join(c["label"] for c in columns)),
         ("Filtreler", "; ".join(describe.describe_filter(f.model_dump(by_alias=True, exclude_none=True), labels.get(f.field, f.field),
                                                          b.columns.get(f.field, {}).get("decimals"),
-                                                         b.columns.get(f.field, {}).get("percent", False))
+                                                         b.columns.get(f.field, {}).get("percent", False), labels)
                                 for f in filters) or "yok"),
         *([("Grafik seçimi", _describe_selection(req.chart_selection, labels))] if b.selection is not None else []),
         ("Sıralama", describe.describe_sort([s.model_dump() for s in req.sort], labels) or "liste varsayılanı"),
         ("Gruplama", " › ".join(labels.get(g, g) for g in group_by) or "yok"),
         ("Ara toplamlar", describe.describe_aggregates({f: s.model_dump(exclude_none=True) for f, s in specs.items()}, labels) or "yok"),
         *([("Toplam satırı", "Evet")] if req.totals else []),
+        *card_rows,
         ("Koşullu biçim", "; ".join(describe.describe_rule(r.model_dump(mode="json", by_alias=True, exclude_none=True),
                                                            labels.get(r.field, r.field), labels,
-                                                           b.columns.get(r.field, {}).get("decimals"),
-                                                           b.columns.get(r.field, {}).get("percent", False))
+                                                           b.columns.get(r.condition_on, {}).get("decimals"),
+                                                           b.columns.get(r.condition_on, {}).get("percent", False))
                                     for r in rules) or "yok"),
         ("Dışa aktaran", repo.user_name(session, user_id) or f"#{user_id}"),
         ("Zaman", f"{_now_local():%d.%m.%Y %H:%M}"),
@@ -171,16 +225,19 @@ def _plan(session: Session, defn: ListDefinition, user_id: int, req: ExportReque
 
 def rule_formatter(rules: list) -> Callable | None:
     """Excel hücresine kural biçimi (K-95): satırın _r{i} değerlerinden o kolonun tutan kuralları; aynı özellikte
-    üstteki kural kazanır (alttan üste birleştirilir, üstteki en son yazılır)."""
+    üstteki kural kazanır (alttan üste birleştirilir, üstteki en son yazılır). Satır kuralları (K-219) her hücreye uygulanır; hücre kuralı
+    üstündür: önce satır kuralları, üstüne hücre kuralları birleştirilir (ekrandaki öncelikle aynı)."""
     by_field: dict[str, list[tuple[int, CellFormat]]] = {}
+    row_rules: list[tuple[int, CellFormat]] = []
     for i, r in enumerate(rules):
-        by_field.setdefault(r.field, []).append((i, formats.rule_format(r.format)))
-    if not by_field:
+        target = row_rules if getattr(r, "target", "cell") == "row" else by_field.setdefault(r.field, [])
+        target.append((i, formats.rule_format(r.format)))
+    if not by_field and not row_rules:
         return None
 
     def cell_format(col: dict, row, _value) -> CellFormat | None:
         out = None
-        for i, fmt in reversed(by_field.get(col["field"], [])):
+        for i, fmt in [*reversed(row_rules), *reversed(by_field.get(col["field"], []))]:
             if row.get(f"_r{i}"):
                 out = fmt if out is None else out.merged(fmt)
         return out
@@ -330,8 +387,17 @@ def _chart_table(b: Builder, req: ChartExportRequest, data: dict, labels: dict) 
     splits = data["split"]["values"] if data["split"] else [None]
     facets = data["facets"]["values"] if data.get("facets") else [None]
     cols, skipped = [], []
-    for s, got in zip(c.series, data["series"]):
+    pairs = list(zip(c.series, data["series"]))
+    for i in range(len(pairs) - 1):  # karşılaştırmada (K-225) sunucu B'yi önce açar; dosyada ekrandaki gibi önce kendi plan
+        sa_, sb_ = cmp.split(pairs[i][0].id), cmp.split(pairs[i + 1][0].id)
+        if sa_ and sb_ and sa_[0] == sb_[0] and (sa_[1], sb_[1]) == ("b", "a"):
+            pairs[i], pairs[i + 1] = pairs[i + 1], pairs[i]
+    for s, got in pairs:
         name = FNS["count"] if s.fn == "count" else f"{labels.get(s.field, s.field)} · {FNS[s.fn]}"
+        side = cmp.split(s.id)
+        if side and (s.field in (cmp.ROW_A, cmp.ROW_B) or cmp.split(s.field or "")):  # karşılaştırma (K-225): "Alan · Yöntem (Baz)", ekrandaki gibi
+            own = cmp.split(s.field)[0] if cmp.split(s.field or "") else None
+            name = cmp.part_label(FNS["count"] if own is None else f"{labels.get(own, own)} · {FNS[s.fn]}", side[1], b.defn.compare_names)
         if got["mixed_units"] or got["data"] is None:
             skipped.append(name)
             continue
@@ -399,6 +465,10 @@ def start_chart(session: Session | None, defn: ListDefinition, user_id: int, req
                     ("Noktalar", f"{describe.tr_number(data['rows'], 0)} kayıttan {describe.tr_number(data['shown'], 0)} nokta")]
         else:
             c = req.chart
+            spec = c.compare or req.compare
+            if spec is not None:  # karşılaştırma (K-225): seriler A ve B olarak açılır; kolon başlıkları sanal alanın etiketinden
+                c, _meta = cmp.chart_request(c.model_copy(update={"compare": spec}), list_service.compare_measures(b))
+                req = req.model_copy(update={"chart": c})
             data = list_service.chart(session, defn, c, role, user_id)
             header, rows, number_formats, skipped = _chart_table(b, req, data, labels)
             filters = c.filters
@@ -411,10 +481,11 @@ def start_chart(session: Session | None, defn: ListDefinition, user_id: int, req
             ("Liste", defn.title or defn.name),
             ("Kaynak", _source(version)),
             ("Grafik", KINDS[req.kind] + (f" · {req.title}" if req.title else "")),
+            *_compare_info(session, user_id, req.chart if req.chart is not None and req.chart.compare is not None else req),
             *what,
             ("Filtreler", "; ".join(describe.describe_filter(f.model_dump(by_alias=True, exclude_none=True), labels.get(f.field, f.field),
                                                              b.columns.get(f.field, {}).get("decimals"),
-                                                             b.columns.get(f.field, {}).get("percent", False))
+                                                             b.columns.get(f.field, {}).get("percent", False), labels)
                                     for f in filters) or "yok"),
             ("Dışa aktaran", repo.user_name(session, user_id) or f"#{user_id}"),
             ("Zaman", f"{_now_local():%d.%m.%Y %H:%M}"),
@@ -466,6 +537,12 @@ def start_pivot(session: Session | None, defn: ListDefinition, user_id: int, req
         raise AppError("database_unavailable", DB_UNAVAILABLE, 503)
     try:
         role, b, version = _chart_context(session, defn, user_id, req)
+        if req.compare is not None:  # karşılaştırma (K-225): her değer iki plan · Fark · Fark %; ad ekrandaki ada planın adı ya da parça
+            shown = {v.id: _pivot_value_name(b, v, req.names) for v in req.values}
+            expanded, meta = cmp.pivot_request(req, list_service.compare_measures(b))
+            names = {**req.names, **{vid: cmp.part_label(shown[m['value']], m['part'], b.defn.compare_names) for vid, m in meta.items()}}
+            values = [v.model_copy(update={"decimals": 1, "format": None}) if meta.get(v.id, {}).get("part") == "p" else v for v in expanded.values]
+            req = expanded.model_copy(update={"values": values, "names": names})
         t0 = time.perf_counter()
         base = PivotRequest(**req.model_dump(exclude={"values_on", "names", "title", "values"}),
                             values=[PivotValueSpec(**v.model_dump(exclude={"decimals", "name"})) for v in req.values], offset=0, limit=PIVOT_EXPORT_PAGE)
@@ -538,8 +615,15 @@ def start_pivot(session: Session | None, defn: ListDefinition, user_id: int, req
             return cell
 
         rules = {k: [rule_format(r.format) for r in v.rules if r.enabled] for k, v in enumerate(req.values)}
+        header_formats = [rule_format(r.format) for r in req.header_rules if r.enabled]   # satır başlığı kuralları (K-220)
         out_rows = []
         groups = pivot_query.row_groups(rows, R)   # satır alanı hücrelerinin birleşmesi (K-186): ekrandakiyle aynı kural
+        hits = [row.get("header") or [None] * R for row in rows]
+
+        def head_of(n: int, j: int):
+            """Birleşik satır başlığı hücresi grubundaki satırlardan birinde tutan en üstteki kuralla boyanır (ekrandaki gibi)."""
+            found = [hits[m][j] for m in range(n, n + max(groups[n][j], 1)) if hits[m][j] is not None]
+            return min(found) if found else None
         for n, row in enumerate(rows):
             texts = [""] * R
             if row["total"]:
@@ -553,7 +637,8 @@ def start_pivot(session: Session | None, defn: ListDefinition, user_id: int, req
             outer = lambda x: ("#",) if x["total"] and x["level"] == 0 else tuple(x["key"][:1])  # noqa: E731
             # en dıştaki satır grubunun başı (ekrandaki ince yatay çizgi, K-186): grup yoksa (tek alan, değerler sütunlarda) çizgi yok
             line = (R > 1 or on_rows) and n > 0 and outer(rows[n - 1]) != outer(row)
-            out_rows.append({"labels": texts, "spans": groups[n], "total": row["total"], "formats": formats_of, "group_start": line,
+            heads = [None if (h := head_of(n, j)) is None else header_formats[h] for j in range(R)]
+            out_rows.append({"labels": texts, "spans": groups[n], "total": row["total"], "formats": formats_of, "group_start": line, "header": heads,
                              "cells": [[cell_value(infos[k], c) for c in row["cells"][k]] for k in range(V)],
                              "num_formats": [[number_format(infos[k], c) for c in row["cells"][k]] for k in range(V)]})
         names = [_pivot_value_name(b, v, req.names) for v in req.values]
@@ -561,7 +646,7 @@ def start_pivot(session: Session | None, defn: ListDefinition, user_id: int, req
                  "values": [{"name": names[k], "num_format": "dd.mm.yyyy hh:mm" if infos[k].get("type") == "datetime" else "dd.mm.yyyy",
                              "format": rule_format(req.values[k].format) if req.values[k].format else None} for k in range(V)],   # satır biçimi (K-186)
                  "widths": [req.widths.get(f["field"]) for f in row_fields] + ([req.widths.get(PIVOT_VALUE_WIDTH)] if on_rows else []),
-                 "values_on": req.values_on, "header": header, "occupied": occupied, "columns": [{"total": c["total"], "start": starts[i]} for i, c in enumerate(columns)],
+                 "values_on": req.values_on, "header": header, "bold": req.bold.model_dump(), "occupied": occupied, "columns": [{"total": c["total"], "start": starts[i]} for i, c in enumerate(columns)],
                  "rows": out_rows}
         bucket_of = lambda a: f" ({BUCKETS[a.bucket]})" if a.bucket else ""  # noqa: E731
         totals = [name for name, on in (("Satır toplamı", req.totals.rows), ("Sütun toplamı", req.totals.columns), ("Ara toplamlar", req.totals.subtotals)) if on]
@@ -570,6 +655,7 @@ def start_pivot(session: Session | None, defn: ListDefinition, user_id: int, req
             ("Liste", defn.title or defn.name),
             ("Kaynak", _source(version)),
             *_scenario_info(session, defn, user_id, req),
+            *_compare_info(session, user_id, req),
             ("Pivot", req.title or "Pivot görünümü"),
             ("Satırlar", " › ".join(labels.get(a.field, a.field) + bucket_of(a) for a in req.rows)),
             ("Sütunlar", " › ".join(labels.get(a.field, a.field) + bucket_of(a) for a in req.columns) or "yok"),
@@ -580,7 +666,7 @@ def start_pivot(session: Session | None, defn: ListDefinition, user_id: int, req
             ("Sıralama", "Ada göre" if req.sort.by == "name" else f"{by_id.get(req.sort.by, req.sort.by)} · {'azalan' if req.sort.dir == 'desc' else 'artan'}"),
             ("Filtreler", "; ".join(describe.describe_filter(f.model_dump(by_alias=True, exclude_none=True), labels.get(f.field, f.field),
                                                              b.columns.get(f.field, {}).get("decimals"),
-                                                             b.columns.get(f.field, {}).get("percent", False))
+                                                             b.columns.get(f.field, {}).get("percent", False), labels)
                                     for f in req.filters) or "yok"),
             ("Dışa aktaran", repo.user_name(session, user_id) or f"#{user_id}"),
             ("Zaman", f"{_now_local():%d.%m.%Y %H:%M}"),

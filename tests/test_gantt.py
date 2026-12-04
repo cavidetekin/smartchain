@@ -1,4 +1,4 @@
-"""Gantt altyapısı (K-208, geliştirme 8.1). Parça a: satır bağları ve hazır ayarlar, satır ucu, kutu ucu (dönem ataması, satır süzgeci,
+"""Gantt altyapısı (K-208, geliştirme 8.1). Parça a: satır bağları ve hazır ayarlar, satır ucu, kutu ucu (dönem ataması, satır filtresi,
 sınırlar), plan listeleri (seçili senaryonun en son biten planı; ilişkili alanlar plan hesabının veri versiyonundan), yetki. Parça b: görünümle
 saklanan Gantt ayarı (ayrı kapsam, doğrulama, açılışta temizlik), hazır ayarı yalnız System owner'ın düzenlemesi ve "Ürün varsayılanına dön".
 
@@ -179,7 +179,7 @@ def test_group_period_boxes_sit_on_plan_periods(api, world, db_engine):
     assert any(b["values"]["Capacity"] for b in hot)                           # darboğaz grubunda aşım (fikstür durumu 3)
     # kapasitesi olan dönemde aşım doluluğu %100'ün üstüne çıkarır; kapasitesiz dönemde (ör. hafta sonuna düşen kısa ilk dönem) doluluk boştur
     assert all(b["values"]["Utilization"] > 1 if b["values"]["Capacity"] else b["values"]["Utilization"] is None for b in hot)
-    # satır süzgeci: yalnız istenen satırların kutuları; boş liste hiç kutu döndürmez ama dönemler gelir
+    # satır filtresi: yalnız istenen satırların kutuları; boş liste hiç kutu döndürmez ama dönemler gelir
     one = post(api, GP + "/gantt", row_list="master-resource-group", start_field="PeriodStart", fields=["Load"], rows=[world["group"]])
     assert {b["row"] for b in one["boxes"]} == {world["group"]} and len(one["boxes"]) == len(periods)
     none = post(api, GP + "/gantt", row_list="master-resource-group", start_field="PeriodStart", fields=[], rows=[])
@@ -245,7 +245,7 @@ def test_date_before_plan_start_sits_on_first_period_and_beyond_horizon_is_count
 # --- plan listeleri ------------------------------------------------------------------------------------------------------------------------
 
 def test_plan_lists_read_the_latest_finished_plan(api, world, db_engine):
-    """Liste uçları: kolonlar, sorgu, kutunun ayrıntısındaki süzgeç (grup ve dönem); `ResourceGroupId` yalnız süzmede."""
+    """Liste uçları: kolonlar, sorgu, kutunun ayrıntısındaki filtre (grup ve dönem); `ResourceGroupId` yalnız süzmede."""
     cols = api.get(CL + "/columns").json()["columns"]
     names = [c["field"] for c in cols]
     assert "ResourceGroupId" not in names and {"SupplyNo", "Source", "MaterialCode", "CapacityUsage", "PeriodStart", "IsFixed"} <= set(names)
@@ -274,11 +274,15 @@ def test_scenario_without_a_finished_plan_is_empty(api, world):
 
 
 def test_permissions(world):
-    """Plan listeleri ve kutu ucu plan ekranlarının okuma yetkisiyle: End user göremez (K-99, K-100)."""
+    """Plan listeleri ve kutu ucu plan ekranlarının okuma yetkisiyle (43 okuma, K-216): End user da okur (8.4A demo düzeltmesi; docs/06 istisnası);
+    görünüm ayarı serbest, Standart'ı kaydedemez (K-99, K-162)."""
     client = TestClient(create_app(), raise_server_exceptions=False)
     client.headers.update(auth(world["users"][END_USER]))
-    assert client.post(GP + "/gantt", json={"row_list": "master-resource-group", "start_field": "PeriodStart"}).status_code == 403
-    assert client.post(CL + "/query", json={}).status_code == 403
+    body = {"scenario_id": world["base"], "row_list": "master-resource-group", "start_field": "PeriodStart"}
+    assert client.post(GP + "/gantt", json=body).status_code == 200
+    assert client.post(CL + "/query", json={"scenario_id": world["base"], "limit": 5}).status_code == 200
+    assert client.get(CL + "/views").status_code == 200
+    assert client.put(CL + "/views/standard", json={"definition": {"columns": [{"field": "SupplyNo"}]}}).status_code == 403
     assert client.get(ROWS + "/gantt").status_code == 200                                         # satır listesi (Ana veri) End user'a açık
     anonymous = TestClient(create_app(), raise_server_exceptions=False)
     assert anonymous.post(GP + "/gantt", json={"row_list": "master-resource-group", "start_field": "PeriodStart"}).status_code == 401
@@ -292,8 +296,8 @@ def heat_view(**gantt) -> dict:
 
 
 def test_gantt_view_lives_in_its_own_scope(api, world):
-    """Gantt ekranının görünümleri satır tablosunun görünümleridir ama ayrı kapsamdadır: tablonun ekranında görünmez; Gantt ayarı, dönem süzgeci ve
-    tablonun süzgeci (huni) görünümle saklanır. Kapsam yalnız Gantt'ı olan listede geçerlidir."""
+    """Gantt ekranının görünümleri satır tablosunun görünümleridir ama ayrı kapsamdadır: tablonun ekranında görünmez; Gantt ayarı, dönem filtresi ve
+    tablonun filtresi (huni) görünümle saklanır. Kapsam yalnız Gantt'ı olan listede geçerlidir."""
     r = api.post(ROWS + "/views?scope=gantt", json={"name": "pytest Gantt", "definition": heat_view()})
     assert r.status_code == 201, r.text
     saved = r.json()

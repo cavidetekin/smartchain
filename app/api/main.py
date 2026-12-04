@@ -14,7 +14,8 @@ from .errors import install_error_handlers
 from .logging_setup import setup_logging
 from .middleware import TraceMiddleware
 from .notify import ConnectionManager, JobWatcher
-from .routers import audit_log, auth, capacity, model_constraints, supplier_limits, material_holds, priorities, production_flow, plan_flow, cleanup, data_quality, data_rules, data_versions, exports, flows, health, imports, integration, jobs, lists, manual_values, master_data, parameters, raw_compare, records, scenarios, system_health, system_owner, templates, transfers, users, validation, ws
+from .routers import audit_log, auth, calculated_fields, capacity, dashboards, screen_tabs, model_constraints, supplier_limits, material_holds, priorities, production_flow, plan_flow, plan_runs, cleanup, data_quality, data_rules, data_versions, exports, flows, health, imports, integration, jobs, lists, manual_values, master_data, parameters, raw_compare, records, scenarios, system_health, system_owner, templates, transfers, users, validation, ws
+from .services import field_definitions
 from .settings import get_settings
 
 log = logging.getLogger("smartchain")
@@ -29,7 +30,11 @@ def create_app() -> FastAPI:
         task = None
         if settings.job_watch_seconds > 0:
             task = asyncio.create_task(JobWatcher(app.state.notifier, settings.job_watch_seconds).run())
+        # Veri sözlüğü: listelerin hesapladığı kolonlar ve alan türü (K-221); arka planda, açılışı bekletmez
+        dictionary_task = asyncio.create_task(asyncio.to_thread(field_definitions.sync_on_startup))
         yield
+        with suppress(asyncio.CancelledError):
+            await dictionary_task
         if task is not None:
             task.cancel()
             with suppress(asyncio.CancelledError):
@@ -49,6 +54,9 @@ def create_app() -> FastAPI:
     app.include_router(exports.router, prefix="/api")
     app.include_router(users.router, prefix="/api")
     app.include_router(system_owner.router, prefix="/api")
+    app.include_router(calculated_fields.router, prefix="/api")
+    app.include_router(screen_tabs.router, prefix="/api")
+    app.include_router(dashboards.router, prefix="/api")
     app.include_router(system_health.router, prefix="/api")
     app.include_router(audit_log.router, prefix="/api")
     app.include_router(capacity.router, prefix="/api")
@@ -70,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(records.router, prefix="/api")
     app.include_router(production_flow.router, prefix="/api")
     app.include_router(plan_flow.router, prefix="/api")
+    app.include_router(plan_runs.router, prefix="/api")
     app.include_router(data_quality.router, prefix="/api")
     app.include_router(parameters.router, prefix="/api")
     app.include_router(scenarios.router, prefix="/api")

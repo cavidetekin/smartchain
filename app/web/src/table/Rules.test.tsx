@@ -262,13 +262,13 @@ describe("biçim: otomatik yazı rengi, ikon rengi ve yeri", () => {
   });
 });
 
-describe("boyama: Hücre · Rozet (K-211)", () => {
+describe("Gösterim: Dolgu · Rozet (K-211)", () => {
   it("Rozet yalnız zemin seçiliyken; önizleme ve hücrede yalnız değer boyanır, ikon rozetin dışında; zemin kalkınca Hücre'ye döner", async () => {
     await openTable();
     await screen.findByText("M-0");
     const dialog = await newRuleFrom("Güvenlik stoğu");
-    const paint = within(dialog).getByRole("radiogroup", { name: "Boyama" });
-    expect(within(paint).getByRole("radio", { name: "Hücre" })).toHaveAttribute("aria-checked", "true");
+    const paint = within(dialog).getByRole("radiogroup", { name: "Gösterim" });
+    expect(within(paint).getByRole("radio", { name: "Dolgu" })).toHaveAttribute("aria-checked", "true");
     expect(within(paint).getByRole("radio", { name: "Rozet" })).toBeDisabled();
     await userEvent.type(within(dialog).getByLabelText("Değer"), "100");
     await userEvent.tab();
@@ -289,10 +289,10 @@ describe("boyama: Hücre · Rozet (K-211)", () => {
     expect(panel.querySelector(".sc-rule-sample .sc-rule-badge")).not.toBeNull();       // listedeki örnek de rozet
     await userEvent.click(within(panel).getByRole("button", { name: /Güvenlik stoğu > 100 kuralını düzenle/ }));
     const edit = await screen.findByRole("dialog", { name: "Biçim kuralını düzenle" });
-    expect(within(within(edit).getByRole("radiogroup", { name: "Boyama" })).getByRole("radio", { name: "Rozet" })).toHaveAttribute("aria-checked", "true");
+    expect(within(within(edit).getByRole("radiogroup", { name: "Gösterim" })).getByRole("radio", { name: "Rozet" })).toHaveAttribute("aria-checked", "true");
     await pickColor("Zemin", "Renksiz");
-    const after = within(edit).getByRole("radiogroup", { name: "Boyama" });
-    expect(within(after).getByRole("radio", { name: "Hücre" })).toHaveAttribute("aria-checked", "true");
+    const after = within(edit).getByRole("radiogroup", { name: "Gösterim" });
+    expect(within(after).getByRole("radio", { name: "Dolgu" })).toHaveAttribute("aria-checked", "true");
     expect(within(after).getByRole("radio", { name: "Rozet" })).toBeDisabled();
   });
 

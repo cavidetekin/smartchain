@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 
 import { col, useTableTestSetup } from "../table/testBackend";
 import type { ViewDefinition, ViewPreset } from "../table/types";
-import { DATA_VERSION, meAs, mockApi, renderApp, type Reply } from "../test/helpers";
+import type { ScreenTab } from "../tabs/screenTabs";
+import { DATA_VERSION, meAs, mockApi, renderApp, type Reply, type Routes } from "../test/helpers";
 import type { GanttBox, GanttConfig, GanttSource } from "../ui/gantt/ganttModel";
 import { HEAT, PERIODS } from "../ui/gantt/testGantt";
 
@@ -69,7 +70,7 @@ const chainRoot = (no: string) => ({
             quantity: 60, uom: "KG", periods: ["H48 2026"], edge: { quantity: 20, uom: "KG" }, has_right: false }],
 });
 
-function backend() {
+function backend(extra: Routes = {}) {
   const sent: Sent[] = [];
   const keep = (reply: (body: Record<string, unknown>, method: string, url: string) => unknown) => (url: string, init?: RequestInit): Reply => {
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
@@ -92,13 +93,14 @@ function backend() {
       const kind = (body.start as { kind: string }).kind;
       return { root: chainRoot(kind === "supply" ? "ÜP-000072" : kind === "transaction" ? "ÜP-000090" : "ÜP-000071") };
     }),
+    ...extra,
   });
   return sent;
 }
 
-async function openScreen() {
+async function openScreen(extra: Routes = {}) {
   const user = userEvent.setup();
-  const sent = backend();
+  const sent = backend(extra);
   renderApp(PATH, meAs("Key user"));
   await waitFor(() => expect(document.querySelectorAll(".sc-gantt-box").length).toBeGreaterThan(0), { timeout: 5000 });
   return { user, sent };
@@ -203,5 +205,35 @@ describe("Malzeme planı", () => {
     await waitFor(() => expect(last(sent, `/api/${MP}/query`) ?? last(sent, `/api/${MP}/views`)).toBeTruthy());
     await user.click(within(screen.getByRole("radiogroup", { name: "Malzeme planı sekmeleri" })).getByRole("radio", { name: "Malzeme durumu" }));
     await waitFor(() => expect(sent.some((s) => s.url.startsWith(`/api/${MP}/views`) && s.url.includes("scope=malzeme-durumu"))).toBe(true));
+  });
+
+  it("sekme yönetimi (K-223): sunucunun sırası ve adı; eklenen Tablo sekmesi kilitli sabit filtreyle ve kendi görünüm kapsamında; detayda eklenen sekme üst kayda bağlı (via)", async () => {
+    const t = (key: string, name: string, area: "Ekran" | "Detay", extra: Partial<ScreenTab> = {}): ScreenTab => ({
+      id: null, key, area, origin: "Ürün", product_key: key, product_name: name, type: "Tablo", name, list: null, list_title: null, table: null,
+      hidden: false, removed: false, roles: [], fixed_filter: [], detail_path: null, ...extra });
+    const fixed = [[{ field: "SupplyType", operator: "=", value: "Üretim", compare_field: null }]];
+    const step = { column: "MaterialId", dir: "child" as const, to: "planning.PlannedSupply" };
+    const tabs = [t("stock", "Stok haritası", "Ekran"), t("status", "Durum", "Ekran"), t("summary", "Özet", "Ekran"),
+      t("sekme-7", "Üretim tedarikleri", "Ekran", { id: 7, origin: "Eklenen", product_key: null, list: PS, fixed_filter: fixed }),
+      t("chart", "Grafik", "Detay"), t("periods", "Dönem özeti", "Detay"), t("movements", "Hareketler", "Detay", { hidden: true }), t("supply", "Tedarik planı", "Detay"),
+      t("pegging", "Pegging", "Detay"),
+      t("sekme-8", "Tedarikler", "Detay", { id: 8, origin: "Eklenen", product_key: null, list: PS, detail_path: { from: "core.Material", steps: [step] } })];
+    const { user, sent } = await openScreen({ "/api/screens/15/tabs": { body: { screen: "15", can_manage: false, tabs } } });
+    const strip = () => screen.getByRole("radiogroup", { name: "Malzeme planı sekmeleri" });
+    await waitFor(() => expect(within(strip()).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Stok haritası", "Durum", "Özet", "Üretim tedarikleri"]));
+    await user.click(within(strip()).getByRole("radio", { name: "Üretim tedarikleri" }));
+    await waitFor(() => expect(last(sent, `/api/${PS}/views`)!.url).toContain("scope=sekme-7"));
+    expect(await screen.findByTestId("locked-chip")).toHaveTextContent("Tür = Üretim");
+    await waitFor(() => expect(last(sent, `/api/${PS}/query`)!.body.filters).toEqual([{ field: "*", op: "groups", groups: fixed }]));
+    expect(screen.queryByRole("menuitem", { name: "Sekme yönetimi" })).toBeNull();   // Key user: menüde yok
+    await user.click(within(strip()).getByRole("radio", { name: "Özet" }));
+    fireEvent.contextMenu(await screen.findByText("HAM-008"));
+    await user.click(within(await screen.findByRole("menu", { name: "HAM-008 işlemleri" })).getByRole("menuitem", { name: "Detayı göster" }));
+    await waitFor(() => expect(detail()).toHaveAccessibleName("HAM-008 · Döküm gövde"));
+    const detailStrip = within(detail()!).getByRole("radiogroup", { name: "Detay sekmeleri" });
+    expect(within(detailStrip).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Grafik", "Dönem özeti", "Tedarik planı", "Pegging", "Tedarikler"]);
+    await user.click(detailTab("Tedarikler"));
+    await waitFor(() => expect(last(sent, `/api/${PS}/query`)!.body.filters).toEqual(
+      [{ field: "Id", op: "via", path: { from: "core.Material", steps: [step] }, values: [6] }]));
   });
 });

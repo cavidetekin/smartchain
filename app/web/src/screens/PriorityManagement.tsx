@@ -20,6 +20,9 @@ import type { ListFilter, Row } from "../table/types";
 import { EditBar, UnsavedGuard, useTableEdits } from "../table/useTableEdits";
 import { Alert, type DetailTab, MasterDetail, OverflowTabs, Tooltip } from "../ui";
 import type { MenuAction } from "../ui/PopMenu";
+import { AddedTab } from "../tabs/AddedTab";
+import { TabsMenuContext } from "../tabs/TabsMenu";
+import { useScreenTabs } from "../tabs/useScreenTabs";
 import { HISTORY_HINTS } from "./DataScreen";
 
 const T = tr.priorities;
@@ -45,7 +48,8 @@ const LEVELS: Record<Tab, LevelSpec> = {
   siparis: { list: "priority-orders", level: "orders", name: (r) => `${text(r.OrderNo)} / ${text(r.LineNo)}`,
              cards: [{ value: "musteri", label: T.cards.customer, count: 1 }, { value: "proje", label: T.cards.project, count: 1 }, { value: "gecmis", label: M.history, count: 1 }] },
 };
-const TABS: { value: Tab; label: string }[] = [{ value: "musteri", label: T.tabs.customers }, { value: "proje", label: T.tabs.projects }, { value: "siparis", label: T.tabs.orders }];
+/** Ürün sekmeleri (anahtarlar `app/shared/screen-tabs.json` "32" ile aynı; K-223). */
+export const TABS: { value: Tab; label: string }[] = [{ value: "musteri", label: T.tabs.customers }, { value: "proje", label: T.tabs.projects }, { value: "siparis", label: T.tabs.orders }];
 // Kolon genişlikleri (rem): Sipariş sekmesinde on üç kolon dar tutulur (ana tablo ekrana sığsın; 1440 genişlikte kenar menü daraltılınca tamamı görünür)
 const HINTS: FieldHints = { Code: { width: 8 }, Name: { width: 18 }, Priority: { width: 7.4 }, [PG]: { width: 9.6 }, Origin: { width: 7.2 }, LocationCode: { width: 5.5 }, OrderNo: { width: 6.3 },
                             LineNo: { width: 5 }, CustomerCode: { width: 5.6 }, ProjectCode: { width: 5.2 }, MaterialCode: { width: 6.6 }, RequestedDate: { width: 6.8 },
@@ -210,16 +214,20 @@ export function PriorityManagement() {
   // Seçili sekme adreste (`?sekme=`); useSearchParams kullanılmaz (internetsizlik testi, bkz. Kapasite yönetimi)
   const location = useLocation();
   const navigate = useNavigate();
-  const wanted = new URLSearchParams(location.search).get("sekme");
-  const current: Tab = TABS.some((t) => t.value === wanted) ? wanted as Tab : TABS[0].value;
-  const lead = <OverflowTabs<Tab> label={T.sections} value={current} options={TABS}
-                                  onChange={(v) => navigate({ pathname: location.pathname, search: v === TABS[0].value ? "" : `?sekme=${v}` }, { replace: true })} />;
+  const screenTabs = useScreenTabs("32", TABS);   // sekme yönetimi (K-223)
+  const current = screenTabs.current(new URLSearchParams(location.search).get("sekme") ?? TABS[0].value);
+  const extra = screenTabs.added(current);
+  const lead = <OverflowTabs<string> label={T.sections} value={current} options={screenTabs.options}
+                                     onChange={(v) => navigate({ pathname: location.pathname, search: v === TABS[0].value ? "" : `?sekme=${v}` }, { replace: true })} />;
   return (
     <section className="sc-page--fill">
       <header className="sc-page-head">
         <h1>{T.title}</h1>
       </header>
-      <LevelTab key={current} tab={current} lead={lead} />
+      <TabsMenuContext.Provider value={screenTabs.menu}>
+        {extra ? <AddedTab key={extra.key} tab={extra} lead={lead} /> : <LevelTab key={current} tab={current as Tab} lead={lead} />}
+      </TabsMenuContext.Provider>
+      {screenTabs.panel}
     </section>
   );
 }

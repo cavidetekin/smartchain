@@ -1,7 +1,7 @@
 """Kaydın kartı (K-171, K-173): kod ve ad, güncel veride mi, İlişkili kayıtlar (yalnız Ana veri).
 
 Kart güncel veride olmayan kayda da açılır (geçmiş okunur): son versiyonu okunur, kapandığı versiyon yazılır. İlişkili kayıtlar sunucuda
-kimliklere çevrilir; ön yüz ilgili listeyi `Id` süzgeciyle (yalnız süzmede) açar. Okuma yetkisi olmayan ilişki gösterilmez.
+kimliklere çevrilir; ön yüz ilgili listeyi `Id` filtresiyle (yalnız süzmede) açar. Okuma yetkisi olmayan ilişki gösterilmez.
 Çoklu seçimde (K-171) kart seçili kayıtların ilişkilerinin birleşimini gösterir: okuyucular kayıt listesi alır, tek sorguda.
 """
 from collections.abc import Callable

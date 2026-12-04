@@ -17,10 +17,12 @@ ADDITIONAL = re.compile(r"Additional(Text|Number)\d+$")
 
 @dataclass(frozen=True)
 class SourceContext:
-    """Kaynağı istek başına kurulan listede (dönem tablosu, K-184) kaynağın bağlamı."""
+    """Kaynağı istek başına kurulan listede (dönem tablosu, K-184) kaynağın bağlamı. plan_run: okunacak plan hesabı (plan hesabı, veri versiyonu);
+    verilmezse senaryonun en son biten planı (K-208). Karşılaştırma kipi (K-225) B tarafının koşusunu böyle verir."""
     session: object
     scenario_id: int
     today: date
+    plan_run: tuple[int, int | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,12 @@ class ListDefinition:
     calculated: tuple[Mapping, ...] = ()
     # Ağaç kipinin alan çiftleri (K-214; docs/12 "Ağaç kipi"): {"id", "label", "key", "parent"}; key ve parent listenin alanları
     trees: tuple[Mapping, ...] = ()
+    # Karşılaştırma kipinde satırları eşleyen iş anahtarı (K-225; docs/08 "Karşılaştırma kipi"): kaynağın kolonları, boş olamaz. Plan tablolarının Id'si
+    # her koşuda değiştiği için Id olmaz. Boşsa liste yalnız grup düzeyinde karşılaştırılır (iki taraf alt alta).
+    compare_key: tuple[str, ...] = ()
+    # Karşılaştırma kipinin birleşik tanımında iki planın adı (kendi plan, karşılaştırılan; K-225 demo düzeltmesi): sanal alanların etiketi
+    # "Toplam tedarik (Baz)"; compare.definition yazar, boşsa liste karşılaştırma kipinde değildir.
+    compare_names: tuple[str, ...] = ()
 
     @property
     def sa_table(self) -> sa.FromClause:

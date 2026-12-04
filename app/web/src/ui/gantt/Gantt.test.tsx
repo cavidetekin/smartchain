@@ -1,5 +1,5 @@
 // Gantt çizimi (K-208, docs/12 "Gantt standardı"): tek satır eksen ve bugün, satır başlığı sütunları (alt satır, genişlik sürüklenerek), kutular
-// (kutu bilgisi ve alan başına yazı kalınlığı, renk, ikon ve ikon rengi), oransal dolgu, çok dönemli kutu ve dönem süzgecinde kırpılması, kutular
+// (kutu bilgisi ve alan başına yazı kalınlığı, renk, ikon ve ikon rengi), oransal dolgu, çok dönemli kutu ve dönem filtresinde kırpılması, kutular
 // bölmede ortalı, açıklama şeridi ve notlar, ortak ipucu bileşeninde ipucu tablosu (~0,6 sn gecikmeli, kutudan kutuya geçerken süre baştan), seçili
 // kutular (çerçeve; çoklu), tek tık, Ctrl + tık ve sağ tık, satır başlığına tık ve sağ tık, odak (belirgin ·
 // soluk), pegging okları, sürükle-bırak (hedef vurgusu, olay, sabitlenmiş kayıt), yakınlaştırma, Ctrl + tekerlek, Sığdır, anlık görüntü, boş durumlar.
@@ -113,7 +113,7 @@ describe("Gantt", () => {
     expect(loads[0].style.left).toBe(loads[1].style.left);
   });
 
-  it("çok dönemli kutu Başlangıç'ın döneminden Bitiş'in dönemine uzanır; dönem süzgecinde görünen kısma kırpılır; ipucunda gerçek tarihler", async () => {
+  it("çok dönemli kutu Başlangıç'ın döneminden Bitiş'in dönemine uzanır; dönem filtresinde görünen kısma kırpılır; ipucunda gerçek tarihler", async () => {
     const axis = { ...GROUP.axes[1], end: "PeriodEnd" };
     const config = { ...HEAT, axes: [axis] };
     const { unmount } = draw(config, { data: [{ columns: COLUMNS[CL], boxes: [SPAN_BOX] }] });
@@ -127,7 +127,7 @@ describe("Gantt", () => {
     unmount();
     draw(config, { data: [{ columns: COLUMNS[CL], boxes: [SPAN_BOX] }], range: { from: 3, to: null } });
     const clipped = loadsOf(2)[0];
-    expect(parseFloat(clipped.style.left)).toBeCloseTo(inset);                             // süzgecin ilk dönemi
+    expect(parseFloat(clipped.style.left)).toBeCloseTo(inset);                             // filtrenin ilk dönemi
     expect(parseFloat(clipped.style.width)).toBeCloseTo(26 - 2 * inset);
   });
 

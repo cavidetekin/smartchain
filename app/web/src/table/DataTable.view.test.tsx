@@ -394,7 +394,7 @@ describe("toplam satırı (K-210)", () => {
   const toggle = async (user: ReturnType<typeof userEvent.setup>) =>
     user.click(within(await viewMenu(user)).getByRole("menuitemcheckbox", { name: "Toplam satırı göster" }));
 
-  it("⚙ › Toplam satırı göster: altta satır, süzgeçten geçen bütün satırlar sunucudan; türü kolonunki; değişti; Kaydet görünüme yazar", async () => {
+  it("⚙ › Toplam satırı göster: altta satır, filtreden geçen bütün satırlar sunucudan; türü kolonunki; değişti; Kaydet görünüme yazar", async () => {
     const user = userEvent.setup();
     await openTable({ totals });
     expect(footer()).toBeNull();
@@ -417,7 +417,7 @@ describe("toplam satırı (K-210)", () => {
     await waitFor(() => expect(footer()).toBeNull());
   });
 
-  it("süzgeç değişince yeniden istenir, sıralama değişince istenmez; birimleri farklı miktarda —; satır yokken gizli", async () => {
+  it("filtre değişince yeniden istenir, sıralama değişince istenmez; birimleri farklı miktarda —; satır yokken gizli", async () => {
     const user = userEvent.setup();
     const view = savedView(5, "Toplam", { columns: STANDARD_FIELDS.map((field) => ({ field })), totals: true });
     await openTable({ totals: { aggregates: { SafetyStock: null }, mixed_units: ["SafetyStock"] }, views: { views: [view], default_view_id: 5 } });
@@ -794,7 +794,8 @@ describe("araç çubuğu düzeni (U-22, docs/12)", () => {
     const user = userEvent.setup();
     await openTable();
     const menu = await viewMenu(user);
-    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Kaydet", "Farklı kaydet", "Varsayılan yap", "Görünümü sil"]);
+    // "Özet kartlarını yönet" (K-222): System owner'da (fonksiyon 107 yazma) görünüm işlerinden sonra
+    expect(within(menu).getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Kaydet", "Farklı kaydet", "Varsayılan yap", "Görünümü sil", "Özet kartlarını yönet"]);
     expect(within(menu).getByRole("menuitem", { name: "Görünümü sil" })).toBeDisabled();  // Standart silinemez
     await user.keyboard("{Escape}");
     const clear = screen.getByRole("button", { name: "Sıralamayı temizle" });

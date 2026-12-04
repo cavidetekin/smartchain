@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { fold, formatDate, formatNumber, formatPercent, percentInput, percentValue, toIsoDate } from "../format";
 import { tr } from "../i18n/tr";
-import { Button, Checkbox, DateField, NumberField, RadioGroup, SearchField, Segment, SelectField, TextField } from "../ui";
+import { Button, Checkbox, DateField, NumberField, RadioGroup, SearchField, Segment, SelectField, TextField, Tooltip } from "../ui";
 import { listApi, type ListColumn, type ListFilter, type ListValue, type NumberOp, type ValueCount } from "./types";
 
 const T = tr.table;
@@ -16,6 +16,8 @@ interface MenuProps {
   /** Diğer alanların filtreleri: liste filtresinin değerleri bunlarla daraltılır. */
   others: ListFilter[];
   onApply(filter: ListFilter | null): void;
+  /** Değer listesi başka kaynaktan (ör. panonun ortak filtresi: parçaların değerleri, K-224); boşsa nedeni ipucunda. Sayısı olmayan değerde sayı yazmaz. */
+  loadValues?(search: string, signal: AbortSignal): Promise<{ values: ValueCount[]; reason?: string }>;
 }
 
 export function valueLabel(v: ListValue): string {
@@ -102,16 +104,24 @@ function TextFilter({ column, filter, onApply }: MenuProps) {
   );
 }
 
-function ListFilterMenu({ list, column, filter, others, onApply }: MenuProps) {
+function ListFilterMenu({ list, column, filter, others, onApply, loadValues }: MenuProps) {
   const [selected, setSelected] = useState<ListValue[]>(filter?.values ?? []);
   const [empty, setEmpty] = useState(filter?.op === "empty" || Boolean(filter?.empty));
   const [search, setSearch] = useState("");
   const [server, setServer] = useState<ValueCount[] | null>(null);
+  const [reason, setReason] = useState<string | undefined>(undefined);
+  const loadRef = useRef(loadValues);
+  loadRef.current = loadValues;
 
   useEffect(() => {
     if (!column.values_from_server) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
+      const load = loadRef.current;
+      if (load) {
+        load(search, ctrl.signal).then((r) => { setServer(r.values); setReason(r.reason); }).catch(() => { if (!ctrl.signal.aborted) setServer([]); });
+        return;
+      }
       listApi(list).values({ field: column.field, search, filters: others }, ctrl.signal)
         .then(setServer).catch(() => setServer([]));
     }, search ? 300 : 0);
@@ -145,11 +155,13 @@ function ListFilterMenu({ list, column, filter, others, onApply }: MenuProps) {
             {emptyCount !== undefined && <span className="sc-num sc-muted">{formatNumber(emptyCount)}</span>}
           </div>
         )}
-        {options.length === 0 && server !== null && <p className="sc-muted">{T.noValues}</p>}
+        {options.length === 0 && server !== null && (reason
+          ? <Tooltip content={reason} focusable><p className="sc-muted">{T.noValues}</p></Tooltip>
+          : <p className="sc-muted">{T.noValues}</p>)}
         {options.map((o) => (
           <div key={String(o.value)} className="sc-table-pop-option">
             <Checkbox label={valueLabel(o.value)} checked={selected.includes(o.value)} onChange={(on) => toggle(o.value, on)} />
-            {o.count !== undefined && <span className="sc-num sc-muted">{formatNumber(o.count)}</span>}
+            {o.count != null && <span className="sc-num sc-muted">{formatNumber(o.count)}</span>}
           </div>
         ))}
       </div>

@@ -126,6 +126,7 @@ PLAN_DEMAND_MATERIAL = ListDefinition(
     filter_only=("MaterialId",),
     related_table=relations.register_links("plan:demand-material", (("MaterialId", "Malzeme"),)),
     chart_value="UnmetQuantity",
+    compare_key=("MaterialId",),
 )
 
 
@@ -136,7 +137,13 @@ _PD_TYPES = {"Id": sa.BigInteger(), "MaterialId": sa.BigInteger(), "CustomerId":
              "MaterialCode": sa.Unicode(50), "MaterialName": sa.Unicode(200), "Uom": sa.Unicode(10), "DemandQuantity": D, "DueDate": sa.Date(),
              "DuePeriod": sa.Date(), "PriorityGroup": sa.Integer(), "IsIncluded": sa.Boolean(), "FulfilledQuantity": D, "OnTimeQuantity": D,
              "LateQuantity": D, "UnmetQuantity": D, "FulfillmentPct": R, "OnTimePct": R, "LastFulfillmentPeriod": sa.Date(), "DelayPeriods": sa.Integer(),
-             "Status": sa.Unicode(30)}
+             "Status": sa.Unicode(30), "DemandKey": sa.Unicode(80)}
+
+
+# Talebin iş anahtarı (karşılaştırma kipinde satır eşleme, K-225): sipariş satırının ya da tahminin kaydı (çekirdek kaydın Id'si versiyonlar boyunca
+# aynıdır, K-63); ikisi de yoksa tür, sipariş no, satır, alt satır. Plan hesabının kendi Id'si her koşuda değişir.
+_DEMAND_KEY = ("COALESCE(N'S' + CAST(d.SalesOrderLineId AS nvarchar(20)), N'F' + CAST(d.ForecastId AS nvarchar(20)), "
+               "N'N' + CONCAT(d.DemandType, N'|', d.OrderNo, N'|', d.[LineNo], N'|', d.LineItemNo))")
 
 
 def _status(alias: str = "d") -> str:
@@ -157,7 +164,7 @@ SELECT d.Id, d.MaterialId, d.CustomerId, d.ProjectId, d.DemandType, d.OrderNo, d
        d.LastFulfillmentPeriodStart AS LastFulfillmentPeriod,
        CASE WHEN ISNULL(d.LateQuantity, 0) <= 0 AND d.LastFulfillmentPeriodStart IS NOT NULL THEN 0
             ELSE {_delay(ps, 'd.DuePeriodStart', 'd.LastFulfillmentPeriodStart')} END AS DelayPeriods,
-       {_status()} AS Status
+       {_status()} AS Status, {_DEMAND_KEY} AS DemandKey
 FROM planning.PlannedDemand d
 LEFT JOIN core.Material m ON m.Id = d.MaterialId AND {_valid('m', version)}
 LEFT JOIN core.Customer cu ON cu.Id = d.CustomerId AND {_valid('cu', version)}
@@ -189,6 +196,7 @@ PLAN_PLANNED_DEMAND = ListDefinition(
     key_fields=("Id", "MaterialId", "FulfilledQuantity"),
     filter_only=("MaterialId", "CustomerId", "ProjectId"),
     related_table=relations.register_links("plan:planned-demand", (("MaterialId", "Malzeme"), ("CustomerId", "Müşteri"), ("ProjectId", "Proje"))),
+    compare_key=("DemandKey",),
 )
 
 
@@ -235,6 +243,7 @@ GROUP BY d.{key}"""
         filter_only=(key,),
         related_table=relations.register_links(f"plan:demand-{owner.lower()}", ((key, label),)),
         chart_value="UnmetQuantity",
+        compare_key=(key,),
     )
 
 

@@ -47,6 +47,9 @@ export function validFontSize(value: unknown): FontSize | null {
   return (FONT_SIZES as readonly unknown[]).includes(value) ? (value as FontSize) : null;
 }
 
+/** Ortak filtre alanında seçilen değerler (değerlerden biri; `empty`: boş da). */
+export interface SharedValue { values: (string | number | boolean)[]; empty?: boolean }
+
 export interface DataScreenPrefs {
   tab: string | null;
   tables: Record<string, string>;
@@ -79,6 +82,12 @@ export function userPrefs(userId: number) {
       return typeof w === "number" && w >= PANEL_MIN_REM && w <= PANEL_MAX_REM ? w : PANEL_DEFAULT_REM;
     },
     setPanelWidth: (rem: number) => write(key("panelWidth"), rem),
+    /** Panonun ortak filtresinde son seçim (K-224, Ö-4): pano başına; alan anahtarı (`tablo|alan`) → değerler. Pano tanımını değiştirmez. */
+    dashboardFilters: (tabId: number): Record<string, SharedValue> => {
+      const v = read<unknown>(key(`dashboard.${tabId}`), {});
+      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, SharedValue>) : {};
+    },
+    setDashboardFilters: (tabId: number, value: Record<string, SharedValue>) => write(key(`dashboard.${tabId}`), value),
   };
 }
 

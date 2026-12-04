@@ -161,7 +161,7 @@ function RuleDialog({ editing, onClose, onSaved }: { editing: Editing; onClose()
       </div>
       {fields.length > 0 && (
         <>
-          <ConditionEditor fields={fields} groups={draft.groups} onChange={(groups) => setDraft({ ...draft, groups })} />
+          <ConditionEditor fields={fields} groups={draft.groups} freeText onChange={(groups) => setDraft({ ...draft, groups })} />
           {draft.groups.length === 0 && <p className="sc-muted">{T.noCondition}</p>}
           <ResultEditor fields={fields} target={target} result={draft.result} onChange={(result) => setDraft({ ...draft, result })} />
           <Segment<string> label={T.mode} value={mode} options={[{ value: MODE_ONLY_EMPTY, label: T.onlyEmpty }, { value: MODE_ALWAYS, label: T.always }]}

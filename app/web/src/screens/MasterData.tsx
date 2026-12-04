@@ -7,5 +7,5 @@ import { MASTER_TABS } from "./dataScreenTabs";
 export { MASTER_TABS } from "./dataScreenTabs";
 
 export function MasterData() {
-  return <DataScreen id="masterData" title={tr.masterData.title} sections={tr.masterData.sections} tabs={MASTER_TABS} countsUrl="/api/master-data/counts" />;
+  return <DataScreen screenNo="03" id="masterData" title={tr.masterData.title} sections={tr.masterData.sections} tabs={MASTER_TABS} countsUrl="/api/master-data/counts" />;
 }

@@ -1,5 +1,5 @@
-// Gantt'ın veriyle bağlanması (K-208): satırlar satır tablosunun süzgeci ve sıralamasıyla (satır başlığı sütunlarının alanları), kutular her kutu
-// ekseninin kaynağından (kutu ucu; Başlangıç ve Bitiş), dönemler senaryonun plan dönemleri (dönem süzgeci istemcide; yalnız Gantt'a). Yalnız
+// Gantt'ın veriyle bağlanması (K-208): satırlar satır tablosunun filtresi ve sıralamasıyla (satır başlığı sütunlarının alanları), kutular her kutu
+// ekseninin kaynağından (kutu ucu; Başlangıç ve Bitiş), dönemler senaryonun plan dönemleri (dönem filtresi istemcide; yalnız Gantt'a). Yalnız
 // görünüşü değiştiren ayar (renk, kalınlık, yükseklik, dizilim, bölme, satır sütunu genişliği) yeniden istek atmaz: kutular eldeki veriyle anında
 // çizilir. Odak (belirgin · soluk), pegging okları ve sürükleme izni burada hesaplanır; çizim `Gantt` bileşenindedir.
 import { type Ref, useEffect, useMemo, useState } from "react";
@@ -39,7 +39,7 @@ export const ganttApi = {
 
 export interface GanttPicked { key: string; axisIndex: number; axis: GanttAxis; box: GanttBox; columns: Columns; row: GanttRow; period: GanttPeriod | null }
 
-/** Yüklenen verinin özeti (ayar paneli ve süzgeç için): dönemler, eksen başına kolonlar ve kutular. */
+/** Yüklenen verinin özeti (ayar paneli ve filtre için): dönemler, eksen başına kolonlar ve kutular. */
 export interface GanttLoaded { periods: GanttPeriod[]; columns: Columns[]; boxes: GanttBox[][] }
 
 interface Loaded {
@@ -71,7 +71,7 @@ export function GanttView({ rowList, rowLabels, config, sources, filters, sort, 
   rowLabels: readonly string[];
   config: GanttViewConfig;
   sources: readonly GanttSource[];
-  /** Satır tablosunun süzgeci ve sıralaması: Gantt satırları tabloyla aynıdır (huni süzgeci tablonunkiyle ortak). */
+  /** Satır tablosunun filtresi ve sıralaması: Gantt satırları tabloyla aynıdır (huni filtresi tablonunkiyle ortak). */
   filters: ListFilter[];
   sort: SortItem[];
   scenarioId: number | undefined;
@@ -116,7 +116,7 @@ export function GanttView({ rowList, rowLabels, config, sources, filters, sort, 
       const fields = [...new Set(cols.flatMap((c) => [c.field, ...(c.sub ? [c.sub] : [])]))];
       const found = await ganttApi.rows(rowList, { scenario_id: scenarioId, fields, sort, filters }, ctrl.signal);
       const rows: GanttRow[] = found.rows.map((r) => ({ id: Number(r.Id), cells: cols.map((c) => ({ title: text(r[c.field]), sub: c.sub ? text(r[c.sub]) : "" })) }));
-      const ids = filters.length ? rows.map((r) => r.id) : undefined;   // süzgeç yoksa bütün satırların kutuları
+      const ids = filters.length ? rows.map((r) => r.id) : undefined;   // filtre yoksa bütün satırların kutuları
       const lists = [...new Set(config.axes.map((a) => a.source))];
       const columnLists = await Promise.all(lists.map((s) => listApi(s).columns(ctrl.signal)));
       const base = new Map(lists.map((s, i) => [s, columnLists[i].columns]));

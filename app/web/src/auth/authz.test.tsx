@@ -22,8 +22,11 @@ describe("menü role göre (K-100)", () => {
     ["System owner", ["Planlama", "Takip", "Veri", "Parametre", "Yönetim"], ["Veri yükleme", "Kullanıcılar", "Sistem ayarları"], []],
     ["Admin", ["Planlama", "Takip", "Veri", "Parametre", "Yönetim"], ["Kullanıcılar", "Sistem sağlığı", "Sistem ayarları"], []],  // K-164: yalnız Zamanlanmış işler sekmesi
     ["Key user", ["Planlama", "Takip", "Veri", "Parametre", "Yönetim"], ["Kaynak doluluk", "Veri yükleme", "Senaryolar", "Denetim izi"], ["Kullanıcılar", "Senaryo karşılaştırma"]],
-    ["End user", ["Takip", "Veri", "Parametre"], ["Uyarılar", "Ana veri", "Veri kalitesi", "Kapasite yönetimi"],
-     ["Senaryo karşılaştırma", "Kaynak doluluk", "Veri yükleme", "Veri kuralları", "Validasyon kuralları", "Parametreler", "Senaryolar", "Kullanıcılar", "Denetim izi"]],  // K-142
+    // End user plan okuma ekranlarını görür (43 okuma, K-216; 8.4A demo düzeltmesi); müdahale ve yayın ekranlarını görmez
+    ["End user", ["Planlama", "Takip", "Veri", "Parametre"],
+     ["Kaynak doluluk", "Malzeme planı", "Talep karşılama", "Uyarılar", "Ana veri", "Veri kalitesi", "Kapasite yönetimi", "Model kısıtları", "Öncelik yönetimi"],
+     ["Senaryo karşılaştırma", "Ürün bazlı planlama", "Kaynak bazlı planlama", "Sipariş bazlı planlama", "Yayın", "Veri yükleme", "Veri kuralları",
+      "Validasyon kuralları", "Parametreler", "Senaryolar", "Kullanıcılar", "Denetim izi"]],  // K-142
   ])("%s", (role, expectedGroups, shown, hidden) => {
     mockApi();
     renderApp("/ana-sayfa", meAs(role));
@@ -56,6 +59,12 @@ describe("yetkisiz ekran", () => {
     expect(screen.getByText("Bu ekran için System owner yetkisi gerekir. Smartchain desteğine başvurun.")).toBeInTheDocument();
   });
 
+  it("End user plan ekranını adresten açar; müdahale ekranı kapalı (43 okuma, K-216)", () => {
+    mockApi();
+    renderApp("/planlama/siparis-bazli", meAs("End user"));
+    expect(screen.getByText("Bu ekran için Key user yetkisi gerekir. Yetki için yöneticinize başvurun.")).toBeInTheDocument();
+  });
+
   it("End user tablo ekranını açar (raporlama serbest, K-99)", () => {
     mockApi();
     renderApp("/tablo", meAs("End user"));
@@ -86,7 +95,8 @@ describe("403 ve rol değişikliği", () => {
       "/api/auth/me": { body: meAs("End user") },
     });
     renderApp("/ana-sayfa", meAs("Admin"));
-    await waitFor(() => expect(groups()).toEqual(["Takip", "Veri", "Parametre"]));   // Parametre: yalnız Kapasite yönetimi (K-185)
+    await waitFor(() => expect(groups()).toEqual(["Planlama", "Takip", "Veri", "Parametre"]));   // Yönetim kalkar; Planlama yalnız plan okuma ekranları (K-216)
+    expect(links()).not.toContain("Veri yükleme");
     expect(screen.queryByRole("form", { name: "Giriş" })).toBeNull();
   });
 });

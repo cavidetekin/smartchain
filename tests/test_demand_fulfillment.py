@@ -1,5 +1,5 @@
 """Talep karşılama (K-216, geliştirme 8.4; ekran 33): malzeme × dönem önbelleğinin karşılama kolonları, talep özeti, Talep karşılama satırları
-(Durum, Zamanında oranı, Gecikme), müşteri ve proje toplamları, Karşılama detayı, Pegging'in kök talep süzgeci, hazır görünümler, Karşılama
+(Durum, Zamanında oranı, Gecikme), müşteri ve proje toplamları, Karşılama detayı, Pegging'in kök talep filtresi, hazır görünümler, Karşılama
 haritasının satır listesi ve talepten Pegging zinciri.
 
 Sentetik v0'da ve plan fikstürüyle (Smartchain_test). Fikstür planları yoksa yükler.
@@ -152,7 +152,7 @@ def test_demand_material_summary(api, db_engine, world):
 
 
 def test_planned_demand_rows_status_and_delay(api, db_engine, world):
-    """Talep karşılama satırları (plana dahil olmayanlar dahil): Durum, Zamanında oranı, Gecikme (dönem); Sipariş ve Tahmin taban süzgeçleri."""
+    """Talep karşılama satırları (plana dahil olmayanlar dahil): Durum, Zamanında oranı, Gecikme (dönem); Sipariş ve Tahmin taban filtreleri."""
     rows = query(api, "plan-planned-demand", fields=["OrderNo", "DemandType", "IsIncluded", "DemandQuantity", "FulfilledQuantity", "LateQuantity",
                                                       "UnmetQuantity", "Status", "DelayPeriods", "DuePeriod", "LastFulfillmentPeriod", "OnTimePct"])
     with db_engine.connect() as c:

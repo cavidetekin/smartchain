@@ -10,15 +10,15 @@ Toplama veritabanında yapılır, ekrana yalnız istenen satır parçası gelir 
 
 Filtre, satır kapsamı, veri versiyonu ve ilişkili alan birleştirmeleri liste sorgusunun kurucusundan (`Builder`) gelir.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import sqlalchemy as sa
 
 from app.periods import periods as period_list
 
 from .chart import DATE_KINDS, MAX_PERIODS, TooManyPeriods, _bucket_expr, next_period, tr_key
-from .query import PARALLEL_HINT, Builder, turkish
-from .request import PERIOD_FNS, PIVOT_RULE_OPS, PivotAxis, PivotRequest, PivotValueSpec
+from .query import PARALLEL_HINT, RULE_OPS, Builder, relative_range, rule_kind, turkish
+from .request import PERIOD_FNS, PIVOT_RULE_OPS, PivotAxis, PivotHeaderRule, PivotRequest, PivotValueSpec
 
 MAX_LEAF_COLUMNS = 200      # yaprak sütun (sütun alanlarının değer birleşimi)
 MAX_VALUE_COLUMNS = 400     # çizilen değer sütunu: sütun (toplamlar dahil) × değer
@@ -35,7 +35,7 @@ class PivotTooLarge(ValueError):
 
 
 def problems(b: Builder, rows: list[PivotAxis], columns: list[PivotAxis], values: list[PivotValueSpec], sort_by: str,
-             where: str = "") -> list[dict]:
+             where: str = "", header_rules: list[PivotHeaderRule] = ()) -> list[dict]:
     """Alan ve hesaplama doğrulaması; görünüm kaydı da aynı denetimi kullanır (`where`: alan yolunun öneki)."""
     out: list[dict] = []
 
@@ -99,6 +99,26 @@ def problems(b: Builder, rows: list[PivotAxis], columns: list[PivotAxis], values
                 bad(f"values.{i}.weight", "Ağırlıklı ortalama için başka bir sayı alanı seçilmeli")
     if sort_by != "name" and sort_by not in ids:
         bad("sort.by", f"Bilinmeyen değer: {sort_by}")
+    # satır başlığı kuralları (K-220): değere bakan kural sayı koşulu, satır alanına bakan kural alanın tipine göre koşul; başka alanla karşılaştırma yok
+    row_fields = [a.field for a in rows]
+    for j, rule in enumerate(header_rules):
+        at, c = f"header_rules.{j}", rule.condition
+        if c.field_ref:
+            bad(f"{at}.condition.field_ref", "Satır başlığı kuralında başka alanla karşılaştırma yok")
+        if rule.on == "value":
+            if rule.value not in ids:
+                bad(f"{at}.value", f"Bilinmeyen değer: {rule.value}")
+            elif c.op not in PIVOT_RULE_OPS:
+                bad(f"{at}.condition.op", "Değere bakan kuralda yalnız sayı koşulları kullanılır")
+        elif rule.field not in row_fields:
+            bad(f"{at}.field", f"Satır alanı değil: {rule.field}")
+        elif c.op not in RULE_OPS[rule_kind(b.table.c[rule.field])]:
+            bad(f"{at}.condition.op", f"{b.columns[rule.field]['label']} alanında '{c.op}' kullanılamaz")
+        if len(set(rule.targets)) != len(rule.targets):
+            bad(f"{at}.targets", "Boyanan satır alanı iki kez seçilemez")
+        for name in rule.targets:
+            if name not in row_fields:
+                bad(f"{at}.targets", f"Boyanan satır alanı değil: {name}")
     return out
 
 
@@ -110,6 +130,9 @@ class Pivot:
         t = b.table
         self.R, self.C = len(req.rows), len(req.columns)
         self.index = {v.id: k for k, v in enumerate(req.values)}
+        # satır başlığı kuralları (K-220): değere bakan kural satırın toplam sütununa bakar; sütun toplamı gösterilmese de hesaplanır
+        self.header_rules = [r for r in getattr(req, "header_rules", []) if r.enabled]
+        self.row_total = self.C > 0 and any(r.on == "value" for r in self.header_rules)
         rx = [self._axis(a, week_start) for a in req.rows]
         cx = [self._axis(a, week_start) for a in req.columns]
         cols = [x.label(f"r{i}") for i, x in enumerate(rx)] + [x.label(f"c{i}") for i, x in enumerate(cx)]
@@ -126,7 +149,7 @@ class Pivot:
         # Kullanılan toplama düzeyleri (satır öneki i × sütun öneki j): yapraklar her zaman; toplam ve ara toplamlar açıksa onlar; değere göre
         # sıralamada satır düzeylerinin sütun toplamı. Kullanılmayan düzeyin penceresi kurulmaz (K-214 madde 14 i).
         rows_i = {self.R} | ({0} if req.totals.rows else set()) | (set(range(1, self.R)) if req.totals.subtotals else set())
-        cols_j = {self.C} | ({0} if req.totals.columns else set()) | (set(range(1, self.C)) if req.totals.subtotals else set())
+        cols_j = {self.C} | ({0} if req.totals.columns or self.row_total else set()) | (set(range(1, self.C)) if req.totals.subtotals else set())
         self.levels = {(i, j) for i in rows_i for j in cols_j} | ({(i, 0) for i in range(self.R + 1)} if req.sort.by != "name" else set())
         for k, v in enumerate(req.values):
             if v.kind == "calc" or v.fn == "count":
@@ -268,7 +291,7 @@ class Pivot:
             if k in self.unit_of:
                 unit = sa.case((base.c[f"a{k}"].is_not(None), base.c[self.unit_of[k]]))
                 cols += [sa.func.min(unit).label(f"ua{k}"), sa.func.max(unit).label(f"ub{k}")]
-        levels = [self.C] + (list(range(self.C - 1, 0, -1)) if req.totals.subtotals else []) + ([0] if req.totals.columns and self.C else [])
+        levels = [self.C] + (list(range(self.C - 1, 0, -1)) if req.totals.subtotals else []) + ([0] if (req.totals.columns or self.row_total) and self.C else [])
         sets = [sa.tuple_(page.c.rn, *self.c[:n]) for n in levels]
         group = [sa.func.grouping_sets(*sets)] if self.C else [page.c.rn]
         return (sa.select(*cols).select_from(page.join(base, sa.and_(*match)))
@@ -374,16 +397,19 @@ class Pivot:
         """Parçanın satırları: anahtar, düzey, toplam mı ve değer × sütun hücreleri."""
         position = {tuple(c["key"]): i for i, c in enumerate(columns) if not c.get("empty")}
         grid: dict[int, list[list]] = {r["rn"]: [[None] * len(columns) for _ in self.req.values] for r in rows}
+        totals: dict[int, list] = {r["rn"]: [None] * len(self.req.values) for r in rows}   # satırın toplam sütunu (K-220; başlık kuralları)
         for cell in cells:
             level = next((j for j in range(self.C) if cell[f"gc{j}"]), self.C)
             at = position.get(tuple(cell[f"c{j}"] for j in range(level)))
-            if at is None or cell["rn"] not in grid:
+            total_here = self.row_total and level == 0
+            if (at is None and not total_here) or cell["rn"] not in grid:
                 continue
             order = sorted(range(len(self.req.values)), key=lambda k: self.req.values[k].kind == "calc")  # hesaplananlar sonda: işlenenler hazır
+            here = (lambda x: grid[cell["rn"]][self.index[x]][at]) if at is not None else (lambda x: totals[cell["rn"]][self.index[x]])
             for k in order:
                 value = to_json(cell[f"v{k}"])
                 v = self.req.values[k]
-                if v.kind == "calc" and any(_is_mixed(grid[cell["rn"]][self.index[x]][at]) for x in (v.a, v.b)):
+                if v.kind == "calc" and any(_is_mixed(here(x)) for x in (v.a, v.b)):
                     value = None                      # işlenenlerden biri karışık birimli: hesaplanan değer de boş
                 if value is not None and k in self.unit_of:
                     a, b = cell[f"ua{k}"], cell[f"ub{k}"]
@@ -392,7 +418,10 @@ class Pivot:
                     elif a == b:
                         d = unit_decimals.get(a)
                         value = {"v": value, "d": DEFAULT_DECIMALS if d is None else int(d)}
-                grid[cell["rn"]][k][at] = value
+                if at is not None:
+                    grid[cell["rn"]][k][at] = value
+                if total_here:
+                    totals[cell["rn"]][k] = value
         out = []
         for r in rows:
             level = next((i for i in range(self.R) if r[f"g{i}"]), self.R)
@@ -400,8 +429,34 @@ class Pivot:
             formats = self._formats(item, columns)
             if formats:
                 item["formats"] = formats
+            header = self._header(r, item, totals[r["rn"]] if self.C else [c[0] for c in item["cells"]])
+            if header:
+                item["header"] = header
             out.append(item)
         return out
+
+    def _header(self, raw: dict, row: dict, totals: list) -> list | None:
+        """Satır başlığı kuralları (K-220): satır alanı sırasına göre o alanı boyayan ve tutan ilk (etkin) kuralın sırası ya da None. Değere
+        bakan kural satırın toplam sütunundaki sonucuna, satır alanına bakan kural o alanın anahtarına bakar; tutarsa boyanan satır alanlarının
+        (`targets`; boşsa değer kuralında en içteki, satır alanı kuralında alanın kendisi) hücreleri boyanır. Toplam satırları değerlendirilmez."""
+        if not self.header_rules or row["total"]:
+            return None
+        out: list = [None] * self.R
+        position = {a.field: i for i, a in enumerate(self.req.rows)}
+        for n, rule in enumerate(self.header_rules):
+            own = self.R - 1 if rule.on == "value" else position[rule.field]
+            spots = [position[f] for f in rule.targets if f in position] or [own]
+            if all(out[j] is not None for j in spots):
+                continue   # boyayacağı hücrelerin hepsinde üstteki kural tuttu
+            if rule.on == "value":
+                hit = rule_hit(totals[self.index[rule.value]], [rule]) is not None
+            else:
+                hit = key_hit(raw[f"r{own}"], rule.condition, rule_kind(self.b.table.c[rule.field]), self.b.today)
+            if hit:
+                for j in spots:
+                    if out[j] is None:
+                        out[j] = n
+        return out if any(h is not None for h in out) else None
 
     def _formats(self, row: dict, columns: list[dict]) -> dict[str, list]:
         """Değerlerin kuralları hesaplanmış hücrede (K-183): ilk tutan etkin kuralın sırası; toplam hücreleri yalnız "Toplamlara da uygula"da."""
@@ -443,6 +498,62 @@ def rule_hit(cell, rules: list) -> int | None:
                 or (c.op == "between" and c.min is not None and c.max is not None and c.min <= value <= c.max)):
             return i
     return None
+
+
+def _fold(text: str) -> str:
+    """Türkçe harf duyarsız karşılaştırma (filtredeki gibi): I → ı, İ → i, sonra küçük harf."""
+    return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+def _day(value) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def key_hit(value, c, kind: str, today: date) -> bool:
+    """Satır alanının anahtarında koşul (K-220): işlemler tablodaki koşullu biçimdeki gibi alanın tipine göre (`RULE_OPS`). Tarih alanında
+    anahtar dönemin ilk günüdür; göreli tarih bugüne göre."""
+    if c.op == "always":
+        return True
+    if c.op == "empty":
+        return value is None or value == ""
+    if value is None or value == "":
+        return False
+    if kind == "bool":
+        return value in (c.values or [])
+    if kind == "text":
+        text = _fold(str(value))
+        if c.op == "in":
+            return any(text == _fold(str(v).strip()) for v in c.values or [])
+        if not isinstance(c.value, str):
+            return False
+        want = _fold(c.value.strip())
+        return {"equals": text == want, "contains": want in text, "starts_with": text.startswith(want)}.get(c.op, False)
+    if kind == "date":
+        day = _day(value)
+        if day is None:
+            return False
+        if c.op == "relative":
+            lo, hi = relative_range(str(c.value), today)
+            return lo <= day < hi   # [başlangıç, bitiş)
+        if c.op == "between":
+            return (c.from_ is None or day >= c.from_) and (c.to is None or day <= c.to)
+        ref = _day(c.value)
+        return ref is not None and {"gt": day > ref, "lt": day < ref, "eq": day == ref}.get(c.op, False)
+    number = float(value)
+    if c.op == "between":
+        return (c.min is None or number >= c.min) and (c.max is None or number <= c.max)
+    if c.value is None:
+        return False
+    return {"gt": number > float(c.value), "lt": number < float(c.value), "eq": number == float(c.value)}.get(c.op, False)
 
 
 MONTHS = period_list.MONTHS

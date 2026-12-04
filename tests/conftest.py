@@ -127,6 +127,7 @@ def db_engine():
         if _run_lock is None:
             raise testdb.TestRunBusy(testdb.BUSY)
         testdb.upgrade_schema()
+        testdb.sync_dictionary(engine)          # API başlangıcının sözlük eşitlemesi (K-221)
         testdb.clear_leftovers(engine)
         testdb.ensure_fixture_horizon(engine)   # plan fikstürünün ufuk ön koşulu (K-209); sentetik yüklemeden önce
         testdb.ensure_synthetic(engine)

@@ -15,6 +15,10 @@ import { listApi, type ListFilter, type Row } from "../table/types";
 import { type DetailTab, MasterDetail, OverflowTabs } from "../ui";
 import { ganttApi } from "../ui/gantt/GanttView";
 import { type GanttSelection, GanttWorkspace } from "../ui/gantt/GanttWorkspace";
+import { AddedTab } from "../tabs/AddedTab";
+import type { DetailMaster } from "../tabs/screenTabs";
+import { TabsMenuContext } from "../tabs/TabsMenu";
+import { contentKey, useScreenTabs } from "../tabs/useScreenTabs";
 import { type ChainStart, PeggingChain, usePeggingMenu } from "./PeggingChain";
 
 const T = tr.demandFulfillment;
@@ -27,9 +31,10 @@ export const ORDER_TYPES = ["Kesin sipariş", "Teklif", "Beklemedeki sipariş"];
 const FORECAST = "Tahmin";
 type Tab = "map" | "orders" | "forecasts" | "customers" | "projects";
 type DetailKind = "fulfillment" | "pegging" | "orders" | "forecasts";
-const TABS: { value: Tab; label: string }[] = (["map", "orders", "forecasts", "customers", "projects"] as const).map((t) => ({ value: t, label: T.tabs[t] }));
-const DEMAND_TABS: DetailTab<DetailKind>[] = [{ value: "fulfillment", label: T.detail.fulfillment, count: 1 }, { value: "pegging", label: T.detail.pegging, count: 1 }];
-const OWNER_TABS: DetailTab<DetailKind>[] = [{ value: "orders", label: T.detail.orders, count: 1 }, { value: "forecasts", label: T.detail.forecasts, count: 1 }];
+/** Ürün sekmeleri (anahtarlar `app/shared/screen-tabs.json` "33" ile aynı; K-223). */
+export const TABS: { value: Tab; label: string }[] = (["map", "orders", "forecasts", "customers", "projects"] as const).map((t) => ({ value: t, label: T.tabs[t] }));
+export const DEMAND_TABS: DetailTab<DetailKind>[] = [{ value: "fulfillment", label: T.detail.fulfillment, count: 1 }, { value: "pegging", label: T.detail.pegging, count: 1 }];
+export const OWNER_TABS: DetailTab<DetailKind>[] = [{ value: "orders", label: T.detail.orders, count: 1 }, { value: "forecasts", label: T.detail.forecasts, count: 1 }];
 const ORDERS: ListFilter = { field: "DemandType", op: "in", values: ORDER_TYPES };
 const FORECASTS: ListFilter = { field: "DemandType", op: "in", values: [FORECAST] };
 
@@ -53,7 +58,7 @@ function useMaterials() {
   return useMemo(() => new Map(rows.map((r) => [Number(r.Id), r])), [rows]);
 }
 
-/** Haritada seçilen malzemenin Karşılama detayındaki satırlarının talepleri (Pegging'in kök talep süzgeci). undefined: okunuyor. */
+/** Haritada seçilen malzemenin Karşılama detayındaki satırlarının talepleri (Pegging'in kök talep filtresi). undefined: okunuyor. */
 function useDemandIds(pick: Picked | null, filters: ListFilter[]): number[] | undefined {
   const key = pick?.kind === "material" ? JSON.stringify(filters) : "";
   const [read, setRead] = useState<{ key: string; ids: number[] } | null>(null);
@@ -85,9 +90,12 @@ const pickTitle = (p: Picked) => (p.kind !== "material" ? p.title
   : [p.title, ...(!p.periods?.length ? [] : p.periods.length === 1 ? [p.periods[0].label] : [T.periodsPicked(p.periods.length)])].join(" · "));
 
 export function DemandFulfillment() {
-  const [tab, setTab] = useState<Tab>("map");
+  const [tab, setTab] = useState<string>("map");
   const [pick, setPick] = useState<Picked | null>(null);
-  const [detailTab, setDetailTab] = useState<DetailKind>("fulfillment");
+  const [detailTab, setDetailTab] = useState<string>("fulfillment");
+  const screenTabs = useScreenTabs("33", TABS);   // sekme yönetimi (K-223)
+  const currentTab = screenTabs.current(tab);
+  const extra = screenTabs.added(currentTab);
   const [chain, setChain] = useState<ChainStart | null>(null);
   const materials = useMaterials();
 
@@ -116,7 +124,7 @@ export function DemandFulfillment() {
                                      (r) => [{ label: T.chainShow, onClick: () => setChain({ kind: "demand", id: Number(r.PlannedDemandId) }) }]);
   const peggingMenu = usePeggingMenu(setChain);
 
-  const lead = <OverflowTabs<Tab> label={T.sections} value={tab} options={TABS} onChange={setTab} />;
+  const lead = <OverflowTabs<string> label={T.sections} value={currentTab} options={screenTabs.options} onChange={setTab} />;
   const table = (key: Tab, list: string, scope: string, menu: ReturnType<typeof useRowMenu>, toPick: (r: Row) => Picked, base?: ListFilter[]) => (
     <>
       <DataTable key={key} list={list} viewScope={scope} toolbarLead={lead} baseFilters={base} rowMenu={menu.rowMenu}
@@ -124,12 +132,12 @@ export function DemandFulfillment() {
       {menu.element}
     </>
   );
-  const master = tab === "map"
+  const master = extra ? <AddedTab key={extra.key} tab={extra} lead={lead} /> : currentTab === "map"
     ? <GanttWorkspace rowList={ROW_LIST} viewScope="karsilama-haritasi" imageTitle={`${T.title} · ${T.tabs.map}`} toolbarLead={lead}
                       onDetail={(p) => open(fromGantt(p))} onPick={(p) => { if (pick) open(fromGantt(p)); }} />
-    : tab === "orders" ? table("orders", DEMAND_LIST, "talep-siparis", demandMenu, fromDemand, [ORDERS])
-      : tab === "forecasts" ? table("forecasts", DEMAND_LIST, "talep-tahmin", demandMenu, fromDemand, [FORECASTS])
-        : tab === "customers" ? table("customers", "plan-demand-customer", "talep-musteri", customerMenu, fromOwner("customer"))
+    : currentTab === "orders" ? table("orders", DEMAND_LIST, "talep-siparis", demandMenu, fromDemand, [ORDERS])
+      : currentTab === "forecasts" ? table("forecasts", DEMAND_LIST, "talep-tahmin", demandMenu, fromDemand, [FORECASTS])
+        : currentTab === "customers" ? table("customers", "plan-demand-customer", "talep-musteri", customerMenu, fromOwner("customer"))
           : table("projects", "plan-demand-project", "talep-proje", projectMenu, fromOwner("project"));
 
   // Karşılama detayı: haritada malzeme ve seçilen dönemler (karşılama dönemi), talepte talebin kendisi
@@ -138,14 +146,22 @@ export function DemandFulfillment() {
       ? [{ field: "MaterialId", op: "eq", value: pick.id }, ...(pick.periods ? [{ field: "PeriodKey", op: "in" as const, values: pick.periods.map((p) => p.start) }] : [])]
       : pick.kind === "demand" ? [{ field: "PlannedDemandId", op: "eq", value: pick.id }] : [];
   const demandIds = useDemandIds(pick, fulfillmentFilters);
-  const tabs = pick && (pick.kind === "customer" || pick.kind === "project") ? OWNER_TABS : DEMAND_TABS;
-  const current = tabs.some((t) => t.value === detailTab) ? detailTab : tabs[0].value;
+  // detayın üst kaydı (eklenen detay sekmesinin yolu buradan; K-223): malzeme, talep satırı, müşteri ya da proje
+  const detailMaster: DetailMaster | null = !pick ? null
+    : pick.kind === "material" ? { table: "core.Material", list: "materials", ids: [pick.id] }
+      : pick.kind === "demand" ? { table: "planning.PlannedDemand", list: DEMAND_LIST, ids: [pick.id] }
+        : pick.kind === "customer" ? { table: "core.Customer", list: "master-customer", ids: [pick.id] }
+          : { table: "core.Project", list: "transaction-project", ids: [pick.id] };
+  const tabs = screenTabs.detailTabs(pick && (pick.kind === "customer" || pick.kind === "project") ? OWNER_TABS : DEMAND_TABS, detailMaster);
+  const current = tabs.some((t) => t.value === detailTab) ? detailTab : tabs[0]?.value ?? "fulfillment";
 
   const renderBody = ({ tabs: strip, controls }: { tabs: ReactNode; controls: ReactNode }) => {
     if (!pick) return null;
+    const added = screenTabs.added(current);
+    if (added) return <AddedTab key={contentKey(added, detailMaster)} tab={added} lead={strip} end={controls} compact master={detailMaster} />;
     const at = `${current}:${pick.kind}:${pick.id}`;
     const scope = pick.kind === "material" ? `${at}:${pick.periods?.map((p) => p.start).join(",") ?? "*"}` : at;
-    switch (current) {
+    switch (current as DetailKind) {
       case "fulfillment":
         return (
           <>
@@ -180,8 +196,11 @@ export function DemandFulfillment() {
   return (
     <section className="sc-page--fill">
       <header className="sc-page-head"><h1>{T.title}</h1></header>
-      <MasterDetail<DetailKind> id="talep-karsilama" onClose={() => setPick(null)} hideTitle master={master}
-        detail={pick ? { title: pickTitle(pick), tabsLabel: T.detail.tabs, tabs, tab: current, onTab: setDetailTab, renderBody } : null} />
+      <MasterDetail<string> id="talep-karsilama" onClose={() => setPick(null)} hideTitle
+        master={<TabsMenuContext.Provider value={screenTabs.menu}>{master}</TabsMenuContext.Provider>}
+        detail={pick && extra?.type !== "Pano" ? { title: pickTitle(pick), tabsLabel: T.detail.tabs, tabs, tab: current, onTab: setDetailTab, renderBody,
+                         menu: screenTabs.detailMenu(detailMaster) } : null} />
+      {screenTabs.panel}
       {chain && <PeggingChain key={`${chain.kind}:${chain.id}`} start={chain} onClose={() => setChain(null)} />}
     </section>
   );

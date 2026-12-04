@@ -64,7 +64,7 @@ function ScenarioPill() {
     <>
       <button type="button" className="sc-pill sc-pill--button is-current" data-testid="scenario" aria-haspopup="menu" aria-expanded={Boolean(anchor)}
               title={scenario.isActive ? tr.context.scenarioPick : tr.context.scenarioPassive} onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
-        {tr.context.scenario}: {scenario.name} <ChevronDown aria-hidden="true" />
+        <span className="sc-pill-text">{tr.context.scenario}: {scenario.name}</span> <ChevronDown aria-hidden="true" />
       </button>
       {anchor && (
         <RowPopMenu label={tr.context.scenarios} anchor={anchor} onClose={() => setAnchor(null)}>

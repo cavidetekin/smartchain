@@ -6,7 +6,7 @@ import type { ChartSelection } from "../ui/chart/chartModel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
-import { listApi, type ListFilter, type Row, type RuleSpec, type SortItem } from "./types";
+import { type CompareSpec, listApi, type ListFilter, type Row, type RuleSpec, type SortItem } from "./types";
 
 /** Ekrana uygulanan kural: kimlik + alan + koşul (sunucuya yalnız alan ve koşul gider). */
 export type RequestRule = RuleSpec & { id: string };
@@ -19,12 +19,14 @@ export interface ListRequest {
   rules?: RequestRule[];
   /** Grafik seçimi ve iniş (K-179): tablo yalnız seçilenlerin kayıtlarını gösterir. */
   chart_selection?: ChartSelection;
+  /** Karşılaştırma kipi (K-225): veriyi değiştiren kısmı (tür, senaryo); iyi yön istek anahtarına girmez. */
+  compare?: CompareSpec;
 }
 
-/** Sorgu gövdesi: kurallar yalnız alan ve koşulla. */
+/** Sorgu gövdesi: kurallar yalnız alan, koşul ve koşul alanıyla (K-219). */
 export function queryBody(r: ListRequest) {
   const { rules, ...rest } = r;
-  return rules?.length ? { ...rest, rules: rules.map(({ field, condition }) => ({ field, condition })) } : rest;
+  return rules?.length ? { ...rest, rules: rules.map(({ field, condition, condition_field }) => ({ field, condition, ...(condition_field ? { condition_field } : {}) })) } : rest;
 }
 
 /** Satırın _rules sıralarını isteğin kural kimliklerine çevirir: kurallar değişse de eski satır doğru kurala bağlı. */
@@ -52,7 +54,7 @@ export interface ListState {
 
 /** Veri anahtarı: kurallar hariç (kural değişince satırlar sıfırlanmaz). */
 export const dataKeyOf = (r: ListRequest | null) =>
-  r ? JSON.stringify({ fields: r.fields, sort: r.sort, filters: r.filters, chart_selection: r.chart_selection ?? null }) : "";
+  r ? JSON.stringify({ fields: r.fields, sort: r.sort, filters: r.filters, chart_selection: r.chart_selection ?? null, compare: r.compare ?? null }) : "";
 
 export function useListQuery(list: string, request: ListRequest | null, chunkSize: number): ListState {
   const api = useMemo(() => listApi(list), [list]);

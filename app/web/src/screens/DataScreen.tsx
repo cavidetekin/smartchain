@@ -19,6 +19,9 @@ import { UnsavedGuard } from "../table/useTableEdits";
 import { Alert, ConfirmDialog, MasterDetail, OverflowTabs } from "../ui";
 import { type MenuAction, MenuActions, MenuItem, RowPopMenu } from "../ui/PopMenu";
 import { type CardTab, cardOfSlug, HISTORY_TAB, recordUrl, relationSlug, screenQuery, type TabDef, type TableDef } from "./dataScreenTabs";
+import { AddedTab } from "../tabs/AddedTab";
+import { TabsMenuContext } from "../tabs/TabsMenu";
+import { useScreenTabs } from "../tabs/useScreenTabs";
 import { ProductionFlow } from "./ProductionFlow";
 import { type RecordCard, type RecordsCard, recordsApi } from "./recordsApi";
 import { recordLabel, useManualValues } from "./useManualValues";
@@ -73,7 +76,7 @@ function useDetailMenu(open: (row: Row) => void, actions?: (row: Row) => MenuAct
   ) : null;
   return { rowMenu, element };
 }
-/** only: yalnız bu kaydı gösteren süzgeç (Veri kalitesinden Kayda git, K-174); adreste, tercihte değil. */
+/** only: yalnız bu kaydı gösteren filtre (Veri kalitesinden Kayda git, K-174); adreste, tercihte değil. */
 interface Choice { tab: string; tables: Record<string, string>; card: Card | null; only?: string | null }
 
 function tableOf(tabs: TabDef[], choice: Choice): { tab: TabDef; table: TableDef } {
@@ -95,9 +98,11 @@ function initial(saved: DataScreenPrefs, tabs: TabDef[], search: string): Choice
   return { tab: tab.key, tables, card, only: fromUrl ? params.get("yalniz") : null };
 }
 
-export function DataScreen({ id, title, sections, tabs, countsUrl }: {
+export function DataScreen({ id, screenNo, title, sections, tabs, countsUrl }: {
   /** Hatırlanan seçimin anahtarı (ekran başına). */
   id: string;
+  /** Ekran numarası (sekme yönetimi, K-223; `app/shared/screen-tabs.json`). */
+  screenNo: string;
   title: string;
   /** Sekme grubunun erişilebilir adı. */
   sections: string;
@@ -114,6 +119,10 @@ export function DataScreen({ id, title, sections, tabs, countsUrl }: {
   const [reloadKey, setReloadKey] = useState(0);
   const [pending, setPending] = useState<Choice | null>(null);  // kaydedilmemiş manuel değerle sekme ya da tablo değişiyor
   const [picked, setPicked] = useState<string[]>([]);  // çoklu seçim (K-171)
+  // Sekme yönetimi (K-223): sıra, ad ve görünürlük sunucudan; eklenen sekme seçiliyken tablo seçimi adreste değil (ekrandan çıkınca ilk sekme)
+  const screenTabs = useScreenTabs(screenNo, useMemo(() => tabs.map((t) => ({ value: t.key, label: t.label })), [tabs]));
+  const [addedKey, setAddedKey] = useState<string | null>(null);
+  const extra = addedKey ? screenTabs.added(addedKey) : undefined;
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -124,10 +133,17 @@ export function DataScreen({ id, title, sections, tabs, countsUrl }: {
   }, [countsUrl]);
 
   const { tab, table } = tableOf(tabs, choice);
+  // seçili ürün sekmesi gizlendiyse ya da kaldırıldıysa ilk görünen sekme
+  const shownTab = extra ? extra.key : screenTabs.current(tab.key);
+  useEffect(() => {
+    if (extra || shownTab === tab.key) return;
+    if (screenTabs.added(shownTab)) setAddedKey(shownTab);
+    else setChoice((c) => ({ ...c, tab: shownTab, card: null, only: null }));
+  }, [shownTab, tab.key, extra]);  // eslint-disable-line react-hooks/exhaustive-deps
   const manual = useManualValues(table.list, columns, () => setReloadKey((n) => n + 1));  // manuel değer (K-170)
   const cardOf = (next: Omit<Choice, "card" | "only">): Card | null => prefs.dataScreen(id).cards?.[tableOf(tabs, { ...next, card: null }).table.list] ?? null;
   const choose = (next: Omit<Choice, "card" | "only">) => {
-    const full = { ...next, card: cardOf(next), only: null };  // tablo değişince o tablonun hatırlanan kartı; tek kayıt süzgeci kalkar
+    const full = { ...next, card: cardOf(next), only: null };  // tablo değişince o tablonun hatırlanan kartı; tek kayıt filtresi kalkar
     if (manual.dirty) setPending(full);
     else setChoice(full);
   };
@@ -161,13 +177,17 @@ export function DataScreen({ id, title, sections, tabs, countsUrl }: {
   // Şeridin solu (K-173): ekranın sekmeleri (sığmayanlar "Diğer ▾") ve tablo seçimi
   const lead = (
     <>
-      <OverflowTabs<string> label={sections} value={tab.key} onChange={(key) => choose({ ...choice, tab: key })}
-                            options={tabs.map((t) => ({ value: t.key, label: t.label }))} />
-      {picker}
+      <OverflowTabs<string> label={sections} value={shownTab} options={screenTabs.options}
+                            onChange={(key) => {
+                              if (screenTabs.added(key)) { setAddedKey(key); return; }
+                              setAddedKey(null);
+                              choose({ ...choice, tab: key });
+                            }} />
+      {!extra && picker}
     </>
   );
 
-  // Yalnız bir kayıt (Veri kalitesinden Kayda git, K-174): tablo kaydın Id'siyle süzülü; "Bütün kayıtları göster" süzgeci kaldırır
+  // Yalnız bir kayıt (Veri kalitesinden Kayda git, K-174): tablo kaydın Id'siyle süzülü; "Bütün kayıtları göster" filtreyi kaldırır
   const only = choice.only ?? null;
   const onlyFilters = useMemo<ListFilter[] | undefined>(() => (only ? [{ field: "Id", op: "in", values: [only] }] : undefined), [only]);
   const showAll = () => setChoice((c) => ({ ...c, only: null }));
@@ -200,6 +220,10 @@ export function DataScreen({ id, title, sections, tabs, countsUrl }: {
           {T.onlyRecord} <button type="button" className="sc-link-btn" onClick={showAll}>{T.showAll}</button>
         </Alert>
       )}
+      {extra ? (
+        <TabsMenuContext.Provider value={screenTabs.menu}><AddedTab key={extra.key} tab={extra} lead={lead} /></TabsMenuContext.Provider>
+      ) : (
+      <TabsMenuContext.Provider value={screenTabs.menu}>
       <RecordCardLayout screen={id} list={table.list} card={card} many={card && picked.length > 1 ? picked : null} onCard={setCard} onClose={() => setCard(null)}
                         master={(
                           <DataTable key={`${table.list}:${only ?? ""}`} list={table.list} baseFilters={onlyFilters} fieldHints={HINTS} toolbarLead={lead} fitHeaders onColumns={setColumns} reloadKey={reloadKey}
@@ -207,6 +231,9 @@ export function DataScreen({ id, title, sections, tabs, countsUrl }: {
                                      cellEditing={manual.cellEditing} selectionMenu={manual.selectionMenu} onSelection={setPicked} rowMenu={detailMenu.rowMenu} rowProps={rowProps} cellMenu={manual.menuItems}
                                      selectedRowId={card ? (Number.isNaN(Number(card.id)) ? card.id : Number(card.id)) : undefined} />
                         )} />
+      </TabsMenuContext.Provider>
+      )}
+      {screenTabs.panel}
       {detailMenu.element}
       {flow !== null && <ProductionFlow materialId={flow} onClose={() => setFlow(null)} />}
       <UnsavedGuard dirty={manual.dirty} />

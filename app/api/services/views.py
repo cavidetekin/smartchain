@@ -18,14 +18,14 @@ from sqlalchemy.orm import Session
 
 from ..errors import DB_UNAVAILABLE, AppError
 from ..lists.definition import ListDefinition, field_title
-from ..lists import chart as chart_query, pivot as pivot_query, presets, relations
+from ..lists import chart as chart_query, compare as cmp, pivot as pivot_query, presets, relations
 from ..lists.query import Builder, ListQueryError
 from ..lists.request import (AbovePane, 
-    PIVOT_VALUE_WIDTH, AggSpec, ChartDefinition, DefaultViewRequest, FilterItem, FormatRule, PivotDefinition, StandardUpdate, ViewCreate, ViewDefinition, ViewPresetUpdate, ViewUpdate,
+    PIVOT_VALUE_WIDTH, AggSpec, ChartDefinition, CompareSpec, DefaultViewRequest, FilterItem, FormatRule, PivotDefinition, StandardUpdate, SummaryCard, ViewCreate, ViewDefinition, ViewPresetUpdate, ViewUpdate,
 )
-from ..repositories import audit, lists as list_repo, presets as preset_repo, views as repo
-from ..permissions import ADMIN, SYSTEM_OWNER, Access
-from . import authz, gantt as gantt_service, lists as list_service
+from ..repositories import audit, presets as preset_repo, views as repo
+from ..permissions import ADMIN, SYSTEM_OWNER, Access, allows
+from . import authz, gantt as gantt_service, lists as list_service, screen_tabs
 from .auth import CurrentUser
 
 # Paylaşılan görünüm başkasını etkiler, iz bırakır; kişisel görünüm ve varsayılan seçimi bırakmaz (K-108).
@@ -41,20 +41,25 @@ PRESET_OBJECT = "ViewPreset"
 PRESET_CHANGED = "Hazır görünüm değiştirildi"
 PRESET_RESET = "Hazır görünüm ürün hâline döndü"       # AuditLog.Action en çok 40
 PRESET_FORBIDDEN = "Hazır görünümü yalnız System owner değiştirebilir."
+CARD_FUNCTION = 107   # Özet kart yönetimi (K-222)
+CARDS_FORBIDDEN = "Özet kartlarını yalnız Admin ve System owner şirket görünümlerinde değiştirebilir."
 
 
-def _scope_ok(defn: ListDefinition, scope: str) -> bool:
-    """`gantt` (Planlama › Gantt) Gantt'ı olan satır listelerinde; öteki kapsamlar kayıtlı listelerinde (K-213, `lists/presets.py`)."""
+def _scope_ok(defn: ListDefinition, scope: str, session: Session | None = None) -> bool:
+    """`gantt` (Planlama › Gantt) Gantt'ı olan satır listelerinde; eklenen sekmenin kapsamı (`sekme-<id>`, K-223) sekme veritabanında ve listesi bu
+    liste olduğunda; öteki kapsamlar kayıtlı listelerinde (K-213, `lists/presets.py`)."""
     if scope == presets.GANTT_SCOPE:
         return gantt_service.has_gantt(defn.name)
+    if presets.is_tab_scope(scope):
+        return session is not None and screen_tabs.tab_list(session, int(scope.split("-", 1)[1])) == defn.name
     return defn.name in presets.SCOPES.get(scope, ())
 
 
-def key_of(defn: ListDefinition, scope: str | None) -> str:
-    """Görünümlerin saklandığı anahtar: liste adı, kapsamlıysa `<liste>#<kapsam>` (K-208, K-213)."""
+def key_of(defn: ListDefinition, scope: str | None, session: Session | None = None) -> str:
+    """Görünümlerin saklandığı anahtar: liste adı, kapsamlıysa `<liste>#<kapsam>` (K-208, K-213, K-223)."""
     if scope is None:
         return defn.name
-    if not _scope_ok(defn, scope):
+    if not _scope_ok(defn, scope, session):
         raise AppError("validation", "Girilen bilgiler geçersiz.", 422, [{"field": "scope", "problem": "Bu tablo için geçersiz görünüm kapsamı."}])
     return f"{defn.name}#{scope}"
 
@@ -71,12 +76,24 @@ def _related(*definitions) -> list[str]:
     return list(names)
 
 
+def _compared(*definitions) -> bool:
+    """Görünüm tanımlarından biri karşılaştırma kipinde mi (K-225): o zaman sanal alanlar (A · B · Fark · Fark %) da tanınır."""
+    for d in definitions:
+        data = json.loads(d) if isinstance(d, str) else d.model_dump(mode="json", exclude_none=True) if hasattr(d, "model_dump") else d
+        if isinstance(data, dict) and data.get("compare"):
+            return True
+    return False
+
+
 def _builder(session: Session, defn: ListDefinition, *definitions) -> Builder:
     """Yalnız alan ve filtre doğrulaması için (veri okunmaz; versiyon ve tarih önemsiz). definitions: ilişkili alanları tanınacak görünüm
     tanımları; sınır burada denetlenmez (görünüm listesi birleşimdir), kaydederken `_problems` denetler."""
-    related = _related(*definitions) if defn.related_table else []
-    return Builder(defn, list_repo.read_labels(session, defn.table_name), version=0, today=date.today(), related=related,
-                   labels_of=list_service.labels_of(session), related_limit=False)
+    if cmp.comparable(defn) and _compared(*definitions):  # karşılaştırma kipinin sanal alanları (K-225), iskelet kaynakla
+        defn = cmp.static_definition(defn, list_service.list_labels(session, defn))
+    calc_extra, calc_related = list_service.calc_args(session, defn, everything=True)  # hesaplanan alanlar tanınır (K-221)
+    related = list(dict.fromkeys([*_related(*definitions), *calc_related])) if defn.related_table else []
+    return Builder(defn, list_service.list_labels(session, defn), version=0, today=date.today(), related=related,
+                   labels_of=list_service.labels_of(session), related_limit=False, **calc_extra)
 
 
 def _problems(b: Builder, d: ViewDefinition) -> list[dict]:
@@ -124,8 +141,93 @@ def _problems(b: Builder, d: ViewDefinition) -> list[dict]:
             elif line.kind != "value" and line.series not in ids:
                 problems.append({"field": f"definition.chart.ref_lines.{i}.series", "problem": "Seri seçilmeli"})
     if d.pivot is not None:  # pivot (K-183): pivot ucuyla aynı doğrulama
-        problems += pivot_query.problems(b, d.pivot.rows, d.pivot.columns, d.pivot.values, d.pivot.sort.by, "definition.pivot.")
+        problems += pivot_query.problems(b, d.pivot.rows, d.pivot.columns, d.pivot.values, d.pivot.sort.by, "definition.pivot.",
+                                         d.pivot.header_rules)
+    try:
+        b.measure_specs(d.cards, "definition.cards")  # özet kartları (K-222): toplam ucunun `measures` kuralları
+    except ListQueryError as exc:
+        problems += exc.details
+    problems += _second_problems(b, d.cards, "definition.cards")
+    if d.compare is not None:  # karşılaştırma kipi (K-225)
+        found = cmp.problem(b.defn, d.compare)
+        if found:
+            problems.append({"field": "definition.compare", "problem": found})
+        for f in d.compare.good:
+            if f not in b.columns:
+                problems.append({"field": f"definition.compare.good.{f}", "problem": f"Bilinmeyen alan: {f}"})
     return problems
+
+
+def _clean_compare(b: Builder, raw, warnings: list[str], session: Session | None) -> dict | None:
+    """Kayıtlı karşılaştırma ayarı (K-225): liste artık karşılaştırılamıyorsa ya da senaryo yoksa kip kapanır; iyi yönde kalkan alan atılır."""
+    try:
+        spec = CompareSpec.model_validate(raw)
+    except ValidationError:
+        spec = None
+    if spec is None or cmp.problem(b.defn, spec):
+        warnings.append("Karşılaştırma ayarı artık geçerli değil; karşılaştırma kapatıldı.")
+        return None
+    if spec.kind == "scenario" and session is not None:
+        from app.params import scenarios
+        try:
+            scenarios.get(session, spec.scenario_id)
+        except scenarios.ScenarioError:
+            warnings.append("Karşılaştırılan senaryo artık yok; karşılaştırma kapatıldı.")
+            return None
+    out: dict = {"kind": spec.kind, **({"scenario_id": spec.scenario_id} if spec.kind == "scenario" else {})}
+    good = {f: g for f, g in spec.good.items() if f in b.columns}
+    if good:
+        out["good"] = good
+    return out
+
+
+def _clean_cards(b: Builder, raw, gone, warnings: list[str]) -> list[dict]:
+    """Kayıtlı özet kartları bugünkü listeye uydurulur (K-222): alanı ya da ağırlığı kalkan kart atılır (uyarı); geçersiz kart atılır."""
+    kept: list[dict] = []
+    for item in raw if isinstance(raw, list) else []:
+        try:
+            card = SummaryCard.model_validate(item)
+        except ValidationError:
+            warnings.append("Bir özet kart artık geçerli değil; görünümden çıkarıldı.")
+            continue
+        lost = [f for f in (card.field, card.weight) if f and f not in b.columns]
+        if lost:
+            name = card.title or (b.columns.get(card.field) or {}).get("label") or card.field
+            msg = f"'{name}' özet kartının alanı artık listede yok; görünümden çıkarıldı."
+            if msg not in warnings:
+                warnings.append(msg)
+            continue
+        try:
+            b.measure_specs([*(SummaryCard.model_validate(k) for k in kept), card])
+            if _second_problems(b, [card], "cards"):
+                raise ListQueryError([])
+        except ListQueryError:
+            warnings.append(f"'{card.title or b.columns[card.field]['label']}' özet kartı artık geçerli değil; görünümden çıkarıldı.")
+            continue
+        kept.append(_card_data(card))
+    return kept
+
+
+def _second_problems(b: Builder, cards, where: str) -> list[dict]:
+    """Kartın ikinci değeri (alt bilgi; demo düzeltmesi K-222): değerle aynı kurallar (alan, yöntem, ağırlık)."""
+    problems: list[dict] = []
+    for i, card in enumerate(cards):
+        second = card.second()
+        if second is None:
+            continue
+        try:
+            b.measure_specs([second], f"{where}.{i}.footer")
+        except ListQueryError as exc:
+            problems += [{**p, "field": p["field"].replace(f"{where}.{i}.footer.0.", f"{where}.{i}.footer.")} for p in exc.details]
+    return problems
+
+
+def _card_data(card: SummaryCard) -> dict:
+    """Saklanan biçim: boş anahtarlar ve boş kural listesi yazılmaz."""
+    data = card.model_dump(mode="json", exclude_none=True)
+    if not data.get("rules"):
+        data.pop("rules", None)
+    return data
 
 
 def _clean_pivot(b: Builder, raw, gone, warnings: list[str]) -> dict | None:
@@ -163,6 +265,22 @@ def _clean_pivot(b: Builder, raw, gone, warnings: list[str]) -> dict | None:
             v["format"] = {k: x for k, x in v["format"].items() if x not in (None, False) and k in ("fill", "color", "bold")}
             if not v["format"]:
                 v.pop("format")
+    # başlıklar kalın ve satır başlığı kuralları (K-220): varsayılan saklanmaz; değeri ya da satır alanı pivottan çıkan kural atılır
+    if not any(data.get("bold", {}).values()):
+        data.pop("bold", None)
+    value_ids, row_fields = {v["id"] for v in data["values"]}, {a["field"] for a in data["rows"]}
+    data["header_rules"] = [r for r in data.get("header_rules", [])
+                            if (r["value"] in value_ids if r["on"] == "value" else r.get("field") in row_fields)]
+    for rule in data["header_rules"]:
+        rule["format"] = {k: x for k, x in rule["format"].items() if x not in (None, False)}
+        rule.pop("field" if rule["on"] == "value" else "value", None)   # yalnız bakılan anahtar
+        rule["targets"] = [f for f in rule.get("targets", []) if f in row_fields]   # boyanan satır alanları: pivottan çıkan düşer
+        if not rule["targets"]:
+            rule.pop("targets")   # varsayılan (değer kuralında en içteki, satır alanı kuralında alanın kendisi)
+        if "from_" in rule["condition"]:   # tarih aralığının anahtarı istekteki adıyla ("from")
+            rule["condition"]["from"] = rule["condition"].pop("from_")
+    if not data["header_rules"]:
+        data.pop("header_rules")
     known = {a["field"] for a in data["rows"]} | {PIVOT_VALUE_WIDTH}
     data["widths"] = {k: w for k, w in data.get("widths", {}).items() if k in known}  # alanı kalkan kolonun genişliği atılır
     if not data["widths"]:
@@ -173,7 +291,7 @@ def _clean_pivot(b: Builder, raw, gone, warnings: list[str]) -> dict | None:
         warnings.append("Pivot görünümünün alanları artık listede yok; pivot görünümden çıkarıldı.")
         return None
     cleaned = PivotDefinition.model_validate(data)
-    if pivot_query.problems(b, cleaned.rows, cleaned.columns, cleaned.values, cleaned.sort.by):
+    if pivot_query.problems(b, cleaned.rows, cleaned.columns, cleaned.values, cleaned.sort.by, header_rules=cleaned.header_rules):
         warnings.append("Pivot artık geçerli değil; görünümden çıkarıldı.")
         return None
     return data
@@ -283,7 +401,7 @@ def _clean(b: Builder, raw: str, session: Session | None = None) -> tuple[dict, 
             b.rule_columns([FormatRule.model_validate(r)])
             rules.append(r)
         except (ListQueryError, ValidationError):
-            missing = [f for f in (r.get("field"), (r.get("condition") or {}).get("field_ref")) if f and f not in b.columns]
+            missing = [f for f in (r.get("field"), r.get("condition_field"), (r.get("condition") or {}).get("field_ref")) if f and f not in b.columns]
             for f in missing:
                 gone(f)
             if not missing:
@@ -309,6 +427,14 @@ def _clean(b: Builder, raw: str, session: Session | None = None) -> tuple[dict, 
             definition["tree"] = data["tree"]
         else:
             warnings.append("Ağaç görünümünün alan çifti artık yok; düz tabloya dönüldü.")
+    if data.get("compare"):  # karşılaştırma kipi (K-225); kapalıyken anahtar yok
+        found = _clean_compare(b, data["compare"], warnings, session)
+        if found is not None:   # kip kapalıyken karşılaştırma görseli saklı kalır, çubuk ve çizgi çizilir (docs/12)
+            definition["compare"] = found
+    if data.get("cards"):  # özet kartları (K-222); kartsızken anahtar yok
+        cards = _clean_cards(b, data["cards"], gone, warnings)
+        if cards:
+            definition["cards"] = cards
     if data.get("above"):  # tablonun üstündeki bölme (K-188); bozuksa atılır
         try:
             definition["above"] = AbovePane.model_validate(data["above"]).model_dump(mode="json")
@@ -321,7 +447,56 @@ def _dump(d: ViewDefinition) -> str:
     data = d.model_dump(mode="json", by_alias=True, exclude_none=True)
     if not data.get("totals"):  # toplam satırı yalnız açıksa saklanır (K-210)
         data.pop("totals", None)
+    if data.get("cards"):  # özet kartları (K-222): kartsızken saklanmaz
+        data["cards"] = [_card_data(c) for c in d.cards]
+    else:
+        data.pop("cards", None)
     return json.dumps(data, ensure_ascii=False)
+
+
+# --- özet kartları ve şirket görünümleri (K-222, S-8 A) ------------------------------------------------------------------------------------
+def _card_key(cards) -> str:
+    """Karşılaştırma için kararlı biçim (model ya da saklı sözlük)."""
+    return json.dumps([_card_data(c if isinstance(c, SummaryCard) else SummaryCard.model_validate(c)) for c in cards],
+                      ensure_ascii=False, sort_keys=True)
+
+
+def _card_editor(user: CurrentUser) -> bool:
+    return allows(user.role, CARD_FUNCTION, Access.WRITE)
+
+
+def _visible_cards(session: Session, defn: ListDefinition, key: str, user: CurrentUser) -> set[str]:
+    """Kullanıcının görebildiği görünümlerin kartları (açılıştaki temizlenmiş hâliyle): Standart, hazır görünümler, kendi ve paylaşılan görünümler."""
+    rows = repo.list_views(session, key, user.id)
+    standard = repo.get_standard(session, key)
+    preset_data = [_preset_data(session, p, user.id)[0] for p in presets.listed(key)]
+    raws = [r["Definition"] for r in rows] + ([standard["Definition"]] if standard else []) + [json.dumps(p, ensure_ascii=False) for p in preset_data]
+    b = _builder(session, defn, *raws)
+    found = set()
+    for raw in raws:
+        cards = _clean(b, raw, session)[0].get("cards")
+        if cards:
+            found.add(_card_key(cards))
+    return found
+
+
+def _guard_new_cards(session: Session, defn: ListDefinition, key: str, user: CurrentUser, d: ViewDefinition, shared: bool) -> None:
+    """Yeni görünüm (K-222): kişisel görünüm ve 107 yazma yetkisi olmayan kullanıcı yalnız görebildiği bir görünümün kartlarını aynen taşır (kopya,
+    canlı bağ yok); başka kartlar 403. Admin de kişisel görünüme kart koyamaz (demo düzeltmesi); paylaşılan yeni görünümde 107 yazma yetkisi yeter."""
+    if not d.cards or (shared and _card_editor(user)):
+        return
+    if _card_key(d.cards) not in _visible_cards(session, defn, key, user):
+        authz.record_denial(user, CARD_FUNCTION, Access.WRITE, {"list": defn.name, "reason": "Özet kartları"})
+        raise AppError("view_cards_forbidden", CARDS_FORBIDDEN, 403)
+
+
+def _kept_cards(b: Builder, row: dict, user: CurrentUser, d: ViewDefinition, shared: bool, session: Session) -> ViewDefinition:
+    """Kayıtlı görünümü değiştirme (K-222): kartları yalnız 107 yazma yetkisi olan sahip, görünüm paylaşılanken değiştirir; öteki durumda saklı
+    kartlar (açılıştaki temizlenmiş hâliyle) kalır, gövdedeki kartlar yok sayılır."""
+    if shared and _card_editor(user):
+        return d
+    stored = _clean(b, row["Definition"], session)[0].get("cards") or []
+    return d.model_copy(update={"cards": [SummaryCard.model_validate(c) for c in stored]})
 
 
 def _out(b: Builder, row: dict, user_id: int, session: Session | None = None) -> dict:
@@ -391,7 +566,7 @@ def _owned(session: Session, defn: ListDefinition, view_id: int, user: CurrentUs
 
 
 def list_views(session: Session | None, defn: ListDefinition, user_id: int, role: str | None = None, scope: str | None = None) -> dict:
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         rows = repo.list_views(session, key, user_id)
@@ -408,12 +583,14 @@ def list_views(session: Session | None, defn: ListDefinition, user_id: int, role
     return _run(session, user_id, work)
 
 
-def create(session: Session | None, defn: ListDefinition, user_id: int, body: ViewCreate, scope: str | None = None) -> dict:
-    key = key_of(defn, scope)
+def create(session: Session | None, defn: ListDefinition, user: CurrentUser, body: ViewCreate, scope: str | None = None) -> dict:
+    key = key_of(defn, scope, session)
+    user_id = user.id
 
     def work():
         b = _builder(session, defn, body.definition)
         d = _validated(b, body.definition, session)
+        _guard_new_cards(session, defn, key, user, d, body.is_shared)  # özet kartları yalnız şirket görünümünde tanımlanır (K-222)
         now = repo.now(session)
         view_id = repo.insert_view(session, {
             "ListName": key, "OwnerUserId": user_id, "Name": body.name.strip(), "IsShared": body.is_shared,
@@ -428,7 +605,7 @@ def create(session: Session | None, defn: ListDefinition, user_id: int, body: Vi
 
 def update(session: Session | None, defn: ListDefinition, user: CurrentUser, view_id: int, body: ViewUpdate, scope: str | None = None) -> dict:
     user_id = user.id
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         row = _owned(session, defn, view_id, user, key)
@@ -439,7 +616,8 @@ def update(session: Session | None, defn: ListDefinition, user: CurrentUser, vie
         if body.is_shared is not None:
             values["IsShared"] = body.is_shared
         if body.definition is not None:
-            values["Definition"] = _dump(_validated(b, body.definition, session))
+            shared = bool(values.get("IsShared", row["IsShared"]))
+            values["Definition"] = _dump(_kept_cards(b, row, user, _validated(b, body.definition, session), shared, session))
         repo.update_view(session, view_id, values)
         if row["IsShared"] or values.get("IsShared"):
             new = {k: v for k, v in values.items() if k in ("Name", "IsShared") and v != row[k]}
@@ -455,7 +633,7 @@ def update(session: Session | None, defn: ListDefinition, user: CurrentUser, vie
 
 def delete(session: Session | None, defn: ListDefinition, user: CurrentUser, view_id: int, scope: str | None = None) -> None:
     user_id = user.id
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         row = _owned(session, defn, view_id, user, key)
@@ -469,7 +647,7 @@ def delete(session: Session | None, defn: ListDefinition, user: CurrentUser, vie
 
 def save_standard(session: Session | None, defn: ListDefinition, user: CurrentUser, body: StandardUpdate, scope: str | None = None) -> dict:
     """Şirket Standart'ını yazar (K-162); yalnız System owner ve Admin. İz aynı işlemde."""
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         _ensure_editor(user, defn)
@@ -486,7 +664,7 @@ def save_standard(session: Session | None, defn: ListDefinition, user: CurrentUs
 
 def reset_standard(session: Session | None, defn: ListDefinition, user: CurrentUser, scope: str | None = None) -> None:
     """Ürün Standart'ına döndür (K-162): şirket Standart'ı silinir."""
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         _ensure_editor(user, defn)
@@ -500,7 +678,7 @@ def reset_standard(session: Session | None, defn: ListDefinition, user: CurrentU
 def _preset_data(session: Session, preset: presets.Preset, user_id: int | None) -> tuple[dict, dict | None]:
     """Hazır görünümün içeriği: System owner'ın düzenlediği ya da ürün varsayılanı. 0087'den kalan satır yalnız Gantt ayarıdır: ürün varsayılanının
     Gantt'ının yerine geçer."""
-    product = presets.product(preset.name, presets.PresetContext(session, gantt_service.scenario_or_none(session, user_id)))
+    product = preset.build(presets.PresetContext(session, gantt_service.scenario_or_none(session, user_id)))
     row = preset_repo.get_preset(session, preset.name)
     if row is None:
         return product, None
@@ -521,7 +699,7 @@ def _preset_out(session: Session, defn: ListDefinition, preset: presets.Preset, 
 
 
 def _preset_of(defn: ListDefinition, user: CurrentUser, name: str, key: str) -> presets.Preset:
-    preset = presets.PRESETS.get(name)
+    preset = presets.PRESETS.get(name) or presets.tab_preset(defn.name, name)
     if user.role != SYSTEM_OWNER:
         authz.record_denial(user, defn.function, Access.WRITE, {"list": defn.name, "reason": "Hazır görünüm", "preset": preset.title if preset else name})
         raise AppError("view_preset_forbidden", PRESET_FORBIDDEN, 403)
@@ -532,7 +710,7 @@ def _preset_of(defn: ListDefinition, user: CurrentUser, name: str, key: str) -> 
 
 def save_preset(session: Session | None, defn: ListDefinition, user: CurrentUser, name: str, body: ViewPresetUpdate, scope: str | None = None) -> dict:
     """Hazır görünümü düzenler (yalnız System owner); iz aynı işlemde. Dönüş: hazır görünümün geçerli hâli."""
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         preset = _preset_of(defn, user, name, key)
@@ -549,7 +727,7 @@ def save_preset(session: Session | None, defn: ListDefinition, user: CurrentUser
 
 def reset_preset(session: Session | None, defn: ListDefinition, user: CurrentUser, name: str, scope: str | None = None) -> dict:
     """Ürün varsayılanına dön: düzenlenmiş hâl silinir (yalnız System owner). Dönüş: ürün varsayılanı."""
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         preset = _preset_of(defn, user, name, key)
@@ -561,7 +739,7 @@ def reset_preset(session: Session | None, defn: ListDefinition, user: CurrentUse
 
 
 def set_default(session: Session | None, defn: ListDefinition, user_id: int, body: DefaultViewRequest, scope: str | None = None) -> dict:
-    key = key_of(defn, scope)
+    key = key_of(defn, scope, session)
 
     def work():
         if body.view_id is not None:

@@ -11,9 +11,13 @@ const STEP_REM = 1.5385;   // klavyede bir adım: 20 px
 const clamp = (w: number) => Math.min(PANEL_MAX_REM, Math.max(PANEL_MIN_REM, Math.round(w * 10000) / 10000));
 const px = (rem: number) => Math.round(rem * 13);
 
-export function SettingsAside({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+export function SettingsAside({ label, className, children, minRem }: {
+  label: string; className?: string; children: ReactNode;
+  /** Panelin en dar açılışı (rem; ör. Sekme yönetimi: koşul satırı tek satıra sığsın). Kullanıcının ortak genişliği daha darsa bu kullanılır, saklanmaz. */
+  minRem?: number;
+}) {
   const { userId } = useShell();
-  const [width, setWidth] = useState(() => userPrefs(userId).panelWidth());
+  const [width, setWidth] = useState(() => Math.max(userPrefs(userId).panelWidth(), minRem ?? 0));
   const current = useRef(width);
   current.current = width;
   const drag = useRef<{ x: number; w: number; rootPx: number } | null>(null);

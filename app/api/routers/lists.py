@@ -13,7 +13,7 @@ from ..lists import gantt as gantt_links
 from ..lists.request import (
     ChartExportLogRequest, ChartExportRequest, ChartRequest, DefaultViewRequest, GanttExportLogRequest, PivotExportRequest, PivotRequest, ExportRequest, PointsRequest, GroupsRequest, IdsRequest, QueryRequest, StandardUpdate, TotalsRequest, ViewPresetUpdate, ValuesRequest, ViewCreate, ViewUpdate,
 )
-from ..services import export, gantt, lists as service, views
+from ..services import export, gantt, lists as service, screen_tabs, views
 from ..services.auth import CurrentUser
 
 
@@ -24,12 +24,16 @@ def list_router(defn: ListDefinition) -> APIRouter:
     export_access = require(86, Access.WRITE)  # Excel'e aktarma (End user dahil, K-99)
 
     @router.get("/columns", summary=f"{defn.table}: kolonlar (etiket, tip, filtre tipi) ve parça büyüklüğü")
-    def columns(session: Session = Depends(get_session)) -> dict:
-        return service.columns(session, defn)
+    def columns(compare: bool = False, session: Session = Depends(get_session)) -> dict:
+        return service.columns(session, defn, compare)   # compare: karşılaştırma kipinin sanal kolonları (K-225)
 
     @router.get("/related", summary=f"{defn.table}: bir ilişkinin alanları ve alt ilişkileri (İlişkili alanlar, K-182)")
     def related(path: str, session: Session = Depends(get_session)) -> dict:
         return service.related(session, defn, path)
+
+    @router.get("/paths", summary=f"{defn.table}: detay sekmesinin bu listenin kaydından hedef listeye yolları (en çok 3 adım; K-223)")
+    def paths(to: str, session: Session = Depends(get_session)) -> dict:
+        return screen_tabs.paths(defn, to, session)
 
     @router.post("/query", summary=f"{defn.table}: alanlar, sıralama, filtre, parça ve sayılar")
     def query(body: QueryRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
@@ -39,7 +43,7 @@ def list_router(defn: ListDefinition) -> APIRouter:
     def groups(body: GroupsRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
         return service.groups(session, defn, body, user.role, user.id)
 
-    @router.post("/totals", summary=f"{defn.table}: toplam satırı, süzgeçten geçen bütün satırların ara toplamları (K-210)")
+    @router.post("/totals", summary=f"{defn.table}: toplam satırı, filtreden geçen bütün satırların ara toplamları (K-210)")
     def totals(body: TotalsRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
         return service.totals(session, defn, body, user.role, user.id)
 
@@ -66,7 +70,7 @@ def list_router(defn: ListDefinition) -> APIRouter:
                              session: Session = Depends(get_session)) -> dict:
             return gantt.export_log(session, defn.name, user.id, bool(body and body.partial))
 
-        @router.post("/gantt/rows", summary=f"{defn.name}: Gantt'ın satırları, tablonun süzgeci ve sıralamasıyla (K-208)")
+        @router.post("/gantt/rows", summary=f"{defn.name}: Gantt'ın satırları, tablonun filtresi ve sıralamasıyla (K-208)")
         def gantt_rows(body: gantt.GanttRowsRequest, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
             return gantt.rows(session, defn, body, user.role, user.id)
 
@@ -122,7 +126,7 @@ def list_router(defn: ListDefinition) -> APIRouter:
 
     @router.post("/views", status_code=201, summary=f"{defn.name}: yeni görünüm")
     def create_view(body: ViewCreate, scope: str | None = None, user: CurrentUser = Depends(read), session: Session = Depends(get_session)) -> dict:
-        return views.create(session, defn, user.id, body, scope)
+        return views.create(session, defn, user, body, scope)
 
     @router.put("/views/default", summary=f"{defn.name}: varsayılan görünümü seç (boşsa Standart)")
     def default_view(body: DefaultViewRequest, scope: str | None = None, user: CurrentUser = Depends(read),

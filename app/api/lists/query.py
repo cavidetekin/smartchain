@@ -3,14 +3,48 @@
 Metin karşılaştırma ve sıralama Türkçe, büyük/küçük harf duyarsız (Turkish_100_CI_AS). Metin araması
 (LIKE) Türkçe büyük harfe çevrilmiş değerlerin ikili karşılaştırmasıdır: anlam aynı, 50.000 satırda ~3 kat hızlı.
 """
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, time, timedelta, timezone
 
 import sqlalchemy as sa
 
-from . import relations
+from db.models import metadata
+
+from app.validation import conditions as cond
+
+from . import calculated as calc, compare as cmp, relations
 from .definition import ListDefinition, column_type, columns, filter_type
-from .request import PERIOD_FNS, AggSpec, FilterItem, GroupKeyItem, QueryRequest, RuleSpec, SortItem
+from .request import (FIXED_MAX_CONDITIONS, PERIOD_FNS, VIA_MAX_VALUES, AggSpec, FilterItem, GroupKeyItem, MeasureSpec, QueryRequest, RuleSpec,
+                      SortItem, ViaPath)
+
+GROUPS_OP, VIA_OP = "groups", "via"   # sekmenin sabit filtresi ve detay bağı (K-223)
+
+
+def _origins(path: ViaPath) -> list[str]:
+    """Yolun her adımının başladığı tablo."""
+    return [path.from_, *(s.to for s in path.steps[:-1])]
+
+
+def path_problem(defn: ListDefinition, path: ViaPath) -> str | None:
+    """Detay yolu bu listeye geçerli mi: adımlar sözlük ilişkilerinden, ara tablolar core ya da planning, son tablo listenin tablosu ve son adımın alanı
+    listenin kaynağında (relations.find_paths ile aynı kurallar). Hata metni ya da None."""
+    tables = relations.dictionary_tables()
+    if path.from_ not in tables:
+        return f"Bilinmeyen tablo: {path.from_}"
+    if not path.steps:
+        return None if path.from_ == defn.table and "Id" in defn.sa_table.c else "Kaydın kendisi yalnız aynı tablodaki listede"
+    for i, (origin, s) in enumerate(zip(_origins(path), path.steps)):
+        if not relations.valid_step(relations.PathStep(origin, s.column, s.dir, s.to)):
+            return f"{i + 1}. adım sözlük ilişkilerinden biri değil"
+        if i < len(path.steps) - 1 and not relations.can_pass(s.to):
+            return "Ara adımlar yalnız ana veri, işlem verisi ve plan tablolarından geçer"
+    last = path.steps[-1]
+    if last.to != defn.table:
+        return "Yolun son tablosu listenin tablosu olmalı"
+    need = last.column if last.dir == "child" else "Id"
+    if need not in defn.sa_table.c:
+        return f"Listede {need} alanı yok"
+    return None
 
 # Çok değerli liste filtresi (K-171, çoklu seçim): bu sayıdan fazla değer parametre yerine metin olarak gömülür (SQL Server'ın 2.100 parametre
 # sınırı). Değerler yine SQLAlchemy'nin kaçışıyla yazılır.
@@ -100,9 +134,11 @@ class Builder:
 
     def __init__(self, defn: ListDefinition, labels: dict[str, str], version: int | None, today: date,
                  role: str | None = None, user_id: int | None = None, related: Iterable[str] = (),
-                 labels_of: relations.Labels = relations.NO_LABELS, related_limit: bool = True):
+                 labels_of: relations.Labels = relations.NO_LABELS, related_limit: bool = True,
+                 calculated: dict[str, calc.CalcSpec] | None = None, calc_fields: Iterable[str] | None = None):
         """related: istekte geçen ilişkili alan adları (K-182); kaynak yalnız bunların ilişkileriyle birleştirilir. labels_of: tablo → alan
-        etiketleri (ilişki ve hedef alan adları için). related_limit: sınır denetimi (görünüm listesinde kapalı)."""
+        etiketleri (ilişki ve hedef alan adları için). related_limit: sınır denetimi (görünüm listesinde kapalı).
+        calculated: listenin hesaplanan alanları (K-221); calc_fields: kaynağa eklenecekler (None: kullanılabilen hepsi)."""
         self.defn = defn
         self.table = defn.sa_table
         self.base_table = self.table  # ilişkisiz kaynak: toplam satır sayısı birleştirmesiz sayılır
@@ -114,11 +150,22 @@ class Builder:
             except relations.RelatedLimitError as exc:
                 raise ListQueryError([{"field": "fields", "problem": str(exc)}]) from exc
             self.columns.update(extra)
+        self.calc_aggregates: dict[str, tuple[str, str | None]] = {}  # hesaplanan alanın ara toplam yöntemi ve ağırlığı (K-221)
+        self.compare_calcs: set[str] = set()  # karşılaştırma kipinde A · B · Fark · Fark %'i olan hesaplanan alanlar (K-225)
+        if calculated:
+            measures = set(cmp.measure_fields(defn)) if cmp.ROW_A in defn.labels else None   # birleşik kaynak (compare.definition)
+            self.table, extra = calc.wrap(self.table, calculated, calc_fields, self.columns, measures,
+                                          defn.compare_names or cmp.GENERIC_NAMES)
+            self.columns.update(extra)
+            self.compare_calcs = {f for f, c in extra.items() if c.get("compare") is None and cmp.part(f, "a") in extra}
+            self.calc_aggregates = {f: (c["aggregate"], c["aggregate_weight"]) for f, c in extra.items() if c["aggregate"]}
         self.version = version
         self.today = today
         self.scope = defn.row_scope(role, user_id) if defn.row_scope else None
         # Grafik seçimi (K-179): servis kurar; satır, grup, kimlik ve dışa aktarım sorgularına eklenir. Filtre menüsünün değer listesine eklenmez.
         self.selection: sa.ColumnElement | None = None
+        # Detay yolunun ara plan tablolarının plan hesabı (K-223 demo düzeltmesi): servis verir (isteğin senaryosunun en son biten planı); yoksa satır yok.
+        self.via_run: Callable[[], int | None] | None = None
 
     # --- doğrulama -----------------------------------------------------------------------------------------
     def _col(self, name: str, where: str, problems: list[dict]) -> sa.Column | None:
@@ -183,6 +230,21 @@ class Builder:
             if f.field == skip_field:
                 continue
             where = f"filters.{i}"
+            if f.op == GROUPS_OP:   # sekmenin sabit filtresi (K-223)
+                clause = self.fixed_groups(f.groups or [], f"{where}.groups", problems)
+                if clause is not None:
+                    out.append(clause)
+                continue
+            if f.op == VIA_OP and f.path is not None:   # detay sekmesinin yolu (K-223)
+                clause = self._via_path(f, where, problems)
+                if clause is not None:
+                    out.append(clause)
+                continue
+            if f.op == VIA_OP and f.field == "Id" and "Id" in self.table.c:   # üst kayıtların kendisi (kimlik her listede kolon değildir)
+                clause = self._via_values(self.table.c.Id, f, where, problems)
+                if clause is not None:
+                    out.append(clause)
+                continue
             col = self._col(f.field, f"{where}.field", problems)
             if col is None:
                 continue
@@ -195,7 +257,124 @@ class Builder:
             out.append(self.selection)
         return out
 
+    # --- sekme sabit filtresi ve detay bağı (8.4A, K-223) -------------------------------------------------------------------------------
+    def fixed_groups(self, groups: list, where: str, problems: list[dict]) -> sa.ColumnElement | None:
+        """Koşul grupları: grup içi VE, gruplar arası VEYA (koşul editörü, K-139). Boş grup listesi koşulsuzdur."""
+        clauses = []
+        for gi, group in enumerate(groups):
+            if len(group) > FIXED_MAX_CONDITIONS:
+                problems.append({"field": f"{where}.{gi}", "problem": f"Bir grupta en çok {FIXED_MAX_CONDITIONS} koşul olabilir"})
+                continue
+            parts = [self.fixed_condition(c, f"{where}.{gi}.{ci}", problems) for ci, c in enumerate(group)]
+            if parts and all(p is not None for p in parts):
+                clauses.append(sa.and_(*parts))
+        return sa.or_(*clauses) if clauses else None
+
+    def fixed_condition(self, c, where: str, problems: list[dict]) -> sa.ColumnElement | None:
+        """Koşul editörünün satırı SQL olarak: metin Türkçe ve harf duyarsız, ≠ boşu da kapsar, Listede virgülle ayrılmış değerler."""
+        def bad(problem: str, part: str = "value"):
+            problems.append({"field": f"{where}.{part}", "problem": problem})
+
+        col = self._col(c.field, f"{where}.field", problems)
+        if col is None:
+            return None
+        if c.operator not in cond.OPERATORS:
+            return bad(f"Bilinmeyen işlem: {c.operator}", "operator")
+        kind = cond.kind_of(col)
+        if c.operator == cond.EMPTY:
+            return self.is_empty(col)
+        if c.operator == cond.FILLED:
+            return sa.not_(self.is_empty(col))
+        if c.operator in cond.TEXT_ONLY and kind != "text":
+            return bad(f"{c.operator} yalnız metin alanında kullanılır", "operator")
+        if c.compare_field:
+            if c.operator in (cond.IN_LIST, *cond.TEXT_ONLY):
+                return bad(f"{c.operator} alanla karşılaştırmada kullanılmaz", "operator")
+            other = self._col(c.compare_field, f"{where}.compare_field", problems)
+            if other is None:
+                return None
+            if {kind, cond.kind_of(other)} - {"integer", "number"} and kind != cond.kind_of(other):
+                return bad("Karşılaştırılan iki alanın tipi uyumlu olmalı", "compare_field")
+            right = other
+        else:
+            if c.value is None or not str(c.value).strip():
+                return bad("Değer girilmeli")
+            try:
+                if c.operator == cond.IN_LIST:
+                    values = [cond.parse(kind, p) for p in str(c.value).split(",") if p.strip()]
+                    return sa.or_(*[turkish(col) == v for v in values]) if kind == "text" else in_values(col, values)
+                if c.operator == cond.CONTAINS:
+                    return turkish_like(col, "%" + like_escape(str(c.value).strip()) + "%")
+                if c.operator == cond.STARTS:
+                    return turkish_like(col, like_escape(str(c.value).strip()) + "%")
+                right = sa.literal(cond.parse(kind, str(c.value)), col.type)
+            except cond.ConditionError as exc:
+                return bad(str(exc))
+        left = turkish(col) if kind == "text" else col
+        if kind == "date" and column_type(col) == "datetime" and not c.compare_field:
+            left = self._local_day(col)   # zamanlı alan gün olarak (filtredeki gün sınırı)
+        if c.operator == cond.NE:   # boş da "eşit değil" sayılır (K-139)
+            return sa.or_(col.is_(None), left != right)
+        return {cond.EQ: left == right, cond.GT: left > right, cond.GE: left >= right, cond.LT: left < right, cond.LE: left <= right}[c.operator]
+
+    def _via_path(self, f: FilterItem, where: str, problems: list[dict]) -> sa.ColumnElement | None:
+        """Detay yolu (K-223): satır seçili üst kayıtlardan birine sözlük ilişkileriyle bağlı mı (relations.via_clause). Alan `Id` değilse
+        yolun başındaki tablonun o alanı değerlerden biri olan kayıtlar başlangıçtır (panonun ortak filtresi, K-224)."""
+        if f.field != "Id":
+            return self._via_origin(f, where, problems)
+        ids = f.values or []
+        if len(ids) > VIA_MAX_VALUES:
+            problems.append({"field": f"{where}.values", "problem": f"En çok {VIA_MAX_VALUES} kayıt verilebilir"})
+            return None
+        if not ids or any(isinstance(v, bool) or not isinstance(v, (int, str)) for v in ids):
+            problems.append({"field": f"{where}.values", "problem": "Üst kayıtların kimlikleri verilmeli"})
+            return None
+        try:
+            ids = [int(v) for v in ids]
+        except ValueError:
+            problems.append({"field": f"{where}.values", "problem": "Kimlikler tam sayı olmalı"})
+            return None
+        problem = path_problem(self.defn, f.path)
+        if problem:
+            problems.append({"field": f"{where}.path", "problem": problem})
+            return None
+        steps = [relations.PathStep(o, s.column, s.dir, s.to) for o, s in zip(_origins(f.path), f.path.steps)]
+        return relations.via_clause(f.path.from_, steps, ids, self.table, self.version, self.via_run)
+
+    def _via_origin(self, f: FilterItem, where: str, problems: list[dict]) -> sa.ColumnElement | None:
+        """Ortak filtrenin ilişkili yolu (K-224): yolun başındaki tablonun alanı değerlerden biri (tipten bağımsız içinde; empty ise boş da) olan
+        kayıtlar, yolla bu listenin satırlarına bağlanır. Başlangıç tablosu listenin veri versiyonunda geçerli satırla okunur."""
+        problem = path_problem(self.defn, f.path)
+        if problem:
+            problems.append({"field": f"{where}.path", "problem": problem})
+            return None
+        origin = metadata.tables[f.path.from_].alias("vo")
+        if f.field not in origin.c:
+            problems.append({"field": f"{where}.field", "problem": f"Bilinmeyen alan: {f.field}"})
+            return None
+        start = self._via_values(origin.c[f.field], f, where, problems)
+        if start is None:
+            return None
+        ids = sa.select(origin.c.Id).where(start, relations.valid_row(origin, self.version))
+        steps = [relations.PathStep(o, s.column, s.dir, s.to) for o, s in zip(_origins(f.path), f.path.steps)]
+        return relations.via_clause(f.path.from_, steps, ids, self.table, self.version, self.via_run)
+
+    def _via_values(self, col: sa.Column, f: FilterItem, where: str, problems: list[dict]) -> sa.ColumnElement | None:
+        """Üst kayıttan değer (K-223): alanın değeri değerlerden biri (tipten bağımsız içinde); empty ise boş da."""
+        values = [v for v in (f.values or []) if v is not None]
+        if len(values) > VIA_MAX_VALUES:
+            problems.append({"field": f"{where}.values", "problem": f"En çok {VIA_MAX_VALUES} değer verilebilir"})
+            return None
+        if any(isinstance(v, (dict, list)) for v in values):
+            problems.append({"field": f"{where}.values", "problem": "Değerler sayı, metin ya da tarih olmalı"})
+            return None
+        parts = ([turkish(col).in_(values) if column_type(col) == "text" else in_values(col, values)] if values else []) \
+            + ([self.is_empty(col)] if f.empty else [])
+        return sa.or_(*parts) if parts else sa.false()
+
     def _filter(self, col: sa.Column, f: FilterItem, where: str, problems: list[dict]):
+        if f.op == VIA_OP:
+            return self._via_values(col, f, where, problems)
         kind = filter_type(self.defn, col)
         if f.op not in OPS[kind]:
             problems.append({"field": f"{where}.op", "problem": f"{f.field} alanında '{f.op}' kullanılamaz "
@@ -233,7 +412,7 @@ class Builder:
             if column_type(col) == "bool":
                 if any(not isinstance(v, bool) for v in values):
                     return bad("Evet/Hayır değeri true ya da false olmalı", "values")
-            elif column_type(col) == "integer":  # liste süzgeçli kimlik alanı (ör. ağaç kipinin kayıt alanı, K-214): sayı ya da sayı metni
+            elif column_type(col) == "integer":  # liste filtreli kimlik alanı (ör. ağaç kipinin kayıt alanı, K-214): sayı ya da sayı metni
                 try:
                     if any(isinstance(v, bool) for v in values):
                         raise ValueError
@@ -298,9 +477,10 @@ class Builder:
         offset = int(datetime.now().astimezone().utcoffset().total_seconds() // 60)
         return sa.cast(sa.func.dateadd(sa.literal_column("minute"), offset, col), sa.Date)
 
-    def condition(self, field: str, cond, where: str, problems: list[dict]) -> sa.ColumnElement | None:
-        """Kuralın koşulu SQL olarak. Filtreyle aynı kurucu: Türkçe harf duyarsızlığı, boş, göreli tarih aynı (K-95)."""
-        col = self._col(field, f"{where}.field", problems)
+    def condition(self, field: str, cond, where: str, problems: list[dict], part: str = "field") -> sa.ColumnElement | None:
+        """Kuralın koşulu SQL olarak. Filtreyle aynı kurucu: Türkçe harf duyarsızlığı, boş, göreli tarih aynı (K-95). part: alanın istekteki
+        anahtarı (koşul alanında "condition_field", K-219)."""
+        col = self._col(field, f"{where}.{part}", problems)
         if col is None:
             return None
         kind = rule_kind(col)
@@ -373,11 +553,14 @@ class Builder:
         return clause
 
     def rule_columns(self, rules: list[RuleSpec], where: str = "rules") -> list[sa.ColumnElement]:
-        """Her kural için _r{i}: koşul tutuyorsa 1 (K-95)."""
+        """Her kural için _r{i}: koşul tutuyorsa 1 (K-95). Koşul alanı verilmişse (K-219) koşul onda; boyanan alan (`field`) yine listede olmalı."""
         problems: list[dict] = []
         out = []
         for i, r in enumerate(rules):
-            clause = self.condition(r.field, r.condition, f"{where}.{i}", problems)
+            on = getattr(r, "condition_field", None)
+            if on and self._col(r.field, f"{where}.{i}.field", problems) is None:
+                continue
+            clause = self.condition(on or r.field, r.condition, f"{where}.{i}", problems, "condition_field" if on else "field")
             if clause is not None:
                 out.append(sa.case((clause, 1), else_=0).label(f"_r{i}"))
         if problems:
@@ -473,11 +656,13 @@ class Builder:
         return sa.select(inner.c.value, inner.c.count).order_by(*order).limit(limit + 1)  # boş (U-13) başta, sonra ilk 100 değer
 
     def groups_query(self, group_by: list[str], filters: list[FilterItem], sort: list[SortItem],
-                     specs: dict[str, AggSpec], limit: int) -> tuple[sa.Select, list[str]]:
+                     specs: dict[str, AggSpec], limit: int, fields_of: dict[str, str] | None = None) -> tuple[sa.Select, list[str]]:
         """Yaprak gruplar (K-90): grup değerleri, satır sayısı ve her ara toplam için yaprak ölçüleri:
         k_ katkı veren satır sayısı (birim karışıklığı ve "sayı" için), s_ pay, d_ payda (ortalamalar), v_ en küçük /
         en büyük. Birimden ondalıklı kolon (ya da ağırlık) varsa birim gizli son düzeydir ("u"); karışıklık Python'da
-        bulunur. Sıra: grup alanı sıralamadaysa onun yönü, değilse artan, Türkçe; boş grup en sonda."""
+        bulunur. Sıra: grup alanı sıralamadaysa onun yönü, değilse artan, Türkçe; boş grup en sonda.
+        fields_of: ölçü anahtarı → alan (özet kartları, K-222: aynı alan birden çok yöntemle; anahtar ölçü kolonlarının adındadır)."""
+        field = (lambda k: fields_of.get(k, k)) if fields_of else (lambda k: k)
         problems: list[dict] = []
         cols = [self._col(f, f"group_by.{i}", problems) for i, f in enumerate(group_by)]
         if len(set(group_by)) != len(group_by):
@@ -490,10 +675,10 @@ class Builder:
         for i, c in enumerate(cols):  # sıra alanı (K-184): grubun sıra değeri, o alanın gruptaki en küçüğü
             if self.ordered(c.name):
                 measures.append(sa.func.min(self.order_col(c)).label(f"o{i}"))
-        for f, spec in specs.items():
-            measures += self._measures(f, spec)
+        for k, spec in specs.items():
+            measures += self._measures(field(k), spec, k)
         grouping = [self.group_expr(c) for c in cols]
-        if self.defn.unit_field and any(self.unit_relevant(f, spec) and f not in self.related_units for f, spec in specs.items()):
+        if self.defn.unit_field and any(self.unit_relevant(field(k), spec) and field(k) not in self.related_units for k, spec in specs.items()):
             unit = self.table.c[self.defn.unit_field]
             keys.append(unit.label("u"))
             grouping.append(unit)
@@ -511,33 +696,34 @@ class Builder:
         q = sa.select(inner).order_by(*order).limit(limit).with_statement_hint(PARALLEL_HINT, "mssql")
         return q, [c.name for c in cols]
 
-    def _measures(self, f: str, spec: AggSpec) -> list[sa.ColumnElement]:
-        return self._own_measures(f, spec) + self._unit_measures(f, spec)
+    def _measures(self, f: str, spec: AggSpec, key: str | None = None) -> list[sa.ColumnElement]:
+        """f: alan; key: ölçü kolonlarının adındaki anahtar (verilmezse alan)."""
+        return self._own_measures(f, spec, key or f) + self._unit_measures(f, spec, key or f)
 
-    def _unit_measures(self, f: str, spec: AggSpec) -> list[sa.ColumnElement]:
+    def _unit_measures(self, f: str, spec: AggSpec, key: str) -> list[sa.ColumnElement]:
         """İlişkili miktar alanında birim alanın kendisine aittir (K-182): gruptaki en küçük ve en büyük birim (ua_, ub_); farklıysa birim
         karışıktır. Listenin kendi miktar alanlarında birim gizli son düzeydir ("u")."""
         if f not in self.related_units or spec.fn == "count":
             return []
         c, unit = self.table.c[f], self.table.c[self.related_units[f]]
         with_value = sa.case((c.is_not(None), unit))
-        return [sa.func.min(with_value).label(f"ua_{f}"), sa.func.max(with_value).label(f"ub_{f}")]
+        return [sa.func.min(with_value).label(f"ua_{key}"), sa.func.max(with_value).label(f"ub_{key}")]
 
-    def _own_measures(self, f: str, spec: AggSpec) -> list[sa.ColumnElement]:
+    def _own_measures(self, f: str, spec: AggSpec, key: str) -> list[sa.ColumnElement]:
         c = self.table.c[f]
         if spec.fn == "wavg":
             w = self.table.c[spec.weight]
             both = sa.and_(c.is_not(None), w.is_not(None))
-            return [sa.func.count(sa.case((both, 1))).label(f"k_{f}"),
-                    sa.func.sum(sa.case((both, c * w))).label(f"s_{f}"),
-                    sa.func.sum(sa.case((both, w))).label(f"d_{f}")]
-        out = [sa.func.count(c).label(f"k_{f}")]
+            return [sa.func.count(sa.case((both, 1))).label(f"k_{key}"),
+                    sa.func.sum(sa.case((both, c * w))).label(f"s_{key}"),
+                    sa.func.sum(sa.case((both, w))).label(f"d_{key}")]
+        out = [sa.func.count(c).label(f"k_{key}")]
         if spec.fn in ("sum", "avg"):
-            out += [sa.func.sum(c).label(f"s_{f}"), sa.func.count(c).label(f"d_{f}")]
+            out += [sa.func.sum(c).label(f"s_{key}"), sa.func.count(c).label(f"d_{key}")]
         elif spec.fn == "avg_nonzero":
-            out += [sa.func.sum(c).label(f"s_{f}"), sa.func.count(sa.case((c != 0, 1))).label(f"d_{f}")]
+            out += [sa.func.sum(c).label(f"s_{key}"), sa.func.count(sa.case((c != 0, 1))).label(f"d_{key}")]
         elif spec.fn in ("min", "max"):
-            out.append(getattr(sa.func, spec.fn)(c).label(f"v_{f}"))
+            out.append(getattr(sa.func, spec.fn)(c).label(f"v_{key}"))
         return out
 
     def unit_relevant(self, f: str, spec: AggSpec) -> bool:
@@ -550,21 +736,53 @@ class Builder:
         """Ara toplam türleri: verilmezse görünen kolonlarda liste tanımının varsayılanı. "none" atılır.
         Yalnız sayı alanları; ağırlıklı ortalamada ağırlık başka bir sayı alanı olmalı (422)."""
         if specs is None:
-            # İlk · Son dönem değeri yalnız pivotta (K-184): gruplamanın varsayılan ara toplamı olmaz
-            return {f: AggSpec(fn=fn, weight=self.defn.aggregate_weights.get(f) if fn == "wavg" else None) for f, fn in self.defn.aggregates.items()
+            # İlk · Son dönem değeri yalnız pivotta (K-184): gruplamanın varsayılan ara toplamı olmaz. Hesaplanan alanın yöntemi kendi tanımından (K-221).
+            defaults = {f: (fn, self.defn.aggregate_weights.get(f)) for f, fn in self.defn.aggregates.items()} | self.calc_aggregates
+            return {f: AggSpec(fn=fn, weight=weight if fn == "wavg" else None) for f, (fn, weight) in defaults.items()
                     if f in self.columns and (fields is None or f in fields) and fn not in PERIOD_FNS}
         problems: list[dict] = []
         numeric = {f for f, c in self.columns.items() if c["type"] in ("number", "integer")}
         out = {}
         for f, spec in specs.items():
-            if spec.fn == "wavg" and spec.weight is None and self.defn.aggregate_weights.get(f):
-                spec = AggSpec(fn="wavg", weight=self.defn.aggregate_weights[f])  # ağırlık verilmediyse liste tanımının ağırlık alanı (K-183)
+            default_weight = self.defn.aggregate_weights.get(f) or (self.calc_aggregates.get(f) or (None, None))[1]
+            if spec.fn == "wavg" and spec.weight is None and default_weight:
+                spec = AggSpec(fn="wavg", weight=default_weight)  # ağırlık verilmediyse liste tanımının ağırlık alanı (K-183)
             if f not in numeric:
                 problems.append({"field": f"{where}.{f}", "problem": f"Ara toplam yalnız sayı alanında: {f}"})
             elif spec.fn == "wavg" and (spec.weight not in numeric or spec.weight == f):
                 problems.append({"field": f"{where}.{f}.weight", "problem": "Ağırlıklı ortalama için başka bir sayı alanı seçilmeli"})
             elif spec.fn != "none":
                 out[f] = spec if spec.fn == "wavg" else AggSpec(fn=spec.fn)
+        if problems:
+            raise ListQueryError(problems)
+        return out
+
+    def default_weight(self, f: str) -> str | None:
+        """Alanın tanımındaki ağırlık: liste tanımı ya da hesaplanan alan (K-183, K-221)."""
+        return self.defn.aggregate_weights.get(f) or (self.calc_aggregates.get(f) or (None, None))[1]
+
+    def measure_specs(self, measures: list[MeasureSpec], where: str = "measures") -> dict[str, tuple[str, AggSpec]]:
+        """Özet kart ölçüleri (K-222): kimlik → (alan, tür). Sayı (dolu satır) her tipte alanda, öteki yöntemler yalnız sayı alanında;
+        ağırlıklı ortalamada ağırlık başka bir sayı alanı (verilmezse alanın tanımındaki ağırlık). Kimlikler tekil (422)."""
+        problems: list[dict] = []
+        numeric = {f for f, c in self.columns.items() if c["type"] in ("number", "integer")}
+        out: dict[str, tuple[str, AggSpec]] = {}
+        for i, m in enumerate(measures):
+            at = f"{where}.{i}"
+            if m.id in out:
+                problems.append({"field": f"{at}.id", "problem": f"Kimlik iki kez: {m.id}"})
+            elif m.field not in self.columns:
+                problems.append({"field": f"{at}.field", "problem": f"Bilinmeyen alan: {m.field}"})
+            elif m.fn != "count" and m.field not in numeric:
+                problems.append({"field": f"{at}.fn", "problem": f"Bu yöntem yalnız sayı alanında: {m.field}"})
+            elif m.fn == "wavg":
+                weight = m.weight or self.default_weight(m.field)
+                if weight not in numeric or weight == m.field:
+                    problems.append({"field": f"{at}.weight", "problem": "Ağırlıklı ortalama için başka bir sayı alanı seçilmeli"})
+                else:
+                    out[m.id] = (m.field, AggSpec(fn="wavg", weight=weight))
+            else:
+                out[m.id] = (m.field, AggSpec(fn=m.fn))
         if problems:
             raise ListQueryError(problems)
         return out

@@ -81,9 +81,20 @@ svg { width: var(--icon); height: var(--icon); flex: none; }
 .sc-context { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: var(--context-height);
   padding: 0 1.5rem; background: var(--surface); border-bottom: 1px solid var(--line); }
 .sc-context-left, .sc-context-right { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
-.sc-pill { padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 999px; color: var(--text-muted);
-  white-space: nowrap; }
-.sc-pill.is-disabled { cursor: not-allowed; background: var(--lead-50); }
+/* Dar pencerede taşmaz (8.4A demo, bulgu 44): sol taraf kalan yeri alır; önce pasif yer tutucular, sonra kullanıcı adı üç noktayla
+   kısalır (tam metin ipucunda); senaryo yalnız 16rem'i aşan adda kısalır; veri versiyonu ve iş göstergesi kısalmaz */
+.sc-context-left { flex: 1 1 0; }
+.sc-context-right { flex: 0 1 auto; }
+.sc-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--text-muted); white-space: nowrap; }
+.sc-pill.is-disabled { flex-shrink: 8; min-width: 2.5rem; cursor: not-allowed; background: var(--lead-50); }
+.sc-context .sc-pill--button { flex-shrink: 0; max-width: 16rem; }
+.sc-context .sc-pill--button > .sc-pill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sc-context .sc-pill--button > svg { flex: none; }
+.sc-context-right > * { flex-shrink: 0; }
+.sc-context-right > .sc-user { flex-shrink: 1; min-width: 4rem; }
+.sc-user > .sc-chip { min-width: 0; max-width: 100%; }
+.sc-user > .sc-chip > span { overflow: hidden; text-overflow: ellipsis; }
 .sc-pill.is-current { border-color: var(--indigo-100); color: var(--indigo-700); font-weight: var(--fw-semibold); }  /* seçili senaryo (K-175) */
 .sc-pill--button { display: inline-flex; align-items: center; gap: 0.2308rem; background: var(--surface); font: inherit; cursor: pointer; }  /* senaryo seçici (K-177) */
 .sc-pill--button:hover { background: var(--indigo-50); }

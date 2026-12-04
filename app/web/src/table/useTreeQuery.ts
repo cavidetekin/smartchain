@@ -1,22 +1,22 @@
-// Ağaç kipi (K-214, docs/12 "Ağaç kipi"): süzgeçten geçen satırların hepsi sıralamayla sunucudan parça parça okunur (en çok 5.000), süzgece
-// uymayan atalar kayıt alanının liste süzgeciyle (`in`) tur tur eklenir; satırlar kayıt ve üst kayıt alanıyla ağaca dizilir.
+// Ağaç kipi (K-214, docs/12 "Ağaç kipi"): filtreden geçen satırların hepsi sıralamayla sunucudan parça parça okunur (en çok 5.000), filtreye
+// uymayan atalar kayıt alanının liste filtresiyle (`in`) tur tur eklenir; satırlar kayıt ve üst kayıt alanıyla ağaca dizilir.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { dataKeyOf, type ListRequest, queryBody, withRuleIds } from "./useListQuery";
 import { listApi, type ListFilter, type Row, type TreePair } from "./types";
 
-/** Ağacın kurulduğu en çok satır (süzgeçten geçen); aşılırsa ağaç kurulmaz. */
+/** Ağacın kurulduğu en çok satır (filtreden geçen); aşılırsa ağaç kurulmaz. */
 export const TREE_MAX_ROWS = 5000;
 /** Ataların aranacağı en çok tur (her turda bir üst seviye). */
 export const TREE_ANCESTOR_ROUNDS = 10;
-/** Kayıt alanı liste süzgeci değilse (eşittir) bir turda en çok bu kadar ata aranır. */
+/** Kayıt alanı liste filtresi değilse (eşittir) bir turda en çok bu kadar ata aranır. */
 const EQ_LOOKUPS = 100;
 
 export interface TreeNode {
   key: string;
   row: Row;
-  /** Süzgece uymayan ata (soluk yazılır). */
+  /** Filtreye uymayan ata (soluk yazılır). */
   context: boolean;
   children: TreeNode[];
 }
@@ -76,7 +76,7 @@ export function flattenTree(roots: TreeNode[], closed: ReadonlySet<string>): Tre
 }
 
 export interface TreeQuery {
-  /** tooMany: süzgeçten geçen satır 5.000'i aşıyor, ağaç kurulmadı. */
+  /** tooMany: filtreden geçen satır 5.000'i aşıyor, ağaç kurulmadı. */
   status: "loading" | "ready" | "error" | "tooMany";
   error: ApiError | null;
   filtered: number;
@@ -90,7 +90,7 @@ export interface TreeQuery {
 interface Loaded { key: string; status: TreeQuery["status"]; error: ApiError | null; filtered: number; total: number; roots: TreeNode[] }
 const EMPTY: Loaded = { key: "", status: "loading", error: null, filtered: 0, total: 0, roots: [] };
 
-/** keyOp: kayıt alanının süzgeci; "in" liste süzgecinde (atalar toplu okunur), "eq" sayı süzgecinde (atalar tek tek). */
+/** keyOp: kayıt alanının filtresi; "in" liste filtresinde (atalar toplu okunur), "eq" sayı filtresinde (atalar tek tek). */
 export function useTreeQuery(list: string, request: ListRequest | null, pair: TreePair | null, chunkSize: number,
                              keyOp: "in" | "eq"): TreeQuery {
   const api = useMemo(() => listApi(list), [list]);
@@ -122,7 +122,7 @@ export function useTreeQuery(list: string, request: ListRequest | null, pair: Tr
         for (let offset = chunkSize; offset < first.filtered; offset += chunkSize) rest.push(api.query({ ...base, offset, limit: chunkSize }, ctrl.signal));
         const pages = [first, ...(await Promise.all(rest))];
         const rows = pages.flatMap((pg) => withRuleIds(pg.rows, req.rules)).map((row) => ({ row, context: false }));
-        // Süzgece uymayan atalar: yalnız kayıt alanıyla (tablonun ve sabit süzgecin dışında), sıralama aynı
+        // Filtreye uymayan atalar: yalnız kayıt alanıyla (tablonun ve sabit filtrenin dışında), sıralama aynı
         const ancestors = queryBody({ fields, sort: req.sort, filters: [], rules: req.rules });
         const read = async (filters: ListFilter[]) =>
           withRuleIds((await api.query({ ...ancestors, filters, offset: 0, limit: chunkSize }, ctrl.signal)).rows, req.rules);

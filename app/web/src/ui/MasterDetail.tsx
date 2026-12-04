@@ -5,6 +5,7 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEf
 
 import { tr } from "../i18n/tr";
 import { loadPaneRatio, savePaneRatio } from "../prefs";
+import { type TabsMenu, TabsMenuContext } from "../tabs/TabsMenu";
 import { Segment } from "./fields";
 import { OverflowTabs } from "./OverflowTabs";
 import { type ViewMemory, ViewMemoryContext } from "./viewMemory";
@@ -48,7 +49,9 @@ export function MasterDetail<K extends string>({ id, master, detail, onClose, hi
   master: ReactNode;
   detail: { title: string; tabsLabel: string; tabs: readonly DetailTab<K>[]; tab: K; onTab(tab: K): void; body?: ReactNode;
             /** Şerit kipi (K-173): başlık satırı yok; sekmeler ve Büyüt / ✕ kart tablosunun şeridine verilir (solda sekmeler, sağda düğmeler). */
-            renderBody?: (parts: { tabs: ReactNode; controls: ReactNode }) => ReactNode } | null;
+            renderBody?: (parts: { tabs: ReactNode; controls: ReactNode }) => ReactNode;
+            /** ⚙ › "Sekme yönetimi" (K-223): detaydaki tabloların menüsü; verilmezse yok (ekranınki miras alınmaz). */
+            menu?: TabsMenu | null } | null;
   onClose(): void;
   /** Başlık kartta yazmaz (ör. kaydın kodu ve adı kartın araç çubuğunda, K-171); erişilebilir ad ve büyütme şeridi yine başlıktan. */
   hideTitle?: boolean;
@@ -126,6 +129,7 @@ export function MasterDetail<K extends string>({ id, master, detail, onClose, hi
                  aria-valuenow={Math.round(ratio * 100)} aria-valuemin={MIN_RATIO * 100} aria-valuemax={MAX_RATIO * 100}
                  onMouseDown={onMouseDown} onKeyDown={onKeyDown} onDoubleClick={() => apply(DEFAULT_RATIO, true)} />
           )}
+          <TabsMenuContext.Provider value={detail.menu ?? null}>
           <ViewMemoryContext.Provider value={views.current}>
           <section className={`sc-md-pane sc-md-detail${detail.renderBody ? " sc-md-detail--strip" : ""}`} style={{ flexGrow: expanded ? 1 : 1 - ratio }} aria-label={detail.title}>
             {detail.renderBody ? (
@@ -153,6 +157,7 @@ export function MasterDetail<K extends string>({ id, master, detail, onClose, hi
             )}
           </section>
           </ViewMemoryContext.Provider>
+          </TabsMenuContext.Provider>
         </>
       )}
     </div>

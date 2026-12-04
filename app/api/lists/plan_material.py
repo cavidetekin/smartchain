@@ -32,7 +32,7 @@ def _valid(alias: str, version: int | None) -> str:
 
 
 def _key(column: str) -> str:
-    """Dönem anahtarı: dönem başının ISO tarihi (stil 23); birden çok dönem tek liste süzgecinde (K-213 madde 12)."""
+    """Dönem anahtarı: dönem başının ISO tarihi (stil 23); birden çok dönem tek liste filtresinde (K-213 madde 12)."""
     return f"CONVERT(NVARCHAR(10), {column}, 23)"
 
 
@@ -175,6 +175,7 @@ PLAN_MATERIAL_PERIODS = ListDefinition(
     related_table=relations.register_links("plan:material-period", (("MaterialId", "Malzeme"),)),
     order_by=PERIOD_ORDER, period=("MaterialId", "PeriodStart"),
     chart_value="ClosingStock",
+    compare_key=("MaterialId", "PeriodStart"),
 )
 
 
@@ -244,6 +245,7 @@ PLAN_MATERIAL_SUMMARY = ListDefinition(
     filter_only=("MaterialId",),
     related_table=relations.register_links("plan:material-summary", (("MaterialId", "Malzeme"),)),
     chart_value="RemainingRequirement",
+    compare_key=("MaterialId",),
 )
 
 
@@ -413,7 +415,7 @@ PLAN_PEGGING = ListDefinition(
     default_visible=("SupplyMovementType", "SupplyDocumentNo", "SupplyPeriod", "DemandMovementType", "DemandDocumentNo", "DemandPeriod", "Quantity", "Uom",
                      "ConsumingMaterialCode", "RootOrderNo", "IsFromGeneral"),
     default_sort=(("SupplyPeriodStart", "asc"), ("SupplyDocumentNo", "asc"), ("DemandPeriodStart", "asc"), ("PeggingId", "asc")),
-    # PeggingId liste süzgeci: ağaç kipi süzgece uymayan ataları `in` ile okur (K-214, docs/08 "Ağaç çiftleri")
+    # PeggingId liste filtresi: ağaç kipi filtreye uymayan ataları `in` ile okur (K-214, docs/08 "Ağaç çiftleri")
     server_values=frozenset({"PeggingId", "PlannedDemandId", "LocationCode", "MaterialCode", "SupplyMainMovement", "SupplyMovementType", "DemandMainMovement",
                              "DemandMovementType", "Uom", "ConsumingMaterialCode", "RootDemandType"}),
     title="Pegging", file_slug="pegging", function=PLAN_FUNCTION,

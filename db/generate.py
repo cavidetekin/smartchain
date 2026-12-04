@@ -83,7 +83,7 @@ REF_TARGET = {
     "ScenarioDefinitionId": "ScenarioDefinition",
     "SalesOrderLineId": "SalesOrderLine", "ProductionVersionId": "ProductionVersion",
     "ReferenceMaterialId": "Material", "ReferenceProductionVersionId": "ProductionVersion",
-    "ViewId": "TableView", "FlowId": "Flow", "FlowRunId": "FlowRun",
+    "ViewId": "TableView", "FlowId": "Flow", "FlowRunId": "FlowRun", "TabId": "ScreenTab",
     "BaseUom": ("UnitOfMeasure", "Code"), "FromUom": ("UnitOfMeasure", "Code"),
     "ToUom": ("UnitOfMeasure", "Code"), "CapacityUnit": ("UnitOfMeasure", "Code"),
     "ComponentUom": ("UnitOfMeasure", "Code"), "Uom": ("UnitOfMeasure", "Code"),
@@ -273,7 +273,9 @@ def render_models(spec) -> str:
         schema, name = t["schema"], t["name"]
         fields = list(t["fields"])
         cols, extra = [], []
-        in_dictionary = schema in ("core", "param") or (schema == "planning" and name in PLAN_OUTPUTS)  # veri sözlüğü (K-104, K-202)
+        # veri sözlüğü (K-104, K-202, K-221): önbellek tabloları da, durum tabloları (…CacheState) hariç
+        in_dictionary = (schema in ("core", "param") or (schema == "planning" and name in PLAN_OUTPUTS)
+                         or (schema == "cache" and not name.endswith("CacheState")))
         if schema in LAYERS:
             system = STAGING_COLS if schema == "stg" else PROCESSED_COLS
             fields = [dict(name=n, type=ty, key="", desc=d, required=r, default=STAGING_DEFAULTS.get(n, ""), source="Sistem")

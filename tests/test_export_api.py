@@ -156,7 +156,7 @@ def test_totals_row_after_data_and_in_info(api, user, group_by):
     assert last[1] == pytest.approx(t["aggregates"]["SafetyStock"]) and last[2] == pytest.approx(t["aggregates"]["StockCoverageDays"])
     ws = wb["Veri"]
     assert ws.cell(row=len(rows), column=1).font.b
-    assert ws.auto_filter.ref.endswith(str(len(rows) - 1))                 # toplam satırı süzgeç ve sıralamaya girmez
+    assert ws.auto_filter.ref.endswith(str(len(rows) - 1))                 # toplam satırı filtre ve sıralamaya girmez
     assert dict(wb["Bilgi"].iter_rows(values_only=True))["Toplam satırı"] == "Evet"
     plain = export(api, user, fields=["Code", "SafetyStock"], **body)
     wb2, rows2 = sheet(plain.content)

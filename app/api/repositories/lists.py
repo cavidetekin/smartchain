@@ -26,6 +26,19 @@ def read_labels(session: Session, table_name: str) -> dict[str, str]:
     return {name: label.strip() for name, label in rows if label.strip()}
 
 
+def list_labels(session: Session, table_name: str, list_name: str) -> dict[str, str]:
+    """Listenin kolon etiketleri (K-88, K-221): tablo satırlarının Label'ı, üstüne liste adıyla satırların Label'ı (listenin hesapladığı kolonlar ve
+    listeye bağlı hesaplanan alanlar). Tek sorgu."""
+    fd = metadata.tables["adm.FieldDefinition"]
+    rows = session.execute(sa.select(fd.c.TableName, fd.c.FieldName, fd.c.Label)
+                           .where(fd.c.TableName.in_((table_name, list_name)), fd.c.Label.is_not(None), fd.c.Label != ""))
+    own, listed = {}, {}
+    for table, name, label in rows:
+        if label.strip():
+            (listed if table == list_name and list_name != table_name else own)[name] = label.strip()
+    return own | listed
+
+
 def read_unit_decimals(session: Session) -> dict[str, int | None]:
     """UnitOfMeasure.Decimals (K-88): birim kodu → ondalık. Küçük tablo; her sorguda bir kez okunur."""
     uom = metadata.tables["core.UnitOfMeasure"]

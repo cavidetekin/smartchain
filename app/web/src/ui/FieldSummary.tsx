@@ -1,5 +1,5 @@
 // Alan özeti (bilgi kartı; K-208, docs/12): sıkı "Alan: değer" düzeni, alanlar alanın genişliğine göre birkaç sütuna dizilir (sütun en az ~15 rem).
-// Tablo değildir: sıralama, süzgeç ve tablo düğmeleri yok. Kayıt kartlarındaki `sc-detail-rows` tek sütunlu ve geniş etiketlidir; bu bileşen
+// Tablo değildir: sıralama, filtre ve tablo düğmeleri yok. Kayıt kartlarındaki `sc-detail-rows` tek sütunlu ve geniş etiketlidir; bu bileşen
 // kısa özetler içindir (ör. Gantt'ta kutu özeti) ve yeniden kullanılır.
 import type { ReactNode } from "react";
 

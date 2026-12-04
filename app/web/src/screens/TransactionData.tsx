@@ -7,5 +7,5 @@ import { TRANSACTION_TABS } from "./dataScreenTabs";
 export { TRANSACTION_TABS } from "./dataScreenTabs";
 
 export function TransactionData() {
-  return <DataScreen id="transactionData" title={tr.transactionData.title} sections={tr.transactionData.sections} tabs={TRANSACTION_TABS} countsUrl="/api/transaction-data/counts" />;
+  return <DataScreen screenNo="29" id="transactionData" title={tr.transactionData.title} sections={tr.transactionData.sections} tabs={TRANSACTION_TABS} countsUrl="/api/transaction-data/counts" />;
 }

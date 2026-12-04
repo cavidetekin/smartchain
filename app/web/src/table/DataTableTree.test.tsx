@@ -1,5 +1,5 @@
 // Ağaç kipi (K-214, docs/12 "Ağaç kipi"): ⚙ › Ağaç görünümü listede çift varsa; seçilen çiftle satırlar girintili ağaç, ▸ / ▾ ile aç-kapat;
-// süzgece uymayan atalar kayıt alanının liste süzgeciyle okunur ve soluk; 5.000 satırı aşınca ağaç kurulmaz; Grupla kapalı; çift görünümle saklanır.
+// filtreye uymayan atalar kayıt alanının liste filtresiyle okunur ve soluk; 5.000 satırı aşınca ağaç kurulmaz; Grupla kapalı; çift görünümle saklanır.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -145,7 +145,7 @@ describe("ağaç kipi (K-214)", () => {
     expect(indents()).toEqual(["0rem", "1.25rem", "1.25rem", "1.25rem", "0rem"]);
   });
 
-  it("süzgece uymayan atalar tur tur kayıt alanının liste süzgeciyle okunur ve soluk; sabit süzgeç ana sorguda", async () => {
+  it("filtreye uymayan atalar tur tur kayıt alanının liste filtresiyle okunur ve soluk; sabit filtre ana sorguda", async () => {
     const view = savedView(7, "Ağaç", { columns: [{ field: "Doc" }, { field: "Quantity" }], filters: [{ field: "Doc", op: "contains", value: "C" }], tree: "ust-bag" });
     const base: ListFilter[] = [{ field: "Doc", op: "contains", value: "" }];
     const api = await open({ views: [view], defaultId: 7 }, base);
@@ -160,11 +160,11 @@ describe("ağaç kipi (K-214)", () => {
     expect(ancestors.map((q) => q.filters)).toEqual([[{ field: "PeggingId", op: "in", values: ["2"] }], [{ field: "PeggingId", op: "in", values: ["1"] }]]);
   });
 
-  it("5.000 satırı aşınca ağaç kurulmaz, süzgeci daraltmak istenir; Grupla ağaçta kapalı", async () => {
+  it("5.000 satırı aşınca ağaç kurulmaz, filtreyi daraltmak istenir; Grupla ağaçta kapalı", async () => {
     const user = userEvent.setup();
     const api = await open({ filtered: 6000 });
     await chooseTree(user, "Üst bağa göre");
-    expect(await screen.findByText("Ağaç en çok 5.000 satırla kurulur; süzgeci daraltın.")).toBeInTheDocument();
+    expect(await screen.findByText("Ağaç en çok 5.000 satırla kurulur; filtreyi daraltın.")).toBeInTheDocument();
     expect(dataRows()).toHaveLength(0);
     expect(api.queries.filter((q) => q.fields.includes("ParentPeggingId"))).toHaveLength(1);
     const group = screen.getByRole("button", { name: /^Grupla/ });

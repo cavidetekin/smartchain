@@ -73,6 +73,17 @@
   --chart-10: #a0a5ae;
   --chart-11: #c08fba;
   --chart-12: #bfa07e;
+  /* Karşılaştırma kipi (K-225; docs/12 "Karşılaştırma kipi ve görselleri" tek tanım): grafikte planların rengi ölçünün kendi rengidir (kendi plan
+     koyu, karşılaştırılan aynı rengin açık tonu; ui/chart/chartOption.ts `compareTones`); pivotta karşılaştırılan planın satırları açık indigo;
+     iyileşme ve kötüleşme durum renkleri, hedef yön seçilmemişse kurşun. İşaret (▲ ▼) her zaman yazar; renk yalnız hedef yön seçiliyse */
+  --compare-other-bg: var(--indigo-50);
+  --compare-better: var(--status-ok);
+  --compare-better-bg: var(--status-ok-bg-soft);
+  --compare-better-text: var(--status-ok-text);
+  --compare-worse: var(--status-over);
+  --compare-worse-bg: var(--status-over-bg-soft);
+  --compare-worse-text: var(--status-over-text);
+  --compare-neutral: var(--lead-600);
 
   /* Geçerlilik zaman çubuğu dilimleri (K-188; mockup zaman-cubugu-renk.html B): zaman çubuğunun kendi renkleri, grafik paletinin dışında.
      İki renk, bir anlam; durum rengi, indigo ve beyaz yazı değil */

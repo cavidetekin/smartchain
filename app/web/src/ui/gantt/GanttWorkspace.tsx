@@ -14,6 +14,8 @@ import { ApiError, emitNotice, saveBlob } from "../../api/client";
 import { tr } from "../../i18n/tr";
 import { useShell } from "../../shell/ShellContext";
 import { DataTable } from "../../table/DataTable";
+import type { ListFilter } from "../../table/types";
+import type { PartMode } from "../dashboard/partMode";
 import { Alert } from "..";
 import { MenuActions, RowPopMenu } from "../PopMenu";
 import { GANTT_ZOOM_MAX, GANTT_ZOOM_MIN, type GanttApi } from "./Gantt";
@@ -38,7 +40,11 @@ function GanttMode({ children, onLeave }: { children: ReactNode; onLeave(): void
   return <div className="sc-gantt-wrap">{children}</div>;
 }
 
-export function GanttWorkspace({ rowList, viewScope, imageTitle, onDetail, onPick, toolbarLead, reloadKey }: {
+export function GanttWorkspace({ rowList, viewScope, imageTitle, onDetail, onPick, toolbarLead, toolbarEnd, reloadKey, part, baseFilters }: {
+  /** Pano parçası (K-224): görünüm parçanın içeriğidir (ortak tablonun parça kipi). */
+  part?: PartMode;
+  /** Ek filtre (panonun ortak filtresi): her isteğe eklenir. */
+  baseFilters?: ListFilter[];
   /** Satır tablosu (ör. Kaynak grubu). */
   rowList: string;
   /** Görünüm kapsamı (Planlama › Gantt `gantt`, Kaynak doluluk › Isı haritası `kaynak-doluluk`). */
@@ -51,6 +57,8 @@ export function GanttWorkspace({ rowList, viewScope, imageTitle, onDetail, onPic
   onPick?(selection: GanttSelection): void;
   /** Tablonun şeridinin solu (ör. ekranın sekmeleri). */
   toolbarLead?: ReactNode;
+  /** Şeridin en sağı (ör. pano parçasında "Görünüm ayarlarını kapat"). */
+  toolbarEnd?: ReactNode;
   /** Değişince satırlar ve kutular yeniden okunur (ör. duruş girildi; K-213 bağımlı alanlar). */
   reloadKey?: number;
 }) {
@@ -137,7 +145,7 @@ export function GanttWorkspace({ rowList, viewScope, imageTitle, onDetail, onPic
       </>
     );
   };
-  /** PNG: ekranda görünen bölge (2 kat) ya da bütün Gantt (süzgeçten geçen bütün satırlar ve dönemler; 1,5 kat; üst sınırla). İz yazılmazsa inmez. */
+  /** PNG: ekranda görünen bölge (2 kat) ya da bütün Gantt (filtreden geçen bütün satırlar ve dönemler; 1,5 kat; üst sınırla). İz yazılmazsa inmez. */
   const download = async (all: boolean) => {
     const shot = api.current?.snapshot({ all });
     if (!shot || saving) return;
@@ -165,7 +173,7 @@ export function GanttWorkspace({ rowList, viewScope, imageTitle, onDetail, onPic
 
   return (
     <>
-      <DataTable list={rowList} viewScope={viewScope} toolbarLead={toolbarLead} reloadKey={reloadKey}
+      <DataTable list={rowList} viewScope={viewScope} toolbarLead={toolbarLead} toolbarEnd={toolbarEnd} reloadKey={reloadKey} part={part} baseFilters={baseFilters}
                      gantt={{
                        standard: info.standard, periods: loaded?.periods ?? [], actions, buttons,
                        render: (ctx) => (

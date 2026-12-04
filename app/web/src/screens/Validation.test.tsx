@@ -102,7 +102,7 @@ describe("Validasyon çipi (K-134, K-139)", () => {
     expect(within(drawer).getByText("Kural: Aylık kalan fazla mesai yıllıktan büyük")).toBeInTheDocument();
     await waitFor(() => expect(queryBodies("validation-records-Resource").some((b) =>
       b.filters.some((f: { field: string; value: string }) => f.field === "RuleIds" && f.value === ",12,"))).toBe(true));
-    await user.click(within(drawer).getByRole("button", { name: "Kural süzmesini kaldır" }));
+    await user.click(within(drawer).getByRole("button", { name: "Kural filtresini kaldır" }));
     expect(within(drawer).queryByText("Kural: Aylık kalan fazla mesai yıllıktan büyük")).not.toBeInTheDocument();
   });
 

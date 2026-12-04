@@ -22,6 +22,8 @@ import { ApiError, emitNotice, saveBlob } from "../api/client";
 import { formatDate, formatDateTime, formatNumber, formatPercent } from "../format";
 import { tr } from "../i18n/tr";
 import { useShell } from "../shell/ShellContext";
+import { useMe } from "../auth/AuthContext";
+import { can } from "../auth/permissions";
 import { Alert, Button } from "../ui";
 import { type MenuAction, MenuActions, RowPopMenu } from "../ui/PopMenu";
 import { userPrefs } from "../prefs";
@@ -29,7 +31,12 @@ import { useFloating } from "../ui/popover";
 import { type ColumnAction, ColumnMenu } from "./ColumnMenu";
 import { ExportDialog } from "./ExportDialog";
 import { FieldPanel } from "./FieldPanel";
-import { FilterChips } from "./FilterChips";
+import type { CalculatedField } from "./calculatedFields";
+import { FormulaDialog } from "./FormulaDialog";
+import { conditionSentence, groupsFilter } from "../tabs/screenTabs";
+import { useTabsMenu } from "../tabs/TabsMenu";
+import type { ConditionRow } from "./ConditionEditor";
+import { FilterChips, LockedChip } from "./FilterChips";
 import { FilterMenu, valueLabel } from "./filters";
 import { GroupPanel } from "./GroupPanel";
 import { RuleDialog } from "./RuleDialog";
@@ -40,13 +47,18 @@ import { bucketLabel } from "../ui/chart/chartOption";
 import { type CellEditing, type EditorSpec, type PasteCell, parseClipboard } from "./cellEditing";
 import { ChartPane } from "./ChartPane";
 import {
-  activeRules, cellFormat, cellStyle, describeRule, newRuleId, RULE_OPS, ruleKind, toRequestRule,
+  COMPARE_PARTS, CompareCells, CompareChip, compareKeyOf, CompareDialog, compareParts, type CompareParts, isCompareField, partText, scenarioName,
+  SIDE_FIELD, useScenarioOptions,
+} from "./compare";
+import { partName, useCompareNames, withCompareNames } from "./compareNames";
+import {
+  activeRules, cellFormat, cellStyle, describeRule, newRuleId, RULE_OPS, rowFill, ruleKind, toRequestRule,
 } from "./rules";
 import { RulesPanel } from "./RulesPanel";
 import {
   type AggSpec, type ExportInfo, type ExportScope, type FormatRule, listApi, type GroupNode, type ListColumn, type ListFilter,
-  ABOVE_DEFAULT, type AbovePane, type CalculatedValue, clampAbove, MAX_RULES, type RelatedCatalog, type RelationHeading, type Row, setListScenario, type SortItem,
-  type TreePair,
+  ABOVE_DEFAULT, type AbovePane, type CalculatedValue, clampAbove, type CompareInfo, type ComparePart, type GoodDirection, MAX_RULES, type RelatedCatalog,
+  type RelationHeading, type Row, setListCompare, setListScenario, type SortItem, type TreePair,
 } from "./types";
 import { PivotGrid, reasonOf } from "./PivotGrid";
 import { emptyPivot, type PivotConfig, pivotExportRequest, pivotReady } from "./pivotModel";
@@ -56,13 +68,15 @@ import { GanttFilter } from "../ui/gantt/GanttFilter";
 import { isRelatedField, mergeColumns, withDisplayLabels } from "./related";
 import { type DisplayItem, flatten, useGroupedQuery } from "./useGroupedQuery";
 import { type ListRequest, useListQuery } from "./useListQuery";
-import { useTotals } from "./useTotals";
+import { useMeasures, useTotals } from "./useTotals";
+import { cardMeasures, SummaryCards, SummaryCardsPanel } from "../ui/SummaryCards";
 import { flattenTree, type TreeItem, useTreeQuery } from "./useTreeQuery";
 import { useViews, ViewBar } from "./ViewBar";
+import { forceKind, type PartMode } from "../ui/dashboard/partMode";
 import { type ViewChoice, ViewMemoryContext } from "../ui/viewMemory";
 import {
   aggregateOf, clampWidth, DEFAULT_WIDTH_REM, dropField, MAX_WIDTH_REM, MIN_WIDTH_REM, moveField, requestAggregates,
-  standardState, type TableState, withAggregate, withFilter, withOrder,
+  standardState, type TableState, toDefinition, withAggregate, withFilter, withOrder,
 } from "./viewState";
 
 const T = tr.table;
@@ -140,6 +154,7 @@ const helper = createColumnHelper<typeof features, Row>();
 const HEADER_CHAR_REM = 0.56;
 const HEADER_PAD_REM = 3.6;
 const NO_DATA: Row[] = [];
+const NO_COLUMNS: ListColumn[] = [];
 
 /** Birim bilinmiyorsa miktar ondalığı (docs/02 UnitOfMeasure.Decimals). */
 const DEFAULT_UNIT_DECIMALS = 2;
@@ -240,6 +255,8 @@ interface CellSpec {
   className?: string;
   style?: CSSProperties;
   numeric: boolean;
+  /** Karşılaştırma kipi (K-225): alanın dört sanal kolonu ve iyi yönü; hücre A · B · Fark · Fark % olarak çizilir. */
+  compare?: { parts: Record<ComparePart, ListColumn>; good: GoodDirection | null };
 }
 
 /**
@@ -357,7 +374,7 @@ function revealCell(box: HTMLElement, el: HTMLElement) {
   else if (r.right > b.right) box.scrollLeft += r.right - b.right;
 }
 
-/** Ağaç kipinde satırın yeri (K-214): girinti, aç / kapat düğmesi, süzgece uymayan ata. */
+/** Ağaç kipinde satırın yeri (K-214): girinti, aç / kapat düğmesi, filtreye uymayan ata. */
 interface RowTree {
   key: string;
   depth: number;
@@ -409,7 +426,20 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
           {row && <input type="checkbox" aria-label={check.label} checked={check.checked} onChange={(e) => check.onChange(e.target.checked)} />}
         </td>
       )}
-      {cells.map(({ col, className, style, numeric }, ci) => {
+      {cells.map(({ col, className, style, numeric, compare }, ci) => {
+        if (compare) {
+          const { parts, good } = compare;
+          return (
+            <td key={col.field} className={[className, "sc-cmp-td"].filter(Boolean).join(" ")} style={style}
+                {...(onMenu ? { "data-cell": `${index}|${col.field}` } : {})}>
+              {row ? (
+                <CompareCells parts={parts} good={good} value={row[parts.d.field] as number | null | undefined}
+                              text={(k) => partText(k, formatCell(parts[k], row[parts[k].field], row), row[parts[k].field] as number | null | undefined)}
+                              styleOf={(k) => { const f = cellFormat(active, row, parts[k].field); return f ? cellStyle(f.format) : undefined; }} />
+              ) : ""}
+            </td>
+          );
+        }
         const cf = row ? cellFormat(active, row, col.field) : null;
         const editable = Boolean(row && edit?.spec.canEdit(col, row));
         const isCursor = edit?.cursorField === col.field;
@@ -417,7 +447,7 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
         const content = row ? (cellRender?.[col.field] ? cellRender[col.field](row[col.field], row) : formatCell(col, row[col.field], row)) : null;
         const classes = [className, row && cellClass?.(col.field, row), editable ? "is-editable" : "", isCursor ? "is-cursor" : "", open ? "is-editing" : ""];
         return (
-          <td key={col.field} className={classes.filter(Boolean).join(" ") || undefined} style={cf ? { ...style, ...cellStyle(cf.format) } : style}
+          <td key={col.field} className={classes.filter(Boolean).join(" ") || undefined} style={cf ? { ...style, ...cellStyle(cf.format), ...(cf.cellFill ? { backgroundColor: cf.cellFill } : {}) } : style}
               title={cf ? T.ruleCellHint(cf.rules.map((r) => ruleText.get(r.id)).join("; ")) : undefined}
               {...(edit || onMenu ? { "data-cell": `${index}|${col.field}` } : {})}
               {...(edit ? {
@@ -449,7 +479,7 @@ const DataRow = memo(function DataRow({ index, row, cells, selected, picked, onS
           </td>
         );
       })}
-      {rowMenu && <RowMenuCell row={row} menu={rowMenu} />}
+      {rowMenu && <RowMenuCell row={row} menu={rowMenu} fill={rowFill(active, row)} />}
     </tr>
   );
 });
@@ -484,9 +514,9 @@ function orderedRows(order: readonly string[] | null, count: number, rowAt: (i: 
 }
 
 /** Sağda sabit "⋯" hücresi (2.3): alan paneline, görünüme ve Excel'e girmez. */
-function RowMenuCell({ row, menu }: { row: Row | undefined; menu: RowMenuSpec }) {
+function RowMenuCell({ row, menu, fill }: { row: Row | undefined; menu: RowMenuSpec; fill?: string }) {
   return (
-    <td className="sc-table-rowmenu">
+    <td className="sc-table-rowmenu" style={fill ? { backgroundColor: fill } : undefined}>
       {row && (
         <button type="button" className="sc-table-filter-btn" aria-haspopup="menu" aria-label={menu.label(row)}
                 onClick={(e) => { e.stopPropagation(); menu.onOpen(row, e.currentTarget); }}>
@@ -497,11 +527,11 @@ function RowMenuCell({ row, menu }: { row: Row | undefined; menu: RowMenuSpec })
   );
 }
 
-/** Gantt görünüm kipinin yuvası (K-208): ekran çizimi ve araçları verir, durum (ayar, açık mı, dönem süzgeci) tablonun görünümündedir. */
+/** Gantt görünüm kipinin yuvası (K-208): ekran çizimi ve araçları verir, durum (ayar, açık mı, dönem filtresi) tablonun görünümündedir. */
 export interface GanttSlot {
   /** Standart'ın Gantt ayarı (hazır ayar); ⚙ menüsünde Gantt bununla açılır. */
   standard: GanttConfig | null;
-  /** Dönem süzgecinin seçenekleri: yüklenen plan dönemleri. */
+  /** Dönem filtresinin seçenekleri: yüklenen plan dönemleri. */
   periods: readonly GanttPeriod[];
   /** Gantt açıkken şeridin sağında, görünüm seçiminden önce (yakınlaştırma, odak); huni ardından gelir. Ayara bağlıysa işlev. */
   actions?: ReactNode | ((gantt: GanttViewConfig) => ReactNode);
@@ -512,7 +542,7 @@ export interface GanttSlot {
 
 export interface GanttContext {
   gantt: GanttViewConfig;
-  /** Tablonun süzgeci (huni ile ortak) ve sıralaması. */
+  /** Tablonun filtresi (huni ile ortak) ve sıralaması. */
   filters: ListFilter[];
   sort: SortItem[];
   setGantt(next: GanttViewConfig): void;
@@ -527,7 +557,7 @@ export interface GanttContext {
   addRelated(column: ListColumn): void;
 }
 
-export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, pivotMenu, pivotSelect, toolbarLead, toolbarEnd, compact = false, gantt: ganttSlot, viewScope, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu }: {
+export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fieldHints, rowMenu, reloadKey = 0, baseFilters, pivotMenu, pivotSelect, toolbarLead, toolbarEnd, compact = false, gantt: ganttSlot, viewScope, toolbarActions, fit = false, fitHeaders = false, onColumns, above, reveal: revealRow, cellEditing, wrapFields, rowOrder, selectedRowId, cellMenu, onSelection, selectionMenu, lockedGroups, part }: {
   list: string;
   /** Alana göre hücre içeriği (ör. rozet); Excel düz metin kalır. */
   cellRender?: CellRender;
@@ -581,13 +611,19 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   /** Alçak şerit (detay kartı, K-173). */
   compact?: boolean;
   /** Gantt görünüm kipi (K-208, docs/12 "Gantt standardı"): ⚙ menüsünde "Gantt görünümü" ve "Gantt ayarları" (pivottaki gibi); açıkken tablonun
-   *  yerinde Gantt çizilir (şerit, süzgeç etiketleri ve görünüm aynı kalır), yakınlaştırmanın yanında huni (alan süzgeci tablonunkiyle ortak, dönem
-   *  süzgeci yalnız Gantt'a). Ayar görünümle saklanır (`view.gantt`). */
+   *  yerinde Gantt çizilir (şerit, filtre etiketleri ve görünüm aynı kalır), yakınlaştırmanın yanında huni (alan filtresi tablonunkiyle ortak, dönem
+   *  filtresi yalnız Gantt'a). Ayar görünümle saklanır (`view.gantt`). */
   gantt?: GanttSlot;
   /** Görünümlerin kapsamı (K-208; ör. "gantt": aynı listenin görünümleri, Standart'ı ve varsayılan seçimi tablonun kendi ekranındakilerden ayrı). */
   viewScope?: string;
+  /** Sekmenin sabit filtresi (K-223): koşul grupları her sorguya eklenir (`groups`); filtre satırının başında kilitli çip, kaldırılamaz. */
+  lockedGroups?: ConditionRow[][];
+  /** Pano parçası (K-224): görünüm sunucudan okunmaz, parçanın içeriğidir; tür açık görünüşü belirler. Şerit yalnız parça ⚙ açıkken (görünüm
+   *  seçici ve görünüm kaydetme öğeleri olmadan); düzenleme kipinde her değişiklik `onChange`'e gider. */
+  part?: PartMode;
 }) {
   const { fontSize, userId, trackExport, scenario } = useShell();
+  const tabsMenu = useTabsMenu();   // ⚙ › "Sekme yönetimi" (K-223): sekmeli ekranın ya da detay panelinin bağlamından
   // Tablonun kendi kolonları; bilinen kolonlar (columns) = bunlar + tanınan ilişkili kolonlar (K-182)
   const [baseColumns, setColumns] = useState<ListColumn[] | null>(null);
   const [relations, setRelations] = useState<RelationHeading[]>([]);
@@ -615,11 +651,30 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const [exporting, setExporting] = useState(false);
   const [columnsError, setColumnsError] = useState<ApiError | null>(null);
   const [columnsAttempt, setColumnsAttempt] = useState(0);
+  // Hesaplanan alan (K-221): Alanlar panelinin "+ Hesaplanan alan"ı fonksiyon 106 yazma yetkisinde; eklenen alan tabloda açılır
+  const me = useMe();
+  const [calcTarget, setCalcTarget] = useState<{ table: string; list: string } | null>(null);
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [calcAdded, setCalcAdded] = useState<ListColumn[]>([]);
   const [state, setState] = useState<TableState | null>(null);
+  // Karşılaştırma kipi (K-225): listenin bilgisi (kolonlar cevabından), sanal kolonlar (`?compare=1`), pencere
+  const [compareInfo, setCompareInfo] = useState<CompareInfo | null>(null);
+  const [compareColumns, setCompareColumns] = useState<ListColumn[]>([]);
+  const [compareDialog, setCompareDialog] = useState(false);
+  const compareSpec = compareInfo && state?.compare && !(ganttSlot && state.gantt?.open && !state.pivot?.open) ? state.compare : null;
+  const compareKey = compareKeyOf(compareSpec);
+  setListCompare(list, compareSpec);   // kip açıkken bütün istekler `compare` taşır (dağılım noktaları hariç)
+  const scenarioOptions = useScenarioOptions(Boolean(compareInfo && (compareDialog || compareSpec?.kind === "scenario")));
   // İki seviyeli ilişkili alan tabloda kısa adıyla (başlık, çip, grafik, gruplama, kural listeleri); tam yol ipucunda
   const orderKey = (state?.order ?? []).join(" ");
-  const columns = useMemo(() => (baseColumns ? withDisplayLabels(mergeColumns(baseColumns, relatedColumns), state?.order ?? []) : null),
-    [baseColumns, relatedColumns, orderKey]);
+  const compareShown = compareSpec ? compareColumns : NO_COLUMNS;
+  // alan adlarında A / B yerine planın adı (K-225 demo düzeltmesi): "Toplam tedarik (Baz)", "Toplam tedarik · Fark"; tek kaynak compareNames.ts
+  const compareNames = useCompareNames(compareSpec, scenarioOptions);
+  const columns = useMemo(() => (baseColumns
+    ? withCompareNames(withDisplayLabels(mergeColumns(mergeColumns(baseColumns, relatedColumns), compareShown), state?.order ?? []), compareNames) : null),
+    [baseColumns, relatedColumns, orderKey, compareShown, compareNames]);
+  const parts: CompareParts = useMemo(() => compareParts(columns?.filter((c) => c.compare) ?? NO_COLUMNS), [columns]);
+  const sideOn = Boolean(compareSpec && compareInfo && !compareInfo.rows && compareShown.some((c) => c.field === SIDE_FIELD));
   const [panel, setPanel] = useState<"fields" | "group" | "rules" | "filter" | null>(null);
   /** Kural penceresi; from: liste panelinden açıldıysa kapanınca panel geri açılır. */
   const [editing, setEditing] = useState<{ rule: FormatRule; isNew: boolean; from: "panel" | "menu" } | null>(null);
@@ -651,11 +706,15 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   useEffect(() => {
     const ctrl = new AbortController();
     listApi(list).columns(ctrl.signal)
-      .then(({ columns: cols, chunk_size, export: info, relations: rels, period_table, scenario_list, standard_pivot, calculated_values, chart_value, trees: pairs }) => {
+      .then(({ columns: cols, chunk_size, export: info, relations: rels, period_table, scenario_list, standard_pivot, calculated_values, chart_value, trees: pairs,
+               calc_target, compare }) => {
         // Dönem tablosu (K-184): istekler seçili senaryoyu taşır; ürünün Standart'ı pivot; hazır hesaplanan değerler
         setListScenario(list, period_table || scenario_list ? scenarioRef.current : undefined);
         setPeriod({ table: Boolean(period_table), scenario: Boolean(scenario_list), standardPivot: standard_pivot, calculated: calculated_values ?? [], chartValue: chart_value });
         setColumns(cols);
+        setCalcTarget(calc_target ?? null);
+        setCompareInfo(compare ?? null);
+        setCalcAdded([]);
         setRelations(rels ?? []);
         setTrees(pairs ?? []);
         onColumns?.(cols);
@@ -668,15 +727,49 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       });
     return () => ctrl.abort();
   }, [list, columnsAttempt]);
+  // Sanal kolonlar (K-225): kip ilk açılınca bir kez okunur (A · B · Fark · Fark % ve anahtarsız listede Taraf)
+  const wantCompare = Boolean(compareSpec);
+  useEffect(() => {
+    if (!wantCompare || compareColumns.length) return undefined;
+    const ctrl = new AbortController();
+    listApi(list).columns(ctrl.signal, true).then(({ columns: cols }) => setCompareColumns(cols.filter((c) => c.compare))).catch(() => undefined);
+    return () => ctrl.abort();
+  }, [list, wantCompare, compareColumns.length, columnsAttempt]);
 
   // detayda seçilen görünüm korunur (K-214 madde 14 f): detay panelinin belleği liste ve kapsam başına
   const viewMemory = useContext(ViewMemoryContext);
   const memoryKey = `${list}|${viewScope ?? ""}`;
   const remember = useMemo(() => (viewMemory ? { get: () => viewMemory.get(memoryKey), set: (c: ViewChoice) => { viewMemory.set(memoryKey, c); } } : undefined),
                            [viewMemory, memoryKey]);
-  const views = useViews(list, userId, baseColumns, setState, relatedColumns, addRelated, period.standardPivot, ganttSlot?.standard ?? null, viewScope, remember);
+  const partView = useMemo(() => (part ? { definition: part.definition, related: part.related } : undefined), [Boolean(part)]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const views = useViews(list, userId, baseColumns, setState, relatedColumns, addRelated, period.standardPivot, ganttSlot?.standard ?? null, viewScope, remember, partView);
   const update = useCallback((fn: (s: TableState) => TableState) => setState((s) => (s ? fn(s) : s)), []);
-  const s = state ?? standardState(columns ?? [], period.standardPivot, ganttSlot?.standard ?? null);
+  /** Kaydedilen hesaplanan alan tabloda açılır (K-221); kolon bilgisi sunucudan, görünüm yeniden kurulmadan. */
+  const onCalcSaved = async (f: CalculatedField) => {
+    setCalcOpen(false);
+    emitNotice(tr.calcField.saved(f.label));
+    try {
+      const col = (await listApi(list).columns()).columns.find((c) => c.field === f.field);
+      if (!col) return;
+      setCalcAdded((x) => mergeColumns(x, [col]));
+      addRelated([col]);
+      update((st) => (st.order.includes(col.field) ? st : withOrder(st, [...st.order, col.field])));
+    } catch {
+      // kolon tablo yeniden açılınca görünür
+    }
+  };
+  const raw = state ?? standardState(columns ?? [], period.standardPivot, ganttSlot?.standard ?? null);
+  const partKind = part?.kind;
+  const s = useMemo(() => (partKind ? forceKind(raw, partKind) : raw), [raw, partKind]);
+  const cardsOnly = partKind === "Özet kartlar";   // S-17 A: kartlar, tablo gizli
+  const partBar = !part || part.settings;          // parçada şerit yalnız parça ⚙ açıkken
+  // Parça içeriği düzenleme kipinde panoya döner; türün ayarı yoksa (görünümde pivot, grafik ya da Gantt kurulmamışsa) kurulur
+  const partChange = useRef(part?.onChange);
+  partChange.current = part?.onChange;
+  const partEditing = Boolean(part?.editing);
+  useEffect(() => {
+    if (partEditing && state) partChange.current?.(toDefinition(state));
+  }, [state, partEditing]);
   const byField = useMemo(() => new Map((columns ?? []).map((c) => [c.field, c])), [columns]);
   // Ağaç kipi (K-214): seçilen çift listede tanımlıysa; pivot ya da Gantt açıkken yok. Açıkken gruplama kullanılmaz (görünümde kalır).
   const treePair = (s.tree ? trees.find((t) => t.id === s.tree) : undefined) ?? null;
@@ -685,10 +778,12 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   /** Kolonun varsayılan genişliği (rem): ipucu ya da tipin varsayılanı; fitHeaders'ta başlık (sıralama ve filtre düğmeleriyle) kesilmesin. */
   const baseWidth = (f: string): number => {
     const c = byField.get(f);
-    const w = fieldHints?.[f]?.width ?? DEFAULT_WIDTH_REM[c?.type ?? "text"];
+    const w = (fieldHints?.[f]?.width ?? DEFAULT_WIDTH_REM[c?.type ?? "text"]) * (parts.has(f) ? COMPARE_PARTS.length : 1);   // karşılaştırma grubu dört alt kolon
     return fitHeaders && c ? Math.max(w, clampWidth(c.label.length * HEADER_CHAR_REM + HEADER_PAD_REM)) : w;
   };
 
+  // Anahtarsız listede karşılaştırma kipinde "Taraf" kolonu başta (K-225); görünüme girmez
+  const order = useMemo(() => (sideOn ? [SIDE_FIELD, ...s.order.filter((f) => f !== SIDE_FIELD)] : s.order), [sideOn, s.order]);
   // TanStack durumu TableState'ten türetilir (genişlikler rem).
   const sorting: SortingState = useMemo(() => s.sort.map((x) => ({ id: x.field, desc: x.dir === "desc" })), [s.sort]);
   const defs = useMemo(() => (columns ?? []).map((c) => helper.accessor((r) => r[c.field], {
@@ -698,10 +793,10 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     features, columns: defs, data: NO_DATA,
     state: {
       sorting,
-      columnVisibility: Object.fromEntries((columns ?? []).map((c) => [c.field, s.order.includes(c.field)])),
-      columnOrder: [...s.order, ...(columns ?? []).map((c) => c.field).filter((f) => !s.order.includes(f))],
-      columnPinning: { start: s.order.slice(0, s.pinned), end: [] },
-      columnSizing: Object.fromEntries(s.order.map((f) => [f, s.widths[f] ?? baseWidth(f)])),
+      columnVisibility: Object.fromEntries((columns ?? []).map((c) => [c.field, order.includes(c.field)])),
+      columnOrder: [...order, ...(columns ?? []).map((c) => c.field).filter((f) => !order.includes(f))],
+      columnPinning: { start: order.slice(0, s.pinned), end: [] },
+      columnSizing: Object.fromEntries(order.map((f) => [f, s.widths[f] ?? baseWidth(f)])),
     },
     onSortingChange: (u) => update((st) => {
       const next = typeof u === "function" ? u(st.sort.map((x) => ({ id: x.field, desc: x.dir === "desc" }))) : u;
@@ -710,18 +805,46 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     manualSorting: true, enableMultiSort: true, enableSortingRemoval: true, sortDescFirst: false,
     isMultiSortEvent: (e: unknown) => Boolean((e as { shiftKey?: boolean } | undefined)?.shiftKey),
   });
-  const visible = useMemo(() => s.order.map((f) => byField.get(f)).filter((c): c is ListColumn => Boolean(c)),
-    [s.order, byField]);
+  const visible = useMemo(() => order.map((f) => byField.get(f)).filter((c): c is ListColumn => Boolean(c)),
+    [order, byField]);
   const width = (f: string) => s.widths[f] ?? baseWidth(f);
-  const pinnedCount = fit ? 0 : s.pinned;
+  const pinnedCount = fit ? 0 : s.pinned + (sideOn && s.pinned > 0 ? 1 : 0);
   const selRem = multiOn && !grouped && !fit ? SELECT_REM : 0;
   const wrapKey = (wrapFields ?? []).join(",");
   const pinStart = (i: number) => selRem + visible.slice(0, i).reduce((sum, c) => sum + width(c.field), 0);
 
   const ready = Boolean(columns && state && views.ready && chunkSize);
+  useEffect(() => {   // parçanın türünün ayarı görünümde yoksa kurulur (K-224): boş pivot, varsayılan grafik, Standart'ın Gantt'ı
+    if (!partKind || !ready || !columns) return;
+    // ⚙'deki Grafik gibi: varsayılan seri karışık birimliyse Say'a döner (uyarıyla açılmaz)
+    if (partKind === "Grafik" && state && !state.chart && defaultChart(columns, state.order, period.chartValue)) setChartFresh(true);
+    setState((st) => {
+      if (!st) return st;
+      if (partKind === "Pivot" && !st.pivot) return { ...st, pivot: emptyPivot() };
+      if (partKind === "Gantt" && !st.gantt && ganttSlot?.standard) return { ...st, gantt: normalizeGantt({ ...ganttSlot.standard, period: null }, true) };
+      if (partKind === "Grafik" && !st.chart) {
+        const chart = defaultChart(columns, st.order, period.chartValue);
+        return chart ? { ...st, chart: { ...chart, open: true, layout: "full" } } : st;
+      }
+      return st;
+    });
+  }, [partKind, ready]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const partOpen = useRef(part?.open);
+  useEffect(() => {   // "Yeni görünüm"le eklenen parça (K-224 demo düzeltmesi): türün ayar paneli açılışta açılır (grafiğinki ChartPane'de)
+    const want = partOpen.current;
+    if (!want || !ready) return;
+    partOpen.current = undefined;
+    if (want === "pivot") setPivotPanel(true);
+    else if (want === "gantt") setGanttPanel(true);
+    else if (want === "cards") openCards();
+    else if (want === "fields") setPanel("fields");
+  }, [ready]);  // eslint-disable-line react-hooks/exhaustive-deps
   // Koşullu biçim (K-95): ekrana uygulanan kurallar aktif, alanı görünen ve karşılaştırılan alanı listede olanlar.
   const known = useMemo(() => new Set((columns ?? []).map((c) => c.field)), [columns]);
-  const active = useMemo(() => activeRules(s.rules, s.order, known), [s.rules, s.order, known]);
+  // Karşılaştırma kipinde görünen alanın sanal kolonlarına bağlı kurallar da uygulanır (K-225)
+  const ruleOrder = useMemo(() => [...order, ...order.flatMap((f) => (parts.has(f) ? COMPARE_PARTS.map((k) => parts.get(f)![k].field) : []))], [order, parts]);
+  const active = useMemo(() => activeRules(s.rules, ruleOrder, known), [s.rules, ruleOrder, known]);
+  const goodKey = JSON.stringify(compareSpec?.good ?? {});
   /** Kural özetleri kural başına bir kez (hücre ipucunda her çizimde yeniden kurulmasın). */
   const ruleText = useMemo(() => new Map(active.map((r) => [r.id, describeRule(r, byField)])), [active, byField]);
   // Satır hücrelerinin sabit kısmı; kolon düzeni (sıra, genişlik, sabitleme, gruplu girinti) değişmedikçe aynı.
@@ -729,7 +852,8 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const groupDepth = grouped ? s.groupBy.length : 0;
   const cellSpecs: CellSpec[] = useMemo(() => {
     const widthOf = (f: string) => s.widths[f] ?? baseWidth(f);
-    const cols = s.order.map((f) => byField.get(f)).filter((c): c is ListColumn => Boolean(c));
+    const cols = order.map((f) => byField.get(f)).filter((c): c is ListColumn => Boolean(c));
+    const goods = JSON.parse(goodKey) as Record<string, GoodDirection>;
     const indent = groupDepth ? `calc(var(--space-2) + ${(groupDepth - 1) * GROUP_INDENT_REM + GROUP_ARROW_REM}rem)` : undefined;
     let left = selRem;
     return cols.map((col, i) => {
@@ -739,10 +863,13 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       const className = [isNumeric(col) ? (fieldHints?.[col.field]?.left ? "sc-num" : "is-num sc-num") : "",
                          pinned ? `is-pinned${i === pinnedCount - 1 ? " is-pinned-last" : ""}` : "",
                          wrapKey.split(",").includes(col.field) ? "is-wrap" : ""].filter(Boolean).join(" ") || undefined;
-      return { col, numeric: isNumeric(col), className, style: i === 0 && indent ? { ...style, paddingLeft: indent } : style };
+      const cmp = parts.get(col.field);
+      return { col, numeric: isNumeric(col), className, style: i === 0 && indent ? { ...style, paddingLeft: indent } : style,
+               ...(cmp ? { compare: { parts: cmp, good: goods[col.field] ?? null } } : {}) };
     });
-  }, [s.order, s.widths, pinnedCount, wrapKey, groupDepth, byField, selRem]);
-  const baseKey = JSON.stringify(baseFilters ?? []);
+  }, [order, s.widths, pinnedCount, wrapKey, groupDepth, byField, selRem, parts, goodKey]);
+  const lockedOn = Boolean(lockedGroups?.some((g) => g.length));
+  const baseKey = JSON.stringify([...(baseFilters ?? []), ...(lockedOn ? [groupsFilter(lockedGroups!)] : [])]);
   const fixed = useMemo(() => JSON.parse(baseKey) as ListFilter[], [baseKey]);
   // Grafik seçimi ve iniş (K-179): geçici (görünüme girmez); tablo da seçilenlerin kayıtlarına süzülür
   const [chartPick, setChartPick] = useState<ChartPick>(NO_PICK);
@@ -751,13 +878,37 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const pickResetKey = JSON.stringify([list, fixed, s.filters, s.chart?.x.field, s.chart?.x.bucket, s.chart?.split, s.chart?.kind, s.chart?.facet, Boolean(s.chart?.open), views.currentId]);
   const chartImage = useRef<(() => Promise<string | null>) | null>(null);  // "Grafiği ekle" (K-179): çizilmiş grafiğin görseli
   useEffect(() => setChartPick(NO_PICK), [pickResetKey]);  // filtre, yatay eksen, dönem, kırılım, tür, küçük grafik alanı ya da görünüm değişince ve grafik kapanınca temizlenir
-  const requestKey = JSON.stringify([s.order, s.sort, s.filters, fixed, active.map(toRequestRule), selectionKey]);
-  const request: ListRequest | null = useMemo(() => (ready ? {
-    fields: s.order, sort: s.sort, filters: [...fixed, ...s.filters], ...(active.length ? { rules: active.map(toRequestRule) } : {}),
+  // Pano parçasında grafik seçimi panoya döner (çapraz süzme, K-224 demo düzeltmesi); ilk boş seçim bildirilmez
+  const partPick = useRef(part?.onPick);
+  partPick.current = part?.onPick;
+  const pickSeen = useRef(false);
+  useEffect(() => {
+    if (!pickSeen.current) { pickSeen.current = true; return; }
+    if (s.chart) partPick.current?.({ kind: "chart", chart: s.chart, pick: chartPick });
+  }, [chartPick]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const partRows = useRef(new Map<string, Row>());   // pano parçasında seçili satırlar (tek tık seçer, Ctrl + tık ekler ya da çıkarır)
+  const requestKey = JSON.stringify([order, s.sort, s.filters, fixed, active.map(toRequestRule), selectionKey, compareKey]);
+  const request: ListRequest | null = useMemo(() => (ready && !cardsOnly ? {
+    fields: order, sort: s.sort, filters: [...fixed, ...s.filters], ...(active.length ? { rules: active.map(toRequestRule) } : {}),
     ...(chartSel ? { chart_selection: chartSel } : {}),
-  } : null), [ready, requestKey]); // requestKey alanları, sıralamayı, filtreleri, kuralları ve grafik seçimini taşır
+    ...(compareSpec ? { compare: { kind: compareSpec.kind, ...(compareSpec.kind === "scenario" ? { scenario_id: compareSpec.scenario_id ?? null } : {}) } } : {}),
+  } : null), [ready, requestKey, cardsOnly]);
+  // Karşılaştırma kipi değişince grafik, pivot, kart ve toplam yeniden sorar (K-225)
+  const dataReload = compareKey ? `${reloadKey}|${compareKey}` : reloadKey; // requestKey alanları, sıralamayı, filtreleri, kuralları ve grafik seçimini taşır
   // Grafik (K-178): tablonun filtresini çizer; açık ya da kapalı olması, düzeni ve yüksekliği görünümün parçasıdır
   const chartFilters = useMemo(() => [...fixed, ...s.filters], [fixed, JSON.stringify(s.filters)]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // Özet kartları (K-222, docs/12): bütün görünüm türlerinin üstünde; değerler toplam satırının yolundan (Gantt'ın dönem filtresi uygulanmaz).
+  // Yalnız şirket görünümünde (Standart, hazır, paylaşılan) ve fonksiyon 107 yazma yetkisinde değişir; öteki görünümde panel salt okunur (S-8 A).
+  const cards = useMemo(() => s.cards ?? [], [s.cards]);
+  const cardSpecs = useMemo(() => cardMeasures(cards, new Map((columns ?? []).map((c) => [c.field, c]))), [cards, columns]);   // yarım düzenlenmiş kart istek atmaz
+  const excelCards = useMemo(() => {
+    const valid = new Set(cardSpecs.map((m) => m.id));
+    return cards.filter((c) => valid.has(c.id)).map(({ footer: _footer, ...c }) => c);
+  }, [cards, cardSpecs]);
+  const measured = useMeasures(list, ready ? chartFilters : null, chartSel, cardSpecs, dataReload);
+  const [cardsPanel, setCardsPanel] = useState(false);
+  const [cardsTop, setCardsTop] = useState(0);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const chartOpen = Boolean(s.chart?.open);
   // Pivot (K-183): açıkken tablonun yerinde pivot ızgarası; ayarlar görünümle saklanır, panelin açık olması saklanmaz
   const pivotOn = Boolean(s.pivot?.open);
@@ -775,7 +926,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     return () => observer.disconnect();
   }, [pivotOn]);
   const setPivot = useCallback((pivot: PivotConfig | null) => update((st) => ({ ...st, pivot })), [update]);
-  // Gantt (K-208): ⚙ menüsünden açılır; ayar, açık olması ve dönem süzgeci görünümle saklanır, panelin açık olması saklanmaz. Pivotla birlikte açılmaz.
+  // Gantt (K-208): ⚙ menüsünden açılır; ayar, açık olması ve dönem filtresi görünümle saklanır, panelin açık olması saklanmaz. Pivotla birlikte açılmaz.
   const ganttOn = Boolean(ganttSlot && s.gantt?.open) && !pivotOn;
   const [ganttPanel, setGanttPanel] = useState(false);
   const setGantt = useCallback((next: GanttViewConfig | null) => update((st) => ({ ...st, gantt: next })), [update]);
@@ -892,7 +1043,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const g = useGroupedQuery(list, grouped ? request : null, s.groupBy, chunkSize, aggregates);
   // Toplam satırı (K-210): düz görünümde ayrı istekle, gruplu görünümde gruplu cevabın kökünden; pivot ve Gantt açıkken tablo gizli
   const totalsOn = Boolean(s.totals) && !s.pivot?.open && !(ganttSlot && s.gantt?.open);
-  const flatTotals = useTotals(list, totalsOn && !grouped ? request : null, aggregates, reloadKey);
+  const flatTotals = useTotals(list, totalsOn && !grouped ? request : null, aggregates, dataReload);
   const totalsNode = !totalsOn ? null : grouped
     ? (g.tree ? { count: g.tree.filtered, aggregates: g.tree.aggregates, mixed_units: g.tree.mixed_units ?? [], unit_decimals: g.tree.unit_decimals ?? {} } : null)
     : flatTotals;
@@ -924,7 +1075,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const display: DisplayItem[] | null = useMemo(
     () => (grouped && g.tree ? flatten(g.tree.groups, s.groupBy, collapsed) : null),
     [grouped, g.tree, s.groupBy, collapsed]);
-  // Ağaç kipi: açılışta bütün düğümler açık; çift ya da süzgeç değişince yeniden
+  // Ağaç kipi: açılışta bütün düğümler açık; çift ya da filtre değişince yeniden
   const [treeClosed, setTreeClosed] = useState<ReadonlySet<string>>(new Set());
   const treeResetKey = JSON.stringify([s.tree, s.filters, fixed]);
   useEffect(() => setTreeClosed(new Set()), [treeResetKey]);
@@ -1303,6 +1454,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       ...(chartSel ? { chart_selection: chartSel } : {}),  // "ekrandaki filtrelerle" kapsamında grafik seçimi de (K-179)
       ...(chartPng ? { chart_image: chartPng } : {}),
       ...(s.totals ? { totals: true } : {}),   // toplam satırı (K-210)
+      ...(excelCards.length ? { cards: excelCards } : {}),   // özet kartları Bilgi sayfasında (K-222): geçerli kartlar, alt bilgisiz (Excel'e yazılmaz)
     });
     if (result.kind === "file") saveBlob(result.blob, result.fileName);
     else trackExport({ jobId: result.job_id, title: exportInfo?.title ?? list, fileName: result.file_name, rows: result.rows });
@@ -1345,7 +1497,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
 
   const paddingTop = items[0]?.start ?? 0;
   const replaced = ganttOn;
-  // Dönem süzgecinin çipi (yalnız Gantt'ta): "Dönem: H49 · 30.11 – Oca 2027"
+  // Dönem filtresinin çipi (yalnız Gantt'ta): "Dönem: H49 · 30.11 – Oca 2027"
   const ganttRange = ganttOn ? s.gantt?.period ?? null : null;
   const periodName = (no: number | null, end: "from" | "to") => {
     const all = ganttSlot?.periods ?? [];
@@ -1376,6 +1528,21 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   /** Satır tıklaması (K-171): Ctrl ekler ya da çıkarır (ilk Ctrl tıklamada son tıklanan satır da girer), Shift aralığı seçer; düz tık seçimi temizler. */
   const onRowClick = (index: number, row: Row, e: ReactMouseEvent): boolean => {
     const id = String(row.Id);
+    if (partPick.current) {   // pano parçası (çapraz süzme): seçili satırı yeniden tıklamak seçimi kaldırır
+      const m = new Map(partRows.current);
+      const toggle = e.ctrlKey || e.metaKey;
+      if (toggle) {
+        if (m.has(id)) m.delete(id);
+        else m.set(id, row);
+      } else if (m.size === 1 && m.has(id)) m.clear();
+      else { m.clear(); m.set(id, row); }
+      partRows.current = m;
+      partPick.current({ kind: "rows", rows: [...m.values()] });
+      setPicked(toggle && m.size > 1 ? new Set(m.keys()) : new Set());
+      setSelectedId(m.size === 1 ? (m.values().next().value as Row).Id : null);
+      anchorRef.current = index;
+      return true;
+    }
     if (e.ctrlKey || e.metaKey) {
       const anchorRow = plainRef.current && anchorRef.current !== null && !grouped ? rowAtIndex(anchorRef.current) : undefined;  // güncelleyiciden önce
       setPicked((p) => {
@@ -1409,7 +1576,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     return false;
   };
   rowClickRef.current = onRowClick;
-  // Seçili satırlar (yüklü olmayanlar da): Id süzgeciyle parça parça okunur
+  // Seçili satırlar (yüklü olmayanlar da): Id filtresiyle parça parça okunur
   selectionRef.current = picked.size ? {
     ids: [...picked],
     rows: async () => {
@@ -1453,6 +1620,14 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
   const aggCell = (c: ListColumn, node: Pick<GroupNode, "aggregates" | "mixed_units" | "unit_decimals">) => {
     const spec = aggregateOf(c, s);
     if (spec.fn === "none") return "";
+    const cmp = parts.get(c.field);
+    if (cmp) {   // karşılaştırma (K-225): A ve B kendi ara toplamı, Fark ve Fark % ara toplamlardan (sunucu)
+      const text = (k: ComparePart) => {
+        if (node.mixed_units.includes(cmp[k].field)) return <span className="sc-muted" title={T.mixedUnits} aria-label={T.mixedUnits}>—</span>;
+        return partText(k, formatAggregate(cmp[k], k === "p" ? { fn: "sum" } : spec, node), node.aggregates[cmp[k].field]);
+      };
+      return <CompareCells parts={cmp} good={compareSpec?.good?.[c.field] ?? null} value={node.aggregates[cmp.d.field]} text={text} />;
+    }
     if (node.mixed_units.includes(c.field)) {
       return <span className="sc-muted" title={T.mixedUnits} aria-label={T.mixedUnits}>—</span>;
     }
@@ -1494,10 +1669,22 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
     );
   };
 
+  // Özet kartları (K-222): yönetim yalnız fonksiyon 107 yazma yetkisinde; şirket görünümünde düzenlenir, öteki görünümde salt okunur
+  const currentView = views.views.find((v) => v.id === views.currentId) ?? null;
+  const canManageCards = Boolean(me && can(me, 107, "write"));
+  const cardsEditable = canManageCards && (part ? part.editing   // parçanın kartları pano düzenlemesiyle (K-224)
+    : currentView ? currentView.is_shared && currentView.is_owner : views.currentPreset ? views.canEditPresets : views.canEditStandard);
+  const openCards = () => {   // panel şeridin altından başlar, görünümün üstüne biner
+    const root = rootRef.current?.getBoundingClientRect();
+    const bar = toolbarRef.current?.getBoundingClientRect();
+    setCardsTop(root && bar ? bar.bottom - root.top : 0);
+    setCardsPanel(true);
+  };
+
   return (
     <div className="sc-table" ref={rootRef}>
       {views.error && <Alert tone="risk">{views.error}</Alert>}
-      {views.warnings.length > 0 && (
+      {views.warnings.length > 0 && partBar && (
         <Alert tone="info" title={T.viewWarnings} onClose={views.dismissWarnings}>{views.warnings.join(" ")}</Alert>
       )}
       {status === "error" && (
@@ -1507,7 +1694,7 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       )}
 
       {/* Araç çubuğu ve filtre / gruplama satırı sayfa zemininde; tablo çerçevesi başlık satırından başlar (U-22, docs/12) */}
-      <div className={`sc-table-toolbar${compact ? " sc-table-toolbar--compact" : ""}`}>
+      {partBar && <div className={`sc-table-toolbar${compact ? " sc-table-toolbar--compact" : ""}`} ref={toolbarRef}>
         <div className="sc-table-toolbar-main">{toolbarLead}</div>
         <div className="sc-table-tools" ref={panelRef}>
           {toolbarActions}
@@ -1517,12 +1704,15 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                     aria-haspopup="dialog" aria-label={tr.gantt.filter.button} title={tr.gantt.filter.button}
                     onClick={() => setPanel((p) => (p === "filter" ? null : "filter"))}><Funnel aria-hidden="true" /></button>
           )}
-          <ViewBar views={views} state={s} onClearSort={() => update((st) => ({ ...st, sort: [] }))}
-                   pivot={{ on: pivotOn, toggle: togglePivot, openPanel: () => setPivotPanel(true) }}
-                   gantt={ganttSlot && (ganttSlot.standard || s.gantt) ? { on: ganttOn, toggle: toggleGantt, openPanel: () => setGanttPanel(true) } : undefined}
-                   multi={fit ? undefined : { on: multiOn, toggle: () => { const next = !multiOn; setMultiOn(next); userPrefs(userId).setMultiSelect(list, next); } }}
+          <ViewBar views={views} state={s} onClearSort={() => update((st) => ({ ...st, sort: [] }))} part={Boolean(part)}
+                   pivot={!part || partKind === "Pivot" ? { on: pivotOn, toggle: togglePivot, openPanel: () => setPivotPanel(true) } : undefined}
+                   gantt={ganttSlot && (ganttSlot.standard || s.gantt) && (!part || partKind === "Gantt") ? { on: ganttOn, toggle: toggleGantt, openPanel: () => setGanttPanel(true) } : undefined}
+                   multi={fit || part ? undefined : { on: multiOn, toggle: () => { const next = !multiOn; setMultiOn(next); userPrefs(userId).setMultiSelect(list, next); } }}
                    totals={pivotOn || ganttOn ? undefined : { on: Boolean(s.totals), toggle: () => update((st) => ({ ...st, totals: !st.totals })) }}
-                   tree={trees.length ? { pairs: trees, value: treeOn ? treePair!.id : null, choose: chooseTree } : undefined}>
+                   tree={trees.length ? { pairs: trees, value: treeOn ? treePair!.id : null, choose: chooseTree } : undefined}
+                   cards={canManageCards ? { open: openCards } : undefined}
+                   compare={compareInfo && !ganttOn ? { open: () => setCompareDialog(true) } : undefined}
+                   tabs={part ? undefined : tabsMenu ?? undefined}>
             {/* Gantt'ta Grupla ve Alanlar yok (K-208 demo 4); tablo ve pivotta var */}
             {!ganttOn && (
               <button type="button" className={`sc-tool-btn${s.groupBy.length ? " has-mark" : ""}`} ref={groupBtnRef} aria-expanded={panel === "group"}
@@ -1553,8 +1743,10 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                       disabled={pivotOn && (pivotExporting || !s.pivot || !pivotReady(s.pivot))}
                       onClick={() => (pivotOn ? void exportPivot() : setExporting(true))}><Download aria-hidden="true" /></button>
             )}
-            <button type="button" className={`sc-tool-btn${chartOpen ? " is-on" : ""}`} aria-label={tr.chart.chart} title={chartOpen ? tr.chart.close : tr.chart.chart}
-                    aria-pressed={chartOpen} disabled={!chartOpen && !chartPossible} onClick={toggleChart}><ChartColumn aria-hidden="true" /></button>
+            {!part && (
+              <button type="button" className={`sc-tool-btn${chartOpen ? " is-on" : ""}`} aria-label={tr.chart.chart} title={chartOpen ? tr.chart.close : tr.chart.chart}
+                      aria-pressed={chartOpen} disabled={!chartOpen && !chartPossible} onClick={toggleChart}><ChartColumn aria-hidden="true" /></button>
+            )}
             {ganttOn && ganttSlot?.buttons}
           </ViewBar>
           {toolbarEnd}
@@ -1578,7 +1770,8 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                         onAdd={() => openRule(rulesFrom?.field ?? s.order[0], "panel")} />
           )}
           {panel === "fields" && (
-            <FieldPanel ref={panelPopRef} columns={baseColumns!} relations={relations} order={s.order} loadRelated={loadRelated}
+            <FieldPanel ref={panelPopRef} columns={mergeColumns(baseColumns!, calcAdded)} relations={relations} order={s.order} loadRelated={loadRelated}
+                        onAddCalculated={me && calcTarget && can(me, 106, "write") ? () => { setPanel(null); setCalcOpen(true); } : undefined}
                         onToggleRelated={(col, on) => {
                           if (on) addRelated([col]);
                           update((st) => withOrder(st, on ? [...st.order, col.field] : st.order.filter((f) => f !== col.field)));
@@ -1588,10 +1781,16 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                         onReset={() => update((st) => withOrder(st, standardState(baseColumns!).order))} />
           )}
         </div>
-      </div>
+      </div>}
 
-      {(s.filters.length > 0 || grouped || pickChip || ganttRange) && (
+      {partBar && (s.filters.length > 0 || grouped || pickChip || ganttRange || compareSpec || lockedOn) && (
         <div className="sc-table-status">
+          {lockedOn && <LockedChip text={conditionSentence(lockedGroups!, (f) => byField.get(f)?.label ?? f)} />}
+          {compareSpec && (
+            <CompareChip a={scenario?.name ?? ""} b={compareSpec.kind === "previous" ? tr.compare.previous
+              : scenarioName(scenarioOptions.find((o) => o.id === compareSpec.scenario_id)) || "…"}
+                         onOpen={() => setCompareDialog(true)} onClear={() => update((st) => ({ ...st, compare: null }))} />
+          )}
           {ganttRange && (
             <span className="sc-chip-filter" data-testid="gantt-period-chip">
               <span className="sc-chip-filter-text">{tr.gantt.filter.chip(periodName(ganttRange.from, "from"), periodName(ganttRange.to, "to"))}</span>
@@ -1616,6 +1815,16 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
         </div>
       )}
 
+      <SummaryCards cards={cards} columns={columns} data={measured.data} failed={measured.failed} error={measured.error} compare={compareSpec} />
+      {cardsOnly && cards.length === 0 && <div className="sc-board-empty"><p className="sc-muted">{tr.dashboard.noCards}</p></div>}
+      {cardsPanel && (
+        <div className="sc-summary-panel-host" style={{ top: `${cardsTop}px` }}>
+          <SummaryCardsPanel cards={cards} columns={columns} baseColumns={mergeColumns(baseColumns!, calcAdded)} visible={s.order} relations={relations}
+                             loadRelated={loadRelated} onRelated={addRelated} readOnly={!cardsEditable}
+                             used={[...new Set([...s.order, ...s.filters.map((f) => f.field), ...cards.flatMap((c) => [c.field, c.weight ?? ""])])].filter(isRelatedField)}
+                             onChange={(next) => update((st) => ({ ...st, cards: next }))} onClose={() => setCardsPanel(false)} />
+        </div>
+      )}
       {menu && (
         <RowPopMenu label={T.cellMenu} anchor={menu.anchor} onClose={() => setMenu(null)}>
           <MenuActions items={menu.items} onDone={() => setMenu(null)} end={false} />
@@ -1636,9 +1845,9 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
       )}
       {chartOpen && s.chart && (
         <>
-          <ChartPane list={list} columns={columns} filters={chartFilters} chart={s.chart} reloadKey={reloadKey} style={chartFull ? { flex: "1 1 0" } : { flex: `${s.chart.height} 1 0` }}
+          <ChartPane list={list} columns={columns} filters={chartFilters} chart={s.chart} reloadKey={dataReload} compare={compareSpec} compareNames={compareNames} style={chartFull ? { flex: "1 1 0" } : { flex: `${s.chart.height} 1 0` }}
                      fresh={chartFresh} onSettled={() => setChartFresh(false)} pick={chartPick} onPick={setChartPick}
-                     canExport={Boolean(exportInfo)} imageRef={chartImage}
+                     canExport={Boolean(exportInfo) && !part} imageRef={chartImage} part={part ? { editing: part.editing, panel: part.open === "chart" } : undefined}
                      onChange={(chart) => update((st) => ({ ...st, chart }))} onClose={toggleChart} />
           {!chartFull && (
             <div role="separator" aria-orientation="horizontal" aria-label={tr.chart.resize} tabIndex={0} className="sc-md-splitter sc-chart-splitter"
@@ -1656,11 +1865,11 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
         <div className={`sc-pivot-wrap${pivotNarrow ? " is-narrow" : ""}`} ref={pivotWrapRef}
              style={chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` }) : undefined}>
           <PivotGrid list={list} columns={columns} pivot={s.pivot} filters={chartFilters} selection={chartSel} chunkSize={chunkSize ?? 100}
-                     reloadKey={reloadKey} onFilter={(field, anchor) => openPop("filter", field, anchor)} isFiltered={(field) => Boolean(filterOf(field))}
+                     reloadKey={dataReload} compare={compareSpec} compareNames={compareNames} onFilter={(field, anchor) => openPop("filter", field, anchor)} isFiltered={(field) => Boolean(filterOf(field))}
                      onWidths={(widths) => setPivot({ ...s.pivot!, widths })} onMenu={pivotMenu} onSelect={pivotSelect} />
           {pivotPanel && (
             <PivotPanel pivot={s.pivot} columns={columns} baseColumns={baseColumns!} relations={relations} loadRelated={loadRelated} onRelated={addRelated}
-                        periodTable={period.table} calculated={period.calculated}
+                        periodTable={period.table} calculated={period.calculated} compare={Boolean(compareSpec)}
                         usedFields={[...new Set([...pivotFields, ...s.filters.map((f) => f.field)])].filter(isRelatedField)}
                         onChange={setPivot} onClose={() => setPivotPanel(false)} />
           )}
@@ -1673,11 +1882,13 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
         </div>
       )}
       <div className="sc-table-scroll" ref={scrollRef} data-testid="table-scroll" tabIndex={-1}
-           style={pivotOn || replaced ? { display: "none" } : chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` })
+           style={pivotOn || replaced || cardsOnly ? { display: "none" } : chartOpen && s.chart ? (chartFull ? { display: "none" } : { flex: `${1 - s.chart.height} 1 0` })
              : aboveOn ? { flex: `${1 - abovePane.height} 1 0` } : undefined}
            onKeyDown={(e) => { if (!onSelectKey(e) && !onCopyKey(e) && gridOn) onGridKey(e); }} onPaste={gridOn ? onGridPaste : undefined}>
         <table className={`sc-table-grid${fit ? " sc-table-grid--fit" : ""}`} aria-rowcount={count + (showTotals ? 2 : 1)} aria-colcount={visible.length + extraCols}
-               style={fit ? undefined : { width: `${visible.reduce((sum, c) => sum + width(c.field), (rowMenu ? ROW_MENU_REM : 0) + selRem)}rem` }}>
+               style={fit ? undefined : { width: `${visible.reduce((sum, c) => sum + width(c.field), (rowMenu ? ROW_MENU_REM : 0) + selRem)}rem`,
+                                         // sabitlenmiş kolonların genişliği: karşılaştırma grubunun başlığı yatay kaydırmada bunun sağında kalır (K-225)
+                                         ["--pin-w" as string]: `${pinStart(pinnedCount)}rem`, ["--rowmenu-w" as string]: `${rowMenu ? ROW_MENU_REM : 0}rem` }}>
           {!fit && (
             <colgroup>
               {selRem > 0 && <col style={{ width: `${SELECT_REM}rem` }} />}
@@ -1696,17 +1907,19 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                 )}
                 {group.headers.map((h) => {
                   const col = byField.get(h.column.id)!;
-                  const i = s.order.indexOf(col.field);
+                  const i = order.indexOf(col.field);
                   const dir = h.column.getIsSorted();
+                  const cmp = parts.get(col.field);
+                  const side = col.field === SIDE_FIELD;
                   const isFiltered = Boolean(filterOf(col.field));
                   const pin = pinnedCell(i);
                   const dropClass = drag?.over === col.field ? ` is-drop-${drag.side}` : "";
                   return (
-                    <th key={h.id} scope="col" style={pin.style} draggable
-                        className={[isNumeric(col) && !fieldHints?.[col.field]?.left ? "is-num" : "", pin.className, dropClass.trim()].filter(Boolean).join(" ") || undefined}
+                    <th key={h.id} scope="col" style={pin.style} draggable={!side}
+                        className={[isNumeric(col) && !fieldHints?.[col.field]?.left ? "is-num" : "", cmp ? "sc-cmp-th" : "", pin.className, dropClass.trim()].filter(Boolean).join(" ") || undefined}
                         aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}
                         onDragStart={(e) => { e.dataTransfer?.setData("text/plain", col.field); setDrag({ field: col.field }); }}
-                        onDragOver={(e) => dragOver(col.field, e)} onDrop={(e) => drop(col.field, e)}
+                        onDragOver={side ? undefined : (e) => dragOver(col.field, e)} onDrop={side ? undefined : (e) => drop(col.field, e)}
                         onDragEnd={() => setDrag(null)}>
                       <div className="sc-table-head">
                         <button type="button" className="sc-table-sort" title={col.note ?? undefined}
@@ -1733,6 +1946,29 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                           </button>
                         </span>
                       </div>
+                      {cmp && (
+                        <div className="sc-cmp-head" role="group" aria-label={col.label}>
+                          {COMPARE_PARTS.map((k) => {
+                            const f = cmp[k].field;
+                            const at = s.sort.findIndex((x) => x.field === f);
+                            const pdir = at >= 0 ? s.sort[at].dir : null;
+                            return (
+                              <button key={k} type="button" className="sc-cmp-head-part" title={cmp[k].label} aria-label={cmp[k].label}
+                                      aria-sort={pdir === "asc" ? "ascending" : pdir === "desc" ? "descending" : undefined}
+                                      onClick={(e) => update((st) => {
+                                        const cur = st.sort.find((x) => x.field === f);
+                                        const next = cur ? (cur.dir === "asc" ? { field: f, dir: "desc" as const } : null) : { field: f, dir: "asc" as const };
+                                        const rest = e.shiftKey ? st.sort.filter((x) => x.field !== f) : [];
+                                        return { ...st, sort: next ? [...rest, next] : rest };
+                                      })}>
+                                {partName(k, compareNames)}
+                                {pdir === "asc" && <ArrowUp aria-hidden="true" />}
+                                {pdir === "desc" && <ArrowDown aria-hidden="true" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                       {!fit && (
                         <ResizeHandle label={col.label} width={width(col.field)} remPx={fontSize}
                                       onWidth={(rem) => update((st) => ({ ...st, widths: { ...st.widths, [col.field]: rem } }))} />
@@ -1789,8 +2025,18 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
         </table>
       </div>
 
+      {compareDialog && compareInfo && (
+        <CompareDialog info={compareInfo} value={s.compare} scenarioId={scenario?.id} options={scenarioOptions}
+                       fields={visible.filter((c) => (parts.size ? parts.has(c.field) : isCompareField(c)))}
+                       onClose={() => setCompareDialog(false)}
+                       onApply={(next) => { setCompareDialog(false); update((st) => ({ ...st, compare: next })); }} />
+      )}
+      {calcOpen && calcTarget && (
+        <FormulaDialog target={calcTarget} onClose={() => setCalcOpen(false)} onSaved={(f) => void onCalcSaved(f)} />
+      )}
       {editing && (
         <RuleDialog rule={editing.rule} isNew={editing.isNew} columns={columns}
+                    conditionFields={{ relations, loadRelated, onRelated: (c) => addRelated([c]) }}
                     onClose={() => closeRule(editing.from)}
                     onSave={(rule) => {
                       update((st) => ({ ...st, rules: editing.isNew ? [...st.rules, rule]
@@ -1814,6 +2060,19 @@ export function DataTable({ list, cellRender, cellWrap, cellClass, rowProps, fie
                         onApply={(f) => setFilter(popColumn.field, f)} />
           ) : (
             <ColumnMenu column={popColumn} columns={columns} state={s} ruleLimit={s.rules.length >= MAX_RULES} noGroup={treeOn ? T.notInTree : undefined}
+                        good={parts.has(popColumn.field) ? {
+                          value: compareSpec?.good?.[popColumn.field] ?? null,
+                          onChange: (v) => {
+                            update((st) => {
+                              if (!st.compare) return st;
+                              const good = { ...st.compare.good };
+                              if (v) good[popColumn.field] = v;
+                              else delete good[popColumn.field];
+                              return { ...st, compare: { ...st.compare, good } };
+                            });
+                            setPop(null);
+                          },
+                        } : undefined}
                         onAction={(a) => columnAction(popColumn.field, a)}
                         onAggregate={(spec) => { update((st) => withAggregate(st, popColumn, spec)); setPop(null); }} />
           )}

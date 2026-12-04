@@ -276,7 +276,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | CityCode | nvarchar(20) |  | Şehir kodu |  | ERP | H | H | bilinmiyor |
 | AdditionalText1–7 | nvarchar(255) |  | Ek metin alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
 | AdditionalNumber1–3 | decimal(18,4) |  | Ek sayı alanları; etiketi FieldDefinition'da |  | ERP | H | H | yok |
-| IsSynthetic | bit |  | Sentetik veri (geliştirme ve demo); sentetik veri komutları yalnız bunlara dokunur (K-79) |  | Sistem | H | H |  |
+| IsSynthetic | bit |  | Sentetik veri (geliştirme ve demo); sentetik veri komutları yalnız bunlara dokunur (K-79) | Sentetik veri | Sistem | H | H |  |
 
 ### UnitOfMeasure
 <sub>21. Veri modeli · Ortak</sub>
@@ -529,7 +529,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | UpperLimit | decimal(18,4) |  | Üst limit (sıfırdan büyük), malzemenin temel biriminde; yalnız üst limitte | Limit | Smartchain (parametre) | H | H |  |
 | LimitPeriod | nvarchar(10) |  | Gün \| Hafta \| Ay \| Çeyrek \| Yıl | Limitin dönemi | Smartchain (parametre) | H | H |  |
 | Reason | nvarchar(255) |  | Sebep (serbest metin, isteğe bağlı); üst limitte ve kapanışta | Sebep | Smartchain (parametre) | H | H |  |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş |  | Sistem | H | H |  |
 
 ### MaterialHold
@@ -552,7 +552,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | EndDate | date |  | Bitiş; boşsa süresiz (ufkun sonuna kadar) | Bitiş | Smartchain (parametre) | H | H |  |
 | ClosePct | decimal(5,2) |  | Dönemi kapatma oranı (%): blokaj plan döneminin takvim günlerinin en az bu oranını kapsıyorsa dönem kapalıdır; 0'dan büyük, en çok 100 | Dönemi kapatma oranı (%) | Smartchain (parametre) | H | E |  |
 | Reason | nvarchar(255) |  | Sebep (serbest metin, isteğe bağlı) | Sebep | Smartchain (parametre) | H | H |  |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş |  | Sistem | H | H |  |
 
 ### ProductionVersion
@@ -1079,7 +1079,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | Level | nvarchar(10) | IX | Müşteri \| Proje \| Sipariş | Düzey | Smartchain (parametre) | H | E |  |
 | RecordId | bigint | IX | Düzeye göre müşterinin, projenin ya da sipariş satırının kimliği | Kayıt | Smartchain (parametre) | H | E |  |
 | PriorityGroup | int |  | Öncelik grubu (1–5; küçük olan önce); izleyen senaryonun fark satırında boşsa Baz'daki değer bu senaryoda kaldırılmıştır | Öncelik grubu | Smartchain (parametre) | H | H |  |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş |  | Sistem | H | H |  |
 
 ### ObjectiveDefinition
@@ -1106,10 +1106,10 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 - Parametre · versiyonsuz · Faz 1
 - Uyarı kataloğu (K-190): sistemin tanıdığı uyarı kodları ve kategorileri. Satırları sistem yazar; eşik, önem ve aktiflik senaryoya bağlıdır (WarningThreshold).
 
-| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
-|---|---|---|---|---|---|---|---|
-| Code | nvarchar(30) | PK | Uyarı kodu | Sistem | H | E |  |
-| Category | nvarchar(20) |  | Talep \| Malzeme \| Kapasite \| Plan kalitesi | Sistem | H | E |  |
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ETİKET | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|---|
+| Code | nvarchar(30) | PK | Uyarı kodu |  | Sistem | H | E |  |
+| Category | nvarchar(20) |  | Talep \| Malzeme \| Kapasite \| Plan kalitesi | Kategori | Sistem | H | E |  |
 
 ### PeggingCriterion
 <sub>21. Veri modeli · Parametre</sub>
@@ -1153,7 +1153,8 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 |---|---|---|---|---|---|---|---|
 | TableName | nvarchar(60) | PK | Tablo | Sistem | H | E |  |
 | FieldName | nvarchar(60) | PK | Alan | Sistem | H | E |  |
-| FieldClass | nvarchar(15) |  | Ana veri \| Parametre \| İşlem verisi \| Plan | Sistem | H | E |  |
+| FieldClass | nvarchar(15) |  | Ana veri \| Parametre \| İşlem verisi \| Plan \| Önbellek (K-221) | Sistem | H | E |  |
+| FieldKind | nvarchar(20) |  | Alanın türü: Veri (K-221) \| Sistem (sistemin hesapladığı alan; listenin hesapladığı kolonlar liste adına ayrı satırda) \| Hesaplanan (Admin ve System owner'ın tanımladığı alan, CalculatedField) | Sistem | H | E | Veri |
 | EditableInWorkspace | bit |  | Çalışmada geçici değiştirilebilir mi | Sistem | H | E | 0 |
 | ValuePriority | nvarchar(10) |  | Kullanılmıyor: öncelik sabit, manuel > kural > ERP (K-170) | Sistem | H | H | ERP ezer |
 | ManualOverrides | bit |  | Manuel: manuel değer girilebilir mi (K-170); kurulumda Hayır, System owner açar; anahtar, ilişki ve sistem alanlarında açılmaz | Sistem | H | H | 0 |
@@ -1162,6 +1163,31 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | Label | nvarchar(100) |  | Ekranda görünen etiket; standart alanın etiketini ezer, ek alanda boşsa alan gösterilmez (K-88); en çok 40 karakter girilir | Sistem | H | H |  |
 | StandardLabel | nvarchar(100) |  | docs'tan gelen etiket; kurulumda yazılır, System owner değiştirmez (K-104) | Sistem | H | H |  |
 | Description | nvarchar(200) |  | Alan açıklaması; docs/02 AÇIKLAMA'dan, geçişte güncellenir, System owner değiştirmez (K-104) | Sistem | H | H |  |
+
+### CalculatedField
+<sub>21. Veri modeli · Veri yönetimi</sub>
+
+- Veri yönetimi · versiyonsuz · Faz 1
+- Hesaplanan alan (K-221, fonksiyon 106): Admin ve System owner'ın tanımladığı, şirket genelindeki alan. Formül tablonun alanları ve ilişkili alanlarla yazılır, sunucuda satır düzeyinde hesaplanır; her alanın veri sözlüğünde satırı vardır (FieldKind Hesaplanan), etiketi oradan gelir.
+
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|
+| Id | int | PK | Hesaplanan alan kimliği | Sistem | H | E |  |
+| TableName | nvarchar(60) | UK | Bağlı olduğu tablo ya da liste (veri sözlüğündeki adı) | Kullanıcı | H | E |  |
+| FieldName | nvarchar(60) | UK | Alanın adı (Calculated_01, Calculated_02 … Calculated_99, Calculated_100 …); sistem kimlikten verir | Sistem | H | E |  |
+| Label | nvarchar(100) |  | Etiket; en çok 40 karakter girilir | Kullanıcı | H | E |  |
+| Description | nvarchar(400) |  | Açıklama | Kullanıcı | H | H |  |
+| Formula | nvarchar(4000) |  | Formül metni (ör. [Geciken] / [Talep] * 100) | Kullanıcı | H | E |  |
+| ResultKind | nvarchar(20) |  | Sonucun türü: Sayı \| Tarih \| Metin \| Evet/Hayır | Kullanıcı | H | E | Sayı |
+| Decimals | int |  | Ondalık basamak (sayıda) | Kullanıcı | H | H |  |
+| IsPercent | bit |  | Yüzde olarak gösterilir | Kullanıcı | H | E | 0 |
+| DefaultAggregate | nvarchar(20) |  | Ara toplam yöntemi: Toplam \| Ortalama \| Ağırlıklı ortalama \| En küçük \| En büyük \| Say \| Yok | Kullanıcı | H | H |  |
+| WeightField | nvarchar(200) |  | Ağırlıklı ortalamanın ağırlık alanı | Kullanıcı | H | H |  |
+| IsActive | bit |  | Aktif | Kullanıcı | H | E | 1 |
+| CreatedBy | int | FK | Oluşturan | Kullanıcı | H | H |  |
+| CreatedAt | datetime2 |  | Oluşturma zamanı | Sistem | H | E |  |
+| UpdatedBy | int | FK | Son değiştiren | Kullanıcı | H | H |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
 
 ### DataRule
 <sub>21. Veri modeli · Veri yönetimi</sub>
@@ -1625,7 +1651,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | FollowsBase | bit |  | Baz'ı izler: veri tablolarında Baz'ın değerlerini okur, yalnız farkını tutar (K-176); Baz'da boş; Hayır'a dönen senaryo yeniden bağlanmaz | Baz'ı izler | Kullanıcı | H | H |  |
 | RunsNightly | bit |  | Gece çalışsın: kapalı senaryo yeniden açılana kadar gece akışında hesaplanmaz (K-177) | Gece çalışsın | Kullanıcı | H | H | 0 |
 | NightlyPriority | int |  | Gece sırası: gece çalışan senaryolar arasında 1'den boşluksuz; gece çalışmayanda boş | Gece sırası | Kullanıcı | H | H |  |
-| IsSynthetic | bit |  | Sentetik veri (geliştirme ve demo); sentetik veri komutları yalnız bunlara dokunur (K-79) |  | Sistem | H | H | 0 |
+| IsSynthetic | bit |  | Sentetik veri (geliştirme ve demo); sentetik veri komutları yalnız bunlara dokunur (K-79) | Sentetik veri | Sistem | H | H | 0 |
 
 ### Scenario
 <sub>21. Veri modeli · Plan</sub>
@@ -1745,7 +1771,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | IsManual | bit |  | Kayıt elle değiştirildi | Elle değiştirildi | Kullanıcı | H | E | 0 |
 | IsFixed | bit |  | Kayıt sabitlendi | Sabitlendi | Kullanıcı | H | E | 0 |
 | IsIncluded | bit |  | Kayıt plana dahil | Plana dahil | Kullanıcı | H | E | 1 |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### PlannedDemand
 <sub>21. Veri modeli · Plan</sub>
@@ -1781,7 +1807,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | UnmetQuantity | decimal(18,4) |  | Karşılanmayan miktar: talep miktarı − karşılanan | Karşılanmayan miktar | Plan hesabı | H | H |  |
 | FulfillmentPct | decimal(18,4) |  | Karşılama oranı (%): karşılanan / talep miktarı | Karşılama oranı (%) | Plan hesabı | H | H |  |
 | LastFulfillmentPeriodStart | date |  | Son karşılamanın dönemi (dönemin ilk günü) | Son karşılama dönemi | Plan hesabı | H | H |  |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### DemandFulfillment
 <sub>21. Veri modeli · Plan</sub>
@@ -1808,7 +1834,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | PeriodEnd | date |  | Dönemin son günü | Bitiş | Motor | H | E |  |
 | Quantity | decimal(18,4) |  | Bu dönemde karşılanan miktar | Karşılama adedi | Motor | H | E |  |
 | IsTardy | bit |  | Karşılama talebin vade döneminden sonra | Gecikmeli | Motor | H | E | 0 |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### PlannedOvertime
 <sub>21. Veri modeli · Plan</sub>
@@ -1826,7 +1852,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | PeriodEnd | date |  | Dönemin son günü | Bitiş | Motor | H | E |  |
 | Overtime | decimal(18,4) |  | Dönemde planlanan ek mesai | Ek mesai | Motor | H | E |  |
 | CapacityUnit | nvarchar(10) |  | Ek mesainin birimi | Birim | Motor | H | H |  |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### PlannedAllocationTransfer
 <sub>21. Veri modeli · Plan</sub>
@@ -1846,7 +1872,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | AllocationKey | nvarchar(60) |  | Aktarımın yapıldığı sahibin anahtarı; arz satırlarındaki anahtarla aynı biçimde | Alokasyon anahtarı | Motor | H | E |  |
 | Quantity | decimal(18,4) |  | Aktarılan miktar | Miktar | Motor | H | E |  |
 | Uom | nvarchar(10) |  | Miktarın birimi | Birim | Motor | H | H |  |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### MaterialTransaction
 <sub>21. Veri modeli · Plan</sub>
@@ -1885,7 +1911,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | PurchaseOrderLineId | bigint | FK | Hareketin geldiği satın alma siparişi satırı | Satın alma siparişi | Plan hesabı | H | H |  |
 | PlannedSupplyId | bigint | FK,IX | Hareketin geldiği tedarik planı kaydı (arzı ya da üretim ihtiyacı) | Tedarik planı | Plan hesabı | H | H |  |
 | DemandFulfillmentId | bigint | FK,IX | Hareketin geldiği talep karşılama satırı | Talep karşılama | Plan hesabı | H | H |  |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### CapacityLoad
 <sub>21. Veri modeli · Plan</sub>
@@ -1908,7 +1934,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | CapacityUnit | nvarchar(10) |  | Yükün birimi | Birim | Plan hesabı | H | H |  |
 | PeriodStart | date |  | Dönemin ilk günü; "Dönem" etiketi (H47 2026) bundan hesaplanır | Başlangıç | Plan hesabı | H | E |  |
 | PeriodEnd | date |  | Dönemin son günü | Bitiş | Plan hesabı | H | E |  |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### Pegging
 <sub>21. Veri modeli · Plan</sub>
@@ -1955,7 +1981,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | RootLineItemNo | int |  | Kök talebin alt satır no'su | Kök sipariş alt satırı | Plan hesabı | H | H |  |
 | RootCustomerId | bigint | FK | Kök talebin müşterisi | Kök müşteri | Plan hesabı | H | H |  |
 | RootProjectId | bigint | FK | Kök talebin projesi | Kök proje | Plan hesabı | H | H |  |
-| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Yazılma zamanı (UTC) | Yazılma zamanı | Sistem | H | E |  |
 
 ### PlanWarning
 <sub>21. Veri modeli · Plan</sub>
@@ -2259,7 +2285,7 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 <sub>21. Veri modeli · Sistem</sub>
 
 - Sistem · versiyonsuz · Faz 1
-- Hazır görünümün System owner'ın düzenlediği hâli (K-213; K-208'in hazır Gantt ayarı genelleşti, geçiş 0089): ürünle gelen hazır görünüm başına tek satır; bütün görünüm içeriği (kolonlar, süzgeç, sıralama, Gantt, pivot, grafik). Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz. 0087'den kalan satırın içeriği yalnız Gantt ayarıdır; okunurken ürün varsayılanının Gantt'ının yerine geçer.
+- Hazır görünümün System owner'ın düzenlediği hâli (K-213; K-208'in hazır Gantt ayarı genelleşti, geçiş 0089): ürünle gelen hazır görünüm başına tek satır; bütün görünüm içeriği (kolonlar, filtre, sıralama, Gantt, pivot, grafik). Eklenen sekmenin varsayılan görünümü de burada (K-223; ad `sekme-<sekme kimliği>`, kapsam `<liste>#sekme-<sekme kimliği>`); onun ürün varsayılanı listenin Standart'ıdır. Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz. 0087'den kalan satırın içeriği yalnız Gantt ayarıdır; okunurken ürün varsayılanının Gantt'ının yerine geçer.
 
 | ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
 |---|---|---|---|---|---|---|---|
@@ -2268,6 +2294,68 @@ Kaynak: Master Design Document (MDD) 26.10.2026. Bu dosya desteden üretilmişti
 | Definition | nvarchar(max) |  | Görünüm içeriği; JSON, sürümlü (docs/08 görünüm içeriği) | Kullanıcı | H | E |  |
 | UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int | FK | Kaydeden (System owner) | Kullanıcı | H | E |  |
+
+### ScreenTab
+<sub>21. Veri modeli · Sistem</sub>
+
+- Sistem · versiyonsuz · Faz 1
+- Ekran ve detay sekmesi (K-223, fonksiyon 104): ürünle gelen sekmenin System owner'ın değiştirdiği hâli (sıra, ad, gizli, kaldırılmış) ya da eklenen sekme (Tablo ya da Pano). Ürün sekmesinin satırı yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" ürün satırlarını siler, eklenen sekmelere dokunmaz. Ürün güncellemesinde korunur.
+
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|
+| Id | int | PK | Sekme kimliği | Sistem | H | E |  |
+| ScreenNo | nvarchar(10) | IX | Ekran numarası (ör. 15) | Sistem | H | E |  |
+| Area | nvarchar(10) |  | Yer: Ekran \| Detay | Sistem | H | E |  |
+| Origin | nvarchar(10) |  | Köken: Ürün \| Eklenen | Sistem | H | E |  |
+| ProductKey | nvarchar(60) |  | Ürün sekmesinin kodu (app/shared/screen-tabs.json); eklenen sekmede boş | Sistem | H | H |  |
+| TabType | nvarchar(10) |  | Sekme türü: Tablo \| Pano | Kullanıcı | H | E | Tablo |
+| Name | nvarchar(60) |  | Sekme adı; ürün sekmesinde boşsa ürünün adı | Kullanıcı | H | H |  |
+| ListName | nvarchar(60) |  | Tablo sekmesinin listesi (veri sözlüğündeki tablonun listesi) | Kullanıcı | H | H |  |
+| SortOrder | int |  | Sıra | Kullanıcı | H | E | 0 |
+| IsHidden | bit |  | Gizli | Kullanıcı | H | E | 0 |
+| IsRemoved | bit |  | Kaldırılmış (yalnız ürün sekmesi; eklenen sekme kaldırılınca silinir) | Kullanıcı | H | E | 0 |
+| Roles | nvarchar(200) |  | Gören roller, virgülle; System owner her zaman görür; boşsa herkes | Kullanıcı | H | H |  |
+| FixedFilter | nvarchar(max) |  | Sabit filtre; JSON, koşul grupları (grup içi VE, gruplar arası VEYA) | Kullanıcı | H | H |  |
+| DetailPath | nvarchar(max) |  | Detay sekmesinin üst kayda yolu (en çok 3 adım) ve üst kayıttan değer eşlemeleri; JSON | Kullanıcı | H | H |  |
+| CreatedBy | int | FK | Ekleyen | Kullanıcı | H | H |  |
+| CreatedAt | datetime2 |  | Ekleme zamanı | Sistem | H | E |  |
+| UpdatedBy | int | FK | Son değiştiren | Kullanıcı | H | H |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
+
+### DashboardPart
+<sub>21. Veri modeli · Sistem</sub>
+
+- Sistem · versiyonsuz · Faz 1
+- Pano parçası (K-224, fonksiyon 105): Pano sekmesindeki standart bileşen (Özet kartlar, Tablo, Pivot, Gantt, Grafik) ve 12 kolonlu ızgaradaki yeri. Parça kendi görünüm tanımını taşır.
+
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|
+| Id | int | PK | Parça kimliği | Sistem | H | E |  |
+| TabId | int | FK | Pano sekmesi | Sistem | H | E |  |
+| PartType | nvarchar(20) |  | Tür: Özet kartlar \| Tablo \| Pivot \| Gantt \| Grafik | Kullanıcı | H | E |  |
+| ListName | nvarchar(60) |  | Liste | Kullanıcı | H | E |  |
+| Title | nvarchar(100) |  | Başlık | Kullanıcı | H | E |  |
+| X | int |  | Kolon (0–11) | Kullanıcı | H | E | 0 |
+| Y | int |  | Satır | Kullanıcı | H | E | 0 |
+| W | int |  | Genişlik (kolon; en az 2) | Kullanıcı | H | E | 6 |
+| H | int |  | Yükseklik (satır; en az 2) | Kullanıcı | H | E | 4 |
+| Definition | nvarchar(max) |  | Parçanın görünüm içeriği; JSON (docs/08 görünüm içeriği) | Kullanıcı | H | E |  |
+| UpdatedBy | int | FK | Son değiştiren | Kullanıcı | H | H |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı | Sistem | H | E |  |
+
+### DashboardFilter
+<sub>21. Veri modeli · Sistem</sub>
+
+- Sistem · versiyonsuz · Faz 1
+- Panonun ortak filtre alanı (K-224): Admin ve System owner düzenleme kipinde seçer; değeri herkes seçer (kullanıcı başına tarayıcıda hatırlanır).
+
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|
+| Id | int | PK | Kayıt kimliği | Sistem | H | E |  |
+| TabId | int | FK | Pano sekmesi | Sistem | H | E |  |
+| Seq | int |  | Sıra | Kullanıcı | H | E |  |
+| TableName | nvarchar(60) |  | Alanın tablosu (veri sözlüğü) | Kullanıcı | H | E |  |
+| FieldName | nvarchar(200) |  | Alan; ilişkili alan yolu olabilir | Kullanıcı | H | E |  |
 
 ### Flow
 <sub>21. Veri modeli · Sistem</sub>
@@ -2370,7 +2458,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | DayFri | decimal(2,1) |  | Cuma: 1 Tam · 0,5 Yarım · 0 Çalışılmıyor | Cuma | Smartchain (parametre) | E | E | 1 |
 | DaySat | decimal(2,1) |  | Cumartesi: 1 Tam · 0,5 Yarım · 0 Çalışılmıyor | Cumartesi | Smartchain (parametre) | E | E | 0 |
 | DaySun | decimal(2,1) |  | Pazar: 1 Tam · 0,5 Yarım · 0 Çalışılmıyor | Pazar | Smartchain (parametre) | E | E | 0 |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş | Değiştiren | Sistem | H | H |  |
 
 ### ResourceEfficiency
@@ -2391,7 +2479,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | ValidFrom | date |  | Başlangıç | Başlangıç | Smartchain (parametre) | E | E |  |
 | ValidTo | date |  | Bitiş (dahil); boşsa süresiz | Bitiş | Smartchain (parametre) | E | H |  |
 | EfficiencyPct | decimal(6,2) |  | Verimlilik (%) | Verimlilik (%) | Smartchain (parametre) | E | E | 100 |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş | Değiştiren | Sistem | H | H |  |
 
 ### ResourceGroupConstraint
@@ -2410,7 +2498,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | ResourceGroupId | bigint | FK | Kaynak grubu | Kaynak grubu | Smartchain (parametre) | H | E |  |
 | UnconstrainedCapacityFactor | decimal(9,4) |  | Kısıtsız kapasite çarpanı (en az 1); boşsa sınır yok | Kısıtsız kapasite çarpanı | Smartchain (parametre) | E | H |  |
 | TargetUtilizationPct | decimal(6,2) |  | Hedef doluluk, yüzde (0'dan büyük, en çok 100); boşsa hedef yok | Hedef doluluk (%) | Smartchain (parametre) | E | H |  |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş | Değiştiren | Sistem | H | H |  |
 
 ### OvertimeLimit
@@ -2431,7 +2519,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | ValidFrom | date |  | Başlangıç | Başlangıç | Smartchain (parametre) | E | E |  |
 | ValidTo | date |  | Bitiş (dahil); boşsa süresiz | Bitiş | Smartchain (parametre) | E | H |  |
 | DailyLimit | decimal(18,4) |  | Günlük ek mesai limiti, kaynak başına | Günlük limit | Smartchain (parametre) | E | E |  |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş | Değiştiren | Sistem | H | H |  |
 
 ### ResourceDowntime
@@ -2453,7 +2541,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | EndDate | date |  | Bitiş (dahil) | Bitiş | Smartchain (parametre) | E | E |  |
 | DowntimeType | nvarchar(20) |  | Planlı bakım \| Arıza \| Diğer | Tip | Smartchain (parametre) | E | E |  |
 | Reason | nvarchar(255) |  | Sebep (serbest metin) | Sebep | Smartchain (parametre) | E | H |  |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş | Değiştiren | Sistem | H | H |  |
 
 ### FactoryCalendar
@@ -2474,7 +2562,7 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 | EndDate | date |  | Bitiş (dahil) | Bitiş | Smartchain (parametre) | E | E |  |
 | Name | nvarchar(100) |  | Ad (ör. Yılbaşı) | Ad | Smartchain (parametre) | E | E |  |
 | DayValue | decimal(2,1) |  | O günlerde çalışılan oran: 0 Çalışılmıyor · 0,5 Yarım gün | Çalışma | Smartchain (parametre) | E | E | 0 |
-| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) |  | Sistem | H | E |  |
+| UpdatedAt | datetime2 |  | Son değişiklik zamanı (UTC) | Son değişiklik zamanı | Sistem | H | E |  |
 | UpdatedBy | int |  | Son değiştiren kullanıcı; sentetik ve geçişle gelen satırda boş | Değiştiren | Sistem | H | H |  |
 
 ## Önbellek (7.8, K-184; K-214)
@@ -2487,18 +2575,18 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 - Önbellek · versiyonsuz · Faz 1
 - Kaynak grubu × kaynak × gün kapasite ara sonucu (K-184, K-185): dönem tablosu "Kaynak grubu × dönem" bundan toplanır. Grup kaydı o grubun içinde uygulandığı için birden fazla gruba üye kaynak her grubunda ayrı satırdır. Yalnız planlama ufkundaki günler; Baz'ı izleyen senaryoda yalnız Baz'dan farklı çıkan satırlar (gerisi Baz'ın satırlarından okunur). Kümelenmiş anahtar senaryo, kaynak, grup, gün: tek kaynağın yenilenmesi ve senaryonun gün aralığı okuması aynı sıradan.
 
-| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
-|---|---|---|---|---|---|---|---|
-| ScenarioDefinitionId | int | PK | Senaryo | Sistem | H | E |  |
-| ResourceId | bigint | PK | Kaynak | Sistem | H | E |  |
-| ResourceGroupId | bigint | PK | Kaynak grubu | Sistem | H | E |  |
-| Date | date | PK | Gün | Sistem | H | E |  |
-| WorkingDay | decimal(2,1) |  | Çalışma günü (Tam 1, Yarım 0,5, Çalışılmıyor 0; çalışma düzeni yoksa 0) | Sistem | H | E |  |
-| Downtime | decimal(5,4) |  | Duruş (gün; çalışma gününü aşmaz) | Sistem | H | E |  |
-| DailyCapacity | decimal(18,4) |  | O gün geçerli günlük kapasite (çalışma düzeni yoksa 0) | Sistem | H | E |  |
-| Capacity | decimal(18,4) |  | Toplam kapasite: çalışma günü × günlük kapasite × verimlilik | Sistem | H | E |  |
-| AvailableCapacity | decimal(18,4) |  | Kullanılabilir kapasite: (çalışma günü − duruş) × günlük kapasite × verimlilik | Sistem | H | E |  |
-| OvertimeLimit | decimal(18,4) |  | Ek mesai limiti: (çalışma günü − duruş) × günlük limit | Sistem | H | E |  |
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ETİKET | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|---|
+| ScenarioDefinitionId | int | PK | Senaryo |  | Sistem | H | E |  |
+| ResourceId | bigint | PK | Kaynak |  | Sistem | H | E |  |
+| ResourceGroupId | bigint | PK | Kaynak grubu |  | Sistem | H | E |  |
+| Date | date | PK | Gün | Gün | Sistem | H | E |  |
+| WorkingDay | decimal(2,1) |  | Çalışma günü (Tam 1, Yarım 0,5, Çalışılmıyor 0; çalışma düzeni yoksa 0) | Çalışma günü | Sistem | H | E |  |
+| Downtime | decimal(5,4) |  | Duruş (gün; çalışma gününü aşmaz) | Duruş (gün) | Sistem | H | E |  |
+| DailyCapacity | decimal(18,4) |  | O gün geçerli günlük kapasite (çalışma düzeni yoksa 0) | Günlük kapasite | Sistem | H | E |  |
+| Capacity | decimal(18,4) |  | Toplam kapasite: çalışma günü × günlük kapasite × verimlilik | Toplam kapasite | Sistem | H | E |  |
+| AvailableCapacity | decimal(18,4) |  | Kullanılabilir kapasite: (çalışma günü − duruş) × günlük kapasite × verimlilik | Kullanılabilir kapasite | Sistem | H | E |  |
+| OvertimeLimit | decimal(18,4) |  | Ek mesai limiti: (çalışma günü − duruş) × günlük limit | Ek mesai limiti | Sistem | H | E |  |
 
 ### PeriodCacheState
 <sub>21. Veri modeli · Önbellek</sub>
@@ -2523,50 +2611,50 @@ Kapasitenin girişleri Kapasite yönetimi ekranında (ekran 30) girilir; `param`
 - Malzeme × dönem ara sonucu (K-214): dönem tablosu "Malzeme × dönem" (`plan-material-period`) ve Malzeme planı özeti bundan okunur. Plan hesabı × lokasyon × malzeme × senaryonun plan dönemi; satırlar planda hareketi olan, Talep karşılamada plana dahil talebi olan ve güvenlik stoğu tanımlı malzemeler. Plan yazılınca ya da ilk kullanımda kurulur, elle değişiklikte o plan hesabının satırları yenilenir (`app/planning/material_periods.py`). Temin süresi ve Temin süresi içinde burada tutulmaz (bugüne bağlı, okurken hesaplanır).
 - Talep karşılama (K-216): Zamanında karşılanan + Geciken karşılanan = Talep (karşılama döneminde); Vadesi gelen talep vade döneminde. Karşılanmayan talep ayrı kolon değildir: Kalan ihtiyaç · Talep (vadesi bu dönemde olup peg edilmemiş talep).
 
-| ALAN | TIP | ANAHTAR | AÇIKLAMA | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
-|---|---|---|---|---|---|---|---|
-| PlanRunId | bigint | PK | Plan hesabı | Sistem | H | E |  |
-| LocationId | int | PK | Lokasyon | Sistem | H | E |  |
-| MaterialId | bigint | PK | Malzeme | Sistem | H | E |  |
-| PeriodStart | date | PK | Dönemin ilk günü (senaryonun plan dönemi) | Sistem | H | E |  |
-| PeriodEnd | date |  | Dönemin son günü | Sistem | H | E |  |
-| Uom | nvarchar(10) |  | Malzemenin temel birimi | Sistem | H | E |  |
-| OpeningStock | decimal(18,4) |  | Dönem başı stok: ilk dönemde Stok + Kalitedeki stok, sonra önceki dönemin sonu | Sistem | H | E |  |
-| Stock | decimal(18,4) |  | Stok (yalnız ilk dönemde) | Sistem | H | E |  |
-| QualityStock | decimal(18,4) |  | Kalitedeki stok (yalnız ilk dönemde) | Sistem | H | E |  |
-| PurchaseOrderSupply | decimal(18,4) |  | Satın alma siparişi (malzeme hareketlerinden) | Sistem | H | E |  |
-| PurchasePlanSupply | decimal(18,4) |  | Satın alma planı (tedarik planından, yuvarlanmış miktar) | Sistem | H | E |  |
-| WorkOrderSupply | decimal(18,4) |  | Üretim siparişi (tedarik planı, Kaynak = Sipariş) | Sistem | H | E |  |
-| ProductionPlanSupply | decimal(18,4) |  | Üretim planı (tedarik planı, Kaynak = Plan) | Sistem | H | E |  |
-| SubcontractSupply | decimal(18,4) |  | Fason üretim: üretimin fason kısmı, Toplam tedarik'e ayrıca eklenmez | Sistem | H | E |  |
-| TotalSupply | decimal(18,4) |  | Toplam tedarik: satın alma siparişi + satın alma planı + üretim siparişi + üretim planı | Sistem | H | E |  |
-| FirmOrderDemand | decimal(18,4) |  | Talep · Kesin sipariş (karşılama dönemi) | Sistem | H | E |  |
-| QuoteDemand | decimal(18,4) |  | Talep · Teklif | Sistem | H | E |  |
-| OnHoldDemand | decimal(18,4) |  | Talep · Beklemedeki sipariş | Sistem | H | E |  |
-| ForecastDemand | decimal(18,4) |  | Talep · Tahmin | Sistem | H | E |  |
-| Demand | decimal(18,4) |  | Talep (dört türün toplamı) | Sistem | H | E |  |
-| WorkOrderRequirement | decimal(18,4) |  | Üretim ihtiyacı · Üretim siparişi | Sistem | H | E |  |
-| ProductionPlanRequirement | decimal(18,4) |  | Üretim ihtiyacı · Üretim planı | Sistem | H | E |  |
-| ProductionRequirement | decimal(18,4) |  | Üretim ihtiyacı (iki türün toplamı) | Sistem | H | E |  |
-| TotalRequirement | decimal(18,4) |  | Toplam ihtiyaç: talep + üretim ihtiyacı | Sistem | H | E |  |
-| ClosingStock | decimal(18,4) |  | Dönem sonu stok: dönem başı + toplam tedarik − toplam ihtiyaç | Sistem | H | E |  |
-| SafetyStock | decimal(18,4) |  | Güvenlik stoğu (plan hesabının veri versiyonundaki malzeme kartından) | Sistem | H | E |  |
-| SafetyStockShortfall | decimal(18,4) |  | Güvenlik stoğu açığı: güvenlik stoğu − dönem sonu stok, sıfırın altına inmez | Sistem | H | E |  |
-| RemainingFirmOrder | decimal(18,4) |  | Kalan ihtiyaç · Kesin sipariş (talep satırının boşta kalanı, vade döneminde) | Sistem | H | E |  |
-| RemainingQuote | decimal(18,4) |  | Kalan ihtiyaç · Teklif | Sistem | H | E |  |
-| RemainingOnHold | decimal(18,4) |  | Kalan ihtiyaç · Beklemedeki sipariş | Sistem | H | E |  |
-| RemainingForecast | decimal(18,4) |  | Kalan ihtiyaç · Tahmin | Sistem | H | E |  |
-| RemainingDemand | decimal(18,4) |  | Kalan ihtiyaç · Talep (dört türün toplamı) | Sistem | H | E |  |
-| RemainingWorkOrder | decimal(18,4) |  | Kalan ihtiyaç · Üretim siparişi (üretim ihtiyacı hareketinin boşta kalanı) | Sistem | H | E |  |
-| RemainingProductionPlan | decimal(18,4) |  | Kalan ihtiyaç · Üretim planı | Sistem | H | E |  |
-| RemainingProductionRequirement | decimal(18,4) |  | Kalan ihtiyaç · Üretim ihtiyacı (iki türün toplamı) | Sistem | H | E |  |
-| RemainingRequirement | decimal(18,4) |  | Kalan ihtiyaç (talep + üretim ihtiyacı) | Sistem | H | E |  |
-| LateDemand | decimal(18,4) |  | Geciken talep: vadesi bu dönemde olup sonra karşılanan | Sistem | H | E |  |
-| CumulativeLateDemand | decimal(18,4) |  | Birikimli geciken talep: vadesi bu dönemde ya da önce olan, dönem sonuna kadar karşılanmamış miktar | Sistem | H | E |  |
-| HasShortage | bit |  | Eksik: dönem sonu stok < 0 ya da kalan ihtiyaç > 0 | Sistem | H | E |  |
-| OnTimeFulfilled | decimal(18,4) |  | Zamanında karşılanan: bu dönemde karşılanan, vadesi bu dönem ya da sonra olan talep (K-216) | Sistem | H | E |  |
-| LateFulfilled | decimal(18,4) |  | Geciken karşılanan: bu dönemde karşılanan, vadesi daha önceki bir dönemde olan talep (K-216) | Sistem | H | E |  |
-| DueDemand | decimal(18,4) |  | Vadesi gelen talep: vadesi bu dönemde olan plana dahil talebin miktarı (K-216) | Sistem | H | E |  |
+| ALAN | TIP | ANAHTAR | AÇIKLAMA | ETİKET | ANA KAYNAK | ÇALIŞ. | ZOR. | VARSAYILAN |
+|---|---|---|---|---|---|---|---|---|
+| PlanRunId | bigint | PK | Plan hesabı |  | Sistem | H | E |  |
+| LocationId | int | PK | Lokasyon |  | Sistem | H | E |  |
+| MaterialId | bigint | PK | Malzeme |  | Sistem | H | E |  |
+| PeriodStart | date | PK | Dönemin ilk günü (senaryonun plan dönemi) | Dönem başı | Sistem | H | E |  |
+| PeriodEnd | date |  | Dönemin son günü | Dönem sonu | Sistem | H | E |  |
+| Uom | nvarchar(10) |  | Malzemenin temel birimi | Birim | Sistem | H | E |  |
+| OpeningStock | decimal(18,4) |  | Dönem başı stok: ilk dönemde Stok + Kalitedeki stok, sonra önceki dönemin sonu | Dönem başı stok | Sistem | H | E |  |
+| Stock | decimal(18,4) |  | Stok (yalnız ilk dönemde) | Stok | Sistem | H | E |  |
+| QualityStock | decimal(18,4) |  | Kalitedeki stok (yalnız ilk dönemde) | Kalitedeki stok | Sistem | H | E |  |
+| PurchaseOrderSupply | decimal(18,4) |  | Satın alma siparişi (malzeme hareketlerinden) | Satın alma siparişi | Sistem | H | E |  |
+| PurchasePlanSupply | decimal(18,4) |  | Satın alma planı (tedarik planından, yuvarlanmış miktar) | Satın alma planı | Sistem | H | E |  |
+| WorkOrderSupply | decimal(18,4) |  | Üretim siparişi (tedarik planı, Kaynak = Sipariş) | Üretim siparişi | Sistem | H | E |  |
+| ProductionPlanSupply | decimal(18,4) |  | Üretim planı (tedarik planı, Kaynak = Plan) | Üretim planı | Sistem | H | E |  |
+| SubcontractSupply | decimal(18,4) |  | Fason üretim: üretimin fason kısmı, Toplam tedarik'e ayrıca eklenmez | Fason üretim | Sistem | H | E |  |
+| TotalSupply | decimal(18,4) |  | Toplam tedarik: satın alma siparişi + satın alma planı + üretim siparişi + üretim planı | Toplam tedarik | Sistem | H | E |  |
+| FirmOrderDemand | decimal(18,4) |  | Talep · Kesin sipariş (karşılama dönemi) | Talep · Kesin sipariş | Sistem | H | E |  |
+| QuoteDemand | decimal(18,4) |  | Talep · Teklif | Talep · Teklif | Sistem | H | E |  |
+| OnHoldDemand | decimal(18,4) |  | Talep · Beklemedeki sipariş | Talep · Beklemedeki sipariş | Sistem | H | E |  |
+| ForecastDemand | decimal(18,4) |  | Talep · Tahmin | Talep · Tahmin | Sistem | H | E |  |
+| Demand | decimal(18,4) |  | Talep (dört türün toplamı) | Talep | Sistem | H | E |  |
+| WorkOrderRequirement | decimal(18,4) |  | Üretim ihtiyacı · Üretim siparişi | Üretim ihtiyacı · Üretim siparişi | Sistem | H | E |  |
+| ProductionPlanRequirement | decimal(18,4) |  | Üretim ihtiyacı · Üretim planı | Üretim ihtiyacı · Üretim planı | Sistem | H | E |  |
+| ProductionRequirement | decimal(18,4) |  | Üretim ihtiyacı (iki türün toplamı) | Üretim ihtiyacı | Sistem | H | E |  |
+| TotalRequirement | decimal(18,4) |  | Toplam ihtiyaç: talep + üretim ihtiyacı | Toplam ihtiyaç | Sistem | H | E |  |
+| ClosingStock | decimal(18,4) |  | Dönem sonu stok: dönem başı + toplam tedarik − toplam ihtiyaç | Dönem sonu stok | Sistem | H | E |  |
+| SafetyStock | decimal(18,4) |  | Güvenlik stoğu (plan hesabının veri versiyonundaki malzeme kartından) | Güvenlik stoğu | Sistem | H | E |  |
+| SafetyStockShortfall | decimal(18,4) |  | Güvenlik stoğu açığı: güvenlik stoğu − dönem sonu stok, sıfırın altına inmez | Güvenlik stoğu açığı | Sistem | H | E |  |
+| RemainingFirmOrder | decimal(18,4) |  | Kalan ihtiyaç · Kesin sipariş (talep satırının boşta kalanı, vade döneminde) | Kalan ihtiyaç · Kesin sipariş | Sistem | H | E |  |
+| RemainingQuote | decimal(18,4) |  | Kalan ihtiyaç · Teklif | Kalan ihtiyaç · Teklif | Sistem | H | E |  |
+| RemainingOnHold | decimal(18,4) |  | Kalan ihtiyaç · Beklemedeki sipariş | Kalan ihtiyaç · Beklemedeki sipariş | Sistem | H | E |  |
+| RemainingForecast | decimal(18,4) |  | Kalan ihtiyaç · Tahmin | Kalan ihtiyaç · Tahmin | Sistem | H | E |  |
+| RemainingDemand | decimal(18,4) |  | Kalan ihtiyaç · Talep (dört türün toplamı) | Kalan ihtiyaç · Talep | Sistem | H | E |  |
+| RemainingWorkOrder | decimal(18,4) |  | Kalan ihtiyaç · Üretim siparişi (üretim ihtiyacı hareketinin boşta kalanı) | Kalan ihtiyaç · Üretim siparişi | Sistem | H | E |  |
+| RemainingProductionPlan | decimal(18,4) |  | Kalan ihtiyaç · Üretim planı | Kalan ihtiyaç · Üretim planı | Sistem | H | E |  |
+| RemainingProductionRequirement | decimal(18,4) |  | Kalan ihtiyaç · Üretim ihtiyacı (iki türün toplamı) | Kalan ihtiyaç · Üretim ihtiyacı | Sistem | H | E |  |
+| RemainingRequirement | decimal(18,4) |  | Kalan ihtiyaç (talep + üretim ihtiyacı) | Kalan ihtiyaç | Sistem | H | E |  |
+| LateDemand | decimal(18,4) |  | Geciken talep: vadesi bu dönemde olup sonra karşılanan | Geciken talep | Sistem | H | E |  |
+| CumulativeLateDemand | decimal(18,4) |  | Birikimli geciken talep: vadesi bu dönemde ya da önce olan, dönem sonuna kadar karşılanmamış miktar | Birikimli geciken talep | Sistem | H | E |  |
+| HasShortage | bit |  | Eksik: dönem sonu stok < 0 ya da kalan ihtiyaç > 0 | Eksik | Sistem | H | E |  |
+| OnTimeFulfilled | decimal(18,4) |  | Zamanında karşılanan: bu dönemde karşılanan, vadesi bu dönem ya da sonra olan talep (K-216) | Zamanında karşılanan | Sistem | H | E |  |
+| LateFulfilled | decimal(18,4) |  | Geciken karşılanan: bu dönemde karşılanan, vadesi daha önceki bir dönemde olan talep (K-216) | Geciken karşılanan | Sistem | H | E |  |
+| DueDemand | decimal(18,4) |  | Vadesi gelen talep: vadesi bu dönemde olan plana dahil talebin miktarı (K-216) | Vadesi gelen talep | Sistem | H | E |  |
 
 ### PlanCacheState
 <sub>21. Veri modeli · Önbellek</sub>

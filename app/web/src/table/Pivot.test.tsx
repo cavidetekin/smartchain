@@ -9,7 +9,7 @@ import { meAs, mockApi, renderApp, type Reply } from "../test/helpers";
 import { ApiError } from "../api/client";
 import { groupStarts, headerCells, reasonOf, rowGroup } from "./PivotGrid";
 import {
-  defaultFn, dropOrphans, emptyPivot, fitPivot, pivotExportRequest, fnLabel, fnsFor, formatPivotCell, normalizePivot, type PivotColumn, type PivotConfig, type PivotData, pivotReady, pivotRequest, type PivotRequest,
+  defaultFn, dropOrphans, emptyPivot, fitHeaderRules, fitPivot, defaultHeaderTarget, pivotExportRequest, fnLabel, fnsFor, formatPivotCell, normalizePivot, type PivotColumn, type PivotConfig, type PivotData, pivotReady, pivotRequest, type PivotRequest,
   type PivotValueInfo, valueDisplay, valueLabel, valueName,
 } from "./pivotModel";
 import { col, useTableTestSetup } from "./testBackend";
@@ -47,7 +47,14 @@ function data(req: PivotRequest): PivotData {
     // kuralı olan değerde: ilk satırın ilk sütunu kuralı tutar; toplam satırları yalnız "Toplamlara da uygula" açıksa
     .map((r, i) => {
       const formats = Object.fromEntries(req.values.flatMap((v, k) => (v.rules?.length && (i === 0 || (r.total && v.rules_on_totals)) ? [[String(k), columns.map((_, s) => (s === 0 ? 0 : null))]] : [])));
-      return Object.keys(formats).length ? { ...r, formats } : r;
+      const withFormats = Object.keys(formats).length ? { ...r, formats } : r;
+      // satır başlığı kuralı (K-220): ilk satırın en içteki başlığı ilk kuralı tutar; kuralda boyanan satır alanları (targets) varsa grubun ikinci
+      // satırı (MUS-A › MAM-002) tutar ve seçilen alanlar boyanır (birleşik MUS-A hücresi grubundaki bir satırla boyanır)
+      const first = req.header_rules?.[0];
+      if (!first) return withFormats;
+      const targets = first.targets?.length ? first.targets : null;
+      if (i !== (targets ? 1 : 0)) return withFormats;
+      return { ...withFormats, header: req.rows.map((a, j) => ((targets ? targets.includes(a.field) : j === req.rows.length - 1) ? 0 : null)) };
     });
   return {
     row_fields: req.rows.map((a) => ({ field: a.field, type: "text", bucket: null })),
@@ -583,7 +590,8 @@ describe("ayar panelinin bölümleri (K-183, 7.7b demo kararı)", () => {
     const { user, last } = await open(viewWith(PIVOT));
     await within(await screen.findByRole("table", { name: "Pivot" }, { timeout: 5000 })).findByText("MUS-A");
     await menuItem(user, "Pivot ayarları");
-    expect(sections()).toEqual({ "Satırlar2": "false", "Sütunlar1": "false", "Değerler2": "false", "Değerlerin yeri": "false", "Toplamlar": "false", "Sıralama": "false" });
+    expect(sections()).toEqual({ "Satırlar2": "false", "Sütunlar1": "false", "Değerler2": "false", "Değerlerin yeri": "false", "Toplamlar": "false", "Sıralama": "false",
+                              "Başlık biçimi": "false", "Satır başlığı biçimi": "false" });
     expect(within(panel()).queryByRole("button", { name: "Alan ekle" })).toBeNull();
     await user.click(within(panel()).getByRole("button", { name: /^Değerler\d*$/ }));
     await user.click(within(panel()).getByRole("button", { name: "Değer ekle" }));
@@ -598,7 +606,8 @@ describe("ayar panelinin bölümleri (K-183, 7.7b demo kararı)", () => {
   it("pivot henüz kurulmamışsa Satırlar, Sütunlar ve Değerler açık gelir; ilk alandan sonra yeniden açılınca kapalı", async () => {
     const { user } = await open();
     await menuItem(user, "Pivot görünümü");
-    expect(sections()).toEqual({ "Satırlar": "true", "Sütunlar": "true", "Değerler": "true", "Değerlerin yeri": "false", "Toplamlar": "false", "Sıralama": "false" });
+    expect(sections()).toEqual({ "Satırlar": "true", "Sütunlar": "true", "Değerler": "true", "Değerlerin yeri": "false", "Toplamlar": "false", "Sıralama": "false",
+                              "Başlık biçimi": "false", "Satır başlığı biçimi": "false" });
     await user.click(within(panel()).getAllByRole("button", { name: "Alan ekle" })[0]);
     await user.click(await within(panel()).findByRole("button", { name: "Müşteri" }));
     expect(sections()).toMatchObject({ "Satırlar1": "true", "Sütunlar": "true", "Değerler": "true" });   // panel kapanana kadar açık
@@ -720,5 +729,120 @@ describe("pivot · 7.9a demo bulguları (K-186)", () => {
     expect(exp.widths).toEqual({ CustomerCode: 14, __value: 20 });
     expect(exp.values.map((v) => v.format)).toEqual([undefined, { color: "#112233" }]);
     expect(JSON.stringify(pivotRequest(p, [], null, undefined, 0, 100))).not.toMatch(/widths|format/);
+  });
+});
+
+describe("Pivot başlıkları (K-220)", () => {
+  it("Başlık biçimi: satır, sütun ve değer başlıkları ayrı ayrı; yalnız gösterim (pivot isteğine gitmez)", async () => {
+    const { user, last } = await open(viewWith(PIVOT));
+    await waitFor(() => expect(grid()).toBeInTheDocument());
+    await menuItem(user, "Pivot ayarları");
+    await openSections(user, ["Başlık biçimi"]);
+    const group = within(panel()).getByRole("group", { name: "Başlık biçimi" });
+    expect(within(group).getAllByRole("checkbox").map((c) => c.getAttribute("aria-label") ?? c.closest("label")?.textContent))
+      .toEqual(["Satır başlıkları", "Sütun başlıkları", "Değer başlıkları"]);
+    expect(grid()).not.toHaveClass("is-bold-rows");
+    await user.click(within(group).getByRole("checkbox", { name: "Satır başlıkları" }));
+    await user.click(within(group).getByRole("checkbox", { name: "Değer başlıkları" }));
+    expect(grid()).toHaveClass("is-bold-rows");
+    expect(grid()).toHaveClass("is-bold-values");
+    expect(grid()).not.toHaveClass("is-bold-columns");
+    expect(within(panel()).getByRole("button", { name: /^Başlık biçimi/ })).toHaveTextContent("2");
+    expect(JSON.stringify(last())).not.toContain("bold");
+    await user.click(within(group).getByRole("checkbox", { name: "Satır başlıkları" }));
+    await user.click(within(group).getByRole("checkbox", { name: "Değer başlıkları" }));
+    expect(grid().className).toBe("sc-pivot-grid");
+  });
+
+  it("Satır başlığı biçimi: değer ya da satır alanı; biçim yalnız zemin, yazı rengi, kalın; istekte header_rules; başlık hücresi boyanır", async () => {
+    const { user, last } = await open(viewWith(PIVOT));
+    await waitFor(() => expect(grid()).toBeInTheDocument());
+    await menuItem(user, "Pivot ayarları");
+    await openSections(user, ["Satır başlığı biçimi"]);
+    const section = within(panel()).getByRole("group", { name: "Satır başlığı biçimi" });
+    await user.click(within(section).getByRole("button", { name: "Kural ekle" }));
+    const dialog = await screen.findByRole("dialog", { name: "Yeni biçim kuralı" });
+    const fieldBox = within(dialog).getByRole("combobox", { name: "Alan" });
+    expect([...fieldBox.querySelectorAll("option")].map((o) => o.textContent))
+      .toEqual(["Açık miktar · Toplam", "Sipariş no · Benzersiz say", "Müşteri", "Malzeme"]);   // sayı sonuçlu değerler, sonra satır alanları
+    expect(within(dialog).queryByRole("radio", { name: "Rozet" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /^Koşul alanı/ })).toBeNull();
+    expect(within(dialog).queryByRole("radio", { name: "Tüm satır" })).toBeNull();
+    await user.type(within(dialog).getByLabelText("Değer"), "5");
+    await user.click(within(dialog).getByRole("button", { name: /^Zemin:/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Zemin" })).getByRole("button", { name: "Açık kiremit #f7dcd5" }));
+    await user.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(last().header_rules).toEqual(
+      [{ id: "k1", enabled: true, on: "value", value: "d1", condition: { op: "gt", value: 5 }, format: { fill: "#f7dcd5" } }]));
+    const lines = within(grid()).getAllByRole("row").filter((r) => r.hasAttribute("aria-rowindex"));
+    await waitFor(() => expect(within(lines[0]).getByRole("rowheader", { name: "MAM-001" })).toHaveStyle({ backgroundColor: "#f7dcd5" }));
+    expect(within(lines[0]).getByRole("rowheader", { name: "MUS-A" }).style.backgroundColor).toBe("");   // değer kuralı en içteki alanı boyar
+    expect(section).toHaveTextContent("Açık miktar · Toplam > 5");
+
+    // satır alanına bakan kural: metin koşulları; alan pivottan çıkınca kural da çıkar
+    await user.click(within(section).getByRole("button", { name: "Kural ekle" }));
+    const second = await screen.findByRole("dialog", { name: "Yeni biçim kuralı" });
+    await user.selectOptions(within(second).getByRole("combobox", { name: "Alan" }), "f:MaterialCode");
+    expect(within(second).getByRole("combobox", { name: "Koşul" })).toHaveValue("equals");
+    await user.type(within(second).getByLabelText("Değer"), "mam-001");
+    await user.click(within(second).getByRole("checkbox", { name: "Kalın" }));
+    await user.click(within(second).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(last().header_rules?.[1]).toEqual(
+      { id: "k2", enabled: true, on: "field", field: "MaterialCode", condition: { op: "equals", value: "mam-001" }, format: { bold: true } }));
+    await openSections(user, ["Satırlar"]);
+    await user.click(within(panel()).getByRole("button", { name: "Malzeme: çıkar" }));
+    await waitFor(() => expect(last().header_rules?.map((r) => r.id)).toEqual(["k1"]));
+  });
+
+  it("Boyanan satır alanları: onay kutularıyla bir ya da birden çok; varsayılan saklanmaz; birleşik dış hücre grubundaki satırla boyanır", async () => {
+    const { user, last } = await open(viewWith(PIVOT));
+    await waitFor(() => expect(grid()).toBeInTheDocument());
+    await menuItem(user, "Pivot ayarları");
+    await openSections(user, ["Satır başlığı biçimi"]);
+    const section = within(panel()).getByRole("group", { name: "Satır başlığı biçimi" });
+    await user.click(within(section).getByRole("button", { name: "Kural ekle" }));
+    const dialog = await screen.findByRole("dialog", { name: "Yeni biçim kuralı" });
+    const paint = within(dialog).getByRole("group", { name: "Boyanan" });
+    expect(within(paint).getByRole("checkbox", { name: "Malzeme" })).toBeChecked();      // değer kuralında varsayılan en içteki
+    expect(within(paint).getByRole("checkbox", { name: "Müşteri" })).not.toBeChecked();
+    await user.type(within(dialog).getByLabelText("Değer"), "5");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Kalın" }));
+    await user.click(within(paint).getByRole("checkbox", { name: "Malzeme" }));
+    expect(within(dialog).getByRole("button", { name: "Kaydet" })).toBeDisabled();       // en az bir satır alanı
+    await user.click(within(paint).getByRole("checkbox", { name: "Müşteri" }));
+    await user.click(within(paint).getByRole("checkbox", { name: "Malzeme" }));
+    await user.click(within(dialog).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(last().header_rules?.[0].targets).toEqual(["CustomerCode", "MaterialCode"]));
+    const lines = within(grid()).getAllByRole("row").filter((r) => r.hasAttribute("aria-rowindex"));
+    await waitFor(() => expect(within(lines[0]).getByRole("rowheader", { name: "MUS-A" })).toHaveClass("is-formatted"));   // ikinci satır tuttu
+    expect(within(lines[0]).getByRole("rowheader", { name: "MAM-001" })).not.toHaveClass("is-formatted");
+    expect(within(lines[1]).getByRole("rowheader", { name: "MAM-002" })).toHaveClass("is-formatted");
+    // düzenleme: kayıtlı seçimle açılır; varsayılana dönünce targets saklanmaz
+    await user.click(within(section).getByRole("button", { name: /^Kuralı düzenle/ }));
+    const edit = await screen.findByRole("dialog", { name: "Biçim kuralını düzenle" });
+    const again = within(edit).getByRole("group", { name: "Boyanan" });
+    expect(within(again).getByRole("checkbox", { name: "Müşteri" })).toBeChecked();
+    await user.click(within(again).getByRole("checkbox", { name: "Müşteri" }));
+    await user.click(within(edit).getByRole("button", { name: "Kaydet" }));
+    await waitFor(() => expect(last().header_rules?.[0]).not.toHaveProperty("targets"));
+  });
+
+  it("model: varsayılanlar saklanmaz; yalnız etkin kurallar istekte; Excel isteği kalınlığı taşır; pivottan çıkan alanın kuralı düşer", () => {
+    const rule = (id: string, extra: object) => ({ id, enabled: true, condition: { op: "always" as const }, format: { bold: true }, ...extra });
+    const p = normalizePivot({ ...PIVOT, bold: { rows: true, columns: false, values: false },
+                               header_rules: [rule("a", { on: "value", value: "d1" }), rule("b", { on: "field", field: "MaterialCode", enabled: false })] as never })!;
+    expect(p.bold).toEqual({ rows: true, columns: false, values: false });
+    expect(normalizePivot({ ...PIVOT, bold: { rows: false, columns: false, values: false } })!.bold).toBeUndefined();
+    expect(pivotRequest(p, [], null, undefined, 0, 100).header_rules?.map((r) => r.id)).toEqual(["a"]);
+    expect(pivotRequest(normalizePivot(PIVOT)!, [], null, undefined, 0, 100)).not.toHaveProperty("header_rules");
+    expect((pivotExportRequest(p, [], null, undefined, byField) as { bold?: unknown }).bold).toEqual({ rows: true, columns: false, values: false });
+    expect(fitHeaderRules({ ...p, rows: [{ field: "CustomerCode" }] }).header_rules?.map((r) => r.id)).toEqual(["a"]);
+    expect(fitHeaderRules({ ...p, values: [] }).header_rules?.map((r) => r.id)).toEqual(["b"]);
+    // boyanan satır alanlarından pivottan çıkan düşer; hiçbiri kalmazsa targets kalkar (varsayılan)
+    const targeted = { ...p, header_rules: [{ ...p.header_rules![0], targets: ["CustomerCode", "MaterialCode"] }, { ...p.header_rules![1], targets: ["CustomerCode"] }] };
+    const cut = fitHeaderRules({ ...targeted, rows: [{ field: "MaterialCode" }] }).header_rules!;
+    expect(cut.map((r) => r.targets)).toEqual([["MaterialCode"], undefined]);
+    expect(defaultHeaderTarget({ on: "value" }, PIVOT.rows)).toBe("MaterialCode");
+    expect(defaultHeaderTarget({ on: "field", field: "CustomerCode" }, PIVOT.rows)).toBe("CustomerCode");
   });
 });

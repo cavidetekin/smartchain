@@ -44,7 +44,7 @@ export interface GanttSnapshot {
 }
 export interface GanttApi {
   fit(): number;
-  /** all: bütün satırlar ve (dönem süzgecindeki) bütün dönemler, kaydırmadan bağımsız; yoksa ekranda görünen bölge. */
+  /** all: bütün satırlar ve (dönem filtresindeki) bütün dönemler, kaydırmadan bağımsız; yoksa ekranda görünen bölge. */
   snapshot(options?: { all?: boolean }): GanttSnapshot | null;
 }
 /** Odak: kutunun durumu ("on" belirgin, "off" soluk, null etkilenmez). */
@@ -55,7 +55,7 @@ export type DragOf = (axis: number, box: GanttBox) => true | string | undefined;
 interface Prepared { axis: GanttAxis; columns: Columns; layout: AxisLayout; byValue: Map<string, string> }
 interface Geo { key: string; axis: number; placed: PlacedBox; left: number; width: number; top: number; height: number; stretch: boolean }
 
-/** Satırın kutularının yeri: left ve width rem (izleğin başından), top ve height px. Dönem süzgecinin dışında kalan kısım kırpılır. */
+/** Satırın kutularının yeri: left ve width rem (izleğin başından), top ve height px. Dönem filtresinin dışında kalan kısım kırpılır. */
 function rowGeometry(rowId: number, place: RowPlace, prepared: readonly Prepared[], time: TimeAxis, lo: number): Geo[] {
   const out: Geo[] = [];
   const hi = lo + time.columns.length - 1;
@@ -188,7 +188,7 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
   rows: readonly GanttRow[];
   /** Satır başlığı sütunlarının adları (satır tablosunun alan etiketleri). */
   rowLabels: readonly string[];
-  /** Senaryonun bütün plan dönemleri; dönem süzgeci `range` ile. */
+  /** Senaryonun bütün plan dönemleri; dönem filtresi `range` ile. */
   periods: readonly GanttPeriod[];
   range?: GanttRange | null;
   /** Bugün (ISO); dönemlerin içindeyse bugün çizgisi çizilir. */
@@ -217,7 +217,7 @@ export function Gantt({ rows, rowLabels, periods, range = null, today, config, d
   notes?: readonly string[];
   /** Açıklama şeridi (renk kuralları ve notlar) görünür mü. */
   legend?: boolean;
-  /** Dönem yokken yazan metin (ör. dönem süzgecinde dönem kalmadı). */
+  /** Dönem yokken yazan metin (ör. dönem filtresinde dönem kalmadı). */
   emptyPeriods?: string;
   focusOf?: FocusOf;
   /** Pegging okları: seçilen kutudan bağlı kutulara (yukarı: ihtiyacın sahibi, aşağı: karşılayan). */

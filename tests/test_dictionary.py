@@ -1,4 +1,5 @@
-"""Veri sözlüğünün kurulumu (K-104): core, param ve plan çıktı tablolarının (K-202) alanları docs/02'den, geçişle; System owner'ın değeri ezilmez."""
+"""Veri sözlüğünün kurulumu (K-104, K-221): core, param, plan çıktı (K-202) ve önbellek tablolarının alanları docs/02'den, geçişle; sistem alanları
+Tür "Sistem" ile (teknik kolonlar hariç); listelerin hesapladığı kolonlar API başlarken liste adıyla. System owner'ın değeri ezilmez."""
 import re
 
 import pytest
@@ -6,11 +7,16 @@ from sqlalchemy import text
 
 from app.data.synthetic.dataset import generate as generate_data
 from app.data.synthetic.load import load
+from app.api.services import field_definitions
 from db import dictionary, generate
 from db.models import metadata
 
-SPEC = [t for t in generate.build_spec() if t["schema"] in ("core", "param") or (t["schema"] == "planning" and t["name"] in generate.PLAN_OUTPUTS)]
-EXPECTED = {(t["name"], f["name"]): (t, f) for t in SPEC for f in t["fields"] if f["source"] != dictionary.SYSTEM_SOURCE}
+SPEC = [t for t in generate.build_spec() if t["schema"] in ("core", "param") or (t["schema"] == "planning" and t["name"] in generate.PLAN_OUTPUTS)
+        or (t["schema"] == "cache" and not t["name"].endswith("CacheState"))]
+VERSION_FIELDS = {n: dict(name=n, required=r, workspace=False, if_empty="", source=dictionary.SYSTEM_SOURCE) for n, _, _, r in generate.VERSION_COLS}
+EXPECTED = {(t["name"], f["name"]): (t, f) for t in SPEC
+            for f in [*t["fields"], *(VERSION_FIELDS[n] for n in VERSION_FIELDS if t["versioned"] and n not in {x["name"] for x in t["fields"]})]
+            if f["source"] != dictionary.SYSTEM_SOURCE or not dictionary.is_technical(f["name"])}
 
 
 def test_fields_match_docs():
@@ -20,15 +26,17 @@ def test_fields_match_docs():
     for key, (table, field) in EXPECTED.items():
         row = rows[key]
         assert row["FieldClass"] == table["cls"], key
+        assert row["FieldKind"] == ("Sistem" if field["source"] == dictionary.SYSTEM_SOURCE else "Veri"), key
         assert row["IsRequired"] == field["required"], key
         assert row["EditableInWorkspace"] == field["workspace"], key
         assert (row["IfEmpty"] or "") == field["if_empty"], key  # BOŞSA (K-138); varsayılan yok
 
 
-def test_only_core_param_and_plan_outputs_with_no_name_clash():
+def test_only_core_param_plan_outputs_and_cache_with_no_name_clash():
     names = [t["name"] for t in SPEC]
     assert len(names) == len(set(names))
-    assert {t.schema for t in metadata.tables.values() if t.info.get("field_class")} == {"core", "param", "planning"}
+    assert {t.schema for t in metadata.tables.values() if t.info.get("field_class")} == {"core", "param", "planning", "cache"}
+    assert {t.name for t in metadata.tables.values() if t.schema == "cache" and t.info.get("field_class")} == {"ResourceCapacityDay", "MaterialPeriod"}
     assert {t.name for t in metadata.tables.values() if t.schema == "planning" and t.info.get("field_class")} == generate.PLAN_OUTPUTS   # K-202
 
 
@@ -103,7 +111,9 @@ def test_label_and_description_are_separate():
 def test_every_field_is_in_the_dictionary(db_engine):
     """Yeni kolon eklenip geçişte sync unutulursa bu test düşer."""
     with db_engine.connect() as c:
-        stored = {(r[0], r[1]) for r in c.execute(text("SELECT TableName, FieldName FROM adm.FieldDefinition"))}
+        stored = {(r[0], r[1]) for r in c.execute(text("SELECT TableName, FieldName FROM adm.FieldDefinition WHERE FieldKind <> N'Hesaplanan'"))}
+    listed = {(r["TableName"], r["FieldName"]) for r in field_definitions.list_rows()}   # listelerin hesapladığı kolonlar (K-221)
+    stored -= listed
     missing = set(EXPECTED) - stored
     assert not missing, f"Sözlükte yok; geçişe db/dictionary.sync ekleyin: {sorted(missing)[:10]}"
     extra = stored - set(EXPECTED)
@@ -137,8 +147,9 @@ def test_unit_fields_in_the_dictionary(db_engine):
 def test_dictionary_holds_only_current_fields(db_engine):
     """3.1b: kalkan ya da adı değişen alanın satırı kalmaz; sözlük modelle birebir."""
     with db_engine.connect() as c:
-        rows = {(r.TableName, r.FieldName) for r in c.execute(text("SELECT TableName, FieldName FROM adm.FieldDefinition"))}
-    assert rows == {(f["TableName"], f["FieldName"]) for f in dictionary.fields(metadata)}
+        rows = {(r.TableName, r.FieldName) for r in c.execute(text("SELECT TableName, FieldName FROM adm.FieldDefinition WHERE FieldKind <> N'Hesaplanan'"))}
+    expected = [*dictionary.fields(metadata), *field_definitions.list_rows()]
+    assert rows == {(f["TableName"], f["FieldName"]) for f in expected}
 
 
 @pytest.mark.db

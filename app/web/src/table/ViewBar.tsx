@@ -51,7 +51,8 @@ export interface Views {
 export function useViews(list: string, userId: number, columns: ListColumn[] | null,
                          apply: (s: TableState) => void, related: ListColumn[] = [], onRelated?: (columns: ListColumn[]) => void,
                          standardPivot?: unknown, standardGantt?: GanttConfig | null, viewScope?: string,
-                         remember?: { get(): ViewChoice | undefined; set(choice: ViewChoice): void }): Views {
+                         remember?: { get(): ViewChoice | undefined; set(choice: ViewChoice): void },
+                         part?: { definition: ViewDefinition; related: ListColumn[] }): Views {
   const api = useMemo(() => listApi(list, viewScope), [list, viewScope]);
   const [views, setViews] = useState<SavedView[]>([]);
   const [defaultId, setDefaultId] = useState<number | null>(null);
@@ -76,6 +77,8 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
   onRelatedRef.current = onRelated;
   const rememberRef = useRef(remember);
   rememberRef.current = remember;
+  const partRef = useRef(part);   // pano parçası (K-224): görünümler okunmaz, parçanın içeriği uygulanır
+  partRef.current = part;
 
   const use = useCallback((view: SavedView | null, preset: ViewPreset | null = null) => {
     if (!columns) return;
@@ -97,6 +100,16 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
 
   useEffect(() => {
     if (!columns) return;
+    const own = partRef.current;
+    if (own) {
+      relatedRef.current = mergeColumns(relatedRef.current, own.related);
+      if (own.related.length) onRelatedRef.current?.(own.related);
+      const state = fromDefinition(own.definition, mergeColumns(columns, relatedRef.current));
+      applyRef.current(state);
+      setBaseline(toDefinition(state));
+      setReady(true);
+      return undefined;
+    }
     const ctrl = new AbortController();
     api.views(ctrl.signal)
       .then((r) => {
@@ -165,11 +178,19 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
       setBaseline(toDefinition(state));
     },
     async saveAs(state, name, shared) {
-      const saved = await api.createView({ name, is_shared: shared, definition: toDefinition(state) });
+      // Kişisel görünüm kartları kopya taşır (K-222 demo düzeltmesi): türediği görünümün kayıtlı kartları; kaydedilmemiş kart değişikliği taşınmaz
+      // (Admin de kişisel görünüme kart koyamaz). Paylaşılan görünüm ekrandaki kartlarla kaydedilir.
+      const def = toDefinition(state);
+      const kept = baseline?.cards;
+      const body = shared ? def : { ...def, ...(kept?.length ? { cards: kept } : {}) };
+      if (!shared && !kept?.length) delete body.cards;
+      const saved = await api.createView({ name, is_shared: shared, definition: body });
       setViews((vs) => [...vs, saved].sort((a, b) => a.name.localeCompare(b.name, "tr")));
       setCurrentId(saved.id);
       remember?.set({ id: saved.id, preset: null });
-      setBaseline(toDefinition(state));
+      const next = shared ? state : { ...state, cards: body.cards };
+      if (next !== state) applyRef.current(next);
+      setBaseline(toDefinition(next));
       setWarnings([]);
     },
     async remove() {
@@ -195,8 +216,10 @@ export function useViews(list: string, userId: number, columns: ListColumn[] | n
 
 /** Şeridin sağ yarısı (K-173): görünüm seçici, Sıralamayı temizle, aradaki tablo düğmeleri (children: Grupla, Alanlar, Excel'e aktar) ve en sonda
  *  ⚙ Tablo ayarları (görünüm işleri; 9.3'te Grafik). Kaydedilmemiş değişiklikte ⚙'nin köşesinde nokta. */
-export function ViewBar({ views, state, onClearSort, children, multi, totals, pivot, gantt, tree }: {
+export function ViewBar({ views, state, onClearSort, children, multi, totals, pivot, gantt, tree, cards, compare, tabs, part = false }: {
   views: Views; state: TableState; onClearSort(): void; children?: ReactNode;
+  /** Pano parçası (K-224): görünüm seçici, görünüm işleri ve kaydedilmemiş işareti yok; pivot ve Gantt yalnız ayar öğesiyle (tür açık görünüşü belirler). */
+  part?: boolean;
   /** ⚙ menüsünde "Çoklu seçim" (K-171): seçim kutusu kolonunu açar ya da kapatır. */
   multi?: { on: boolean; toggle(): void };
   /** ⚙ menüsünde "Toplam satırı göster" (K-210): görünümle saklanır. */
@@ -207,6 +230,12 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
   gantt?: { on: boolean; toggle(): void; openPanel(): void };
   /** ⚙ menüsünde "Ağaç görünümü" (K-214): listede tanımlı çiftler ve "Kapalı"; seçilen çift görünümle saklanır. */
   tree?: { pairs: readonly { id: string; label: string }[]; value: string | null; choose(id: string | null): void };
+  /** ⚙ menüsünde "Özet kartlarını yönet" (K-222): yalnız fonksiyon 107 yazma yetkisinde verilir; bütün görünüm türlerinde. */
+  cards?: { open(): void };
+  /** ⚙ menüsünde "Karşılaştır…" (K-225): yalnız karşılaştırılabilen listede; "Özet kartlarını yönet"in altında. */
+  compare?: { open(): void };
+  /** ⚙ menüsünün en altında "Sekme yönetimi" (K-223): yalnız fonksiyon 104 yazma yetkisinde, sekmeli ekranın ve detay panelinin tablosunda. */
+  tabs?: { open(): void };
 }) {
   const [confirm, setConfirm] = useState<{ kind: "switch"; id: number | null; preset?: string } | { kind: "delete" } | { kind: "reset" } | { kind: "preset" } | null>(null);
   const [saveAs, setSaveAs] = useState(false);
@@ -216,7 +245,7 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
   const menuPopRef = useRef<HTMLDivElement>(null);
   useFloating(menuPopRef, menuButtonRef, menuOpen);
   const current = views.views.find((v) => v.id === views.currentId) ?? null;
-  const dirty = views.baseline ? isDirty(state, views.baseline) : false;
+  const dirty = !part && views.baseline ? isDirty(state, views.baseline) : false;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -248,7 +277,7 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
   // Standart (K-162): System owner ve Admin kaydeder; öteki rollerde nedeni ipucunda. Hazır görünüm (K-213): yalnız System owner.
   const canSave = owner || (!current && (preset ? views.canEditPresets : views.canEditStandard));
   const saveReason = notOwner ?? (preset && !views.canEditPresets ? T.presetOnlyOwner : !current && !preset && !views.canEditStandard ? tr.authz.standardOnlyAdmins : undefined);
-  const items: { label: string; disabled: boolean; strong?: boolean; reason?: string; run(): void }[] = [
+  const items: { label: string; disabled: boolean; strong?: boolean; reason?: string; run(): void }[] = part ? [] : [
     { label: T.save, disabled: !(dirty && canSave), strong: dirty && canSave, reason: saveReason, run: () => views.save(state) },
     { label: T.saveAs, disabled: false, run: () => setSaveAs(true) },
     { label: isDefault && current ? T.removeDefault : T.makeDefault, disabled: Boolean(preset) || (isDefault && !current),
@@ -264,13 +293,13 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
 
   return (
     <div className="sc-viewbar">
-      <select className="sc-input sc-select sc-viewbar-select" aria-label={T.view}
+      {!part && <select className="sc-input sc-select sc-viewbar-select" aria-label={T.view}
               value={views.currentId ?? (views.currentPreset ? `p:${views.currentPreset}` : "")} onChange={(e) => choose(e.target.value)}>
         {views.presets.length > 0
           ? views.presets.map((p, i) => <option key={p.name} value={`p:${p.name}`}>{p.title}{i === 0 && views.defaultId === null ? ` ${T.defaultMark}` : ""}</option>)
           : <option value="">{T.standard}{views.defaultId === null ? ` ${T.defaultMark}` : ""}</option>}
         {views.views.map((v) => <option key={v.id} value={v.id}>{label(v)}</option>)}
-      </select>
+      </select>}
       <button type="button" className="sc-tool-btn" aria-label={T.clearSort} title={T.clearSort}
               disabled={state.sort.length === 0} onClick={onClearSort}><ArrowUpDown aria-hidden="true" /></button>
       {children}
@@ -289,7 +318,7 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
             ))}
             {multi && (
               <>
-                <div role="separator" className="sc-popmenu-sep" />
+                {items.length > 0 && <div role="separator" className="sc-popmenu-sep" />}
                 <button type="button" role="menuitemcheckbox" aria-checked={multi.on} className="sc-popmenu-item sc-popmenu-check"
                         onClick={() => { setMenuOpen(false); multi.toggle(); }}>
                   <span>{T.multiSelect}</span><span className="sc-popmenu-mark" aria-hidden="true">{multi.on ? "✓" : ""}</span>
@@ -298,20 +327,36 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
             )}
             {totals && (
               <>
-                {!multi && <div role="separator" className="sc-popmenu-sep" />}
+                {!multi && items.length > 0 && <div role="separator" className="sc-popmenu-sep" />}
                 <button type="button" role="menuitemcheckbox" aria-checked={totals.on} className="sc-popmenu-item sc-popmenu-check"
                         onClick={() => { setMenuOpen(false); totals.toggle(); }}>
                   <span>{T.totalsRow}</span><span className="sc-popmenu-mark" aria-hidden="true">{totals.on ? "✓" : ""}</span>
                 </button>
               </>
             )}
+            {cards && (
+              <>
+                {!multi && !totals && <div role="separator" className="sc-popmenu-sep" />}
+                <button type="button" role="menuitem" className="sc-popmenu-item" onClick={() => { setMenuOpen(false); cards.open(); }}>
+                  {tr.cards.manage}
+                </button>
+              </>
+            )}
+            {compare && (
+              <>
+                {!multi && !totals && !cards && <div role="separator" className="sc-popmenu-sep" />}
+                <button type="button" role="menuitem" className="sc-popmenu-item" onClick={() => { setMenuOpen(false); compare.open(); }}>
+                  {tr.compare.menu}
+                </button>
+              </>
+            )}
             {pivot && (
               <>
                 <div role="separator" className="sc-popmenu-sep" />
-                <button type="button" role="menuitemcheckbox" aria-checked={pivot.on} className="sc-popmenu-item sc-popmenu-check"
+                {!part && <button type="button" role="menuitemcheckbox" aria-checked={pivot.on} className="sc-popmenu-item sc-popmenu-check"
                         onClick={() => { setMenuOpen(false); pivot.toggle(); }}>
                   <span>{tr.pivot.view}</span><span className="sc-popmenu-mark" aria-hidden="true">{pivot.on ? "✓" : ""}</span>
-                </button>
+                </button>}
                 {pivot.on && (
                   <button type="button" role="menuitem" className="sc-popmenu-item" onClick={() => { setMenuOpen(false); pivot.openPanel(); }}>
                     {tr.pivot.settings}
@@ -336,15 +381,23 @@ export function ViewBar({ views, state, onClearSort, children, multi, totals, pi
             {gantt && (
               <>
                 <div role="separator" className="sc-popmenu-sep" />
-                <button type="button" role="menuitemcheckbox" aria-checked={gantt.on} className="sc-popmenu-item sc-popmenu-check"
+                {!part && <button type="button" role="menuitemcheckbox" aria-checked={gantt.on} className="sc-popmenu-item sc-popmenu-check"
                         onClick={() => { setMenuOpen(false); gantt.toggle(); }}>
                   <span>{tr.gantt.view}</span><span className="sc-popmenu-mark" aria-hidden="true">{gantt.on ? "✓" : ""}</span>
-                </button>
+                </button>}
                 {gantt.on && (
                   <button type="button" role="menuitem" className="sc-popmenu-item" onClick={() => { setMenuOpen(false); gantt.openPanel(); }}>
                     {tr.gantt.settings}
                   </button>
                 )}
+              </>
+            )}
+            {tabs && (
+              <>
+                <div role="separator" className="sc-popmenu-sep" />
+                <button type="button" role="menuitem" className="sc-popmenu-item" onClick={() => { setMenuOpen(false); tabs.open(); }}>
+                  {tr.screenTabs.menu}
+                </button>
               </>
             )}
           </div>

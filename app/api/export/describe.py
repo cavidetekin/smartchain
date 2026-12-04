@@ -28,8 +28,22 @@ def value_label(v) -> str:
     return ("Evet" if v else "Hayır") if isinstance(v, bool) else str(v)
 
 
-def describe_filter(f: dict, label: str, decimals: int | None = None, percent: bool = False) -> str:
+def describe_filter(f: dict, label: str, decimals: int | None = None, percent: bool = False, labels: dict[str, str] | None = None) -> str:
+    """labels: listenin alan etiketleri (veri sözlüğünden, K-218); sabit filtrenin cümlesi ve ilişkili yolun alanı bunlarla yazılır."""
     op = f.get("op")
+    name = (lambda field: (labels or {}).get(field, field))
+    if op == "groups":   # sekmenin sabit filtresi (K-223): koşul editörünün cümlesi, sözlük etiketleriyle (ekrandaki kilitli çip gibi)
+        groups = f.get("groups") or []
+        text = " veya ".join(" ve ".join(
+            f"{name(c.get('field'))} {c.get('operator')}"
+            + ("" if c.get("operator") in ("Boş", "Boş değil") else f" {name(c['compare_field']) if c.get('compare_field') else c.get('value')}")
+            for c in g) for g in groups if g)
+        return f"Sekmenin sabit filtresi: {text or 'yok'}"
+    if op == "via":   # detay sekmesinin bağı (K-223) ve panonun ortak filtresi (K-224)
+        values = f.get("values") or []
+        if f.get("path") and f.get("field", "Id") != "Id":
+            return f"{name(f['field'])}: içinde ({len(values)} değer; ilişkili yolla)"
+        return f"Detay bağı: {len(values)} üst kayıt" if f.get("path") else f"{label}: içinde ({len(values)} değer)"
     num = tr_percent if percent else tr_number
     if op == "empty":
         text = "boş"
@@ -61,8 +75,10 @@ ICON_NAMES = {"arrow_up": "yukarı ok", "arrow_down": "aşağı ok", "dot": "nok
 
 
 def describe_rule(rule: dict, label: str, labels: dict[str, str], decimals: int | None = None, percent: bool = False) -> str:
-    """Koşullu biçim kuralı (K-95): "Güvenlik stoğu: < Maksimum stok → zemin #f4cfc4, kalın"."""
+    """Koşullu biçim kuralı (K-95): "Güvenlik stoğu: < Maksimum stok → zemin #f4cfc4, kalın". Koşul alanı (K-219): "Durum: Geciken > 0 → …";
+    satır kuralında "bütün satır". decimals, percent: koşul alanının."""
     c = rule["condition"]
+    on = rule.get("condition_field")
     op = c["op"]
     if op == "always":
         cond = "kolon biçimi"
@@ -75,9 +91,11 @@ def describe_rule(rule: dict, label: str, labels: dict[str, str], decimals: int 
     elif op in RULE_TEXT_OPS:
         cond = f"{RULE_TEXT_OPS[op]} '{c.get('value')}'"
     else:
-        cond = describe_filter({**c, "field": rule["field"]}, label, decimals, percent).split(": ", 1)[1]
+        cond = describe_filter({**c, "field": on or rule["field"]}, label, decimals, percent).split(": ", 1)[1]
+    if on and op != "always":
+        cond = f"{labels.get(on, on)} {cond}"
     f = rule["format"]
-    parts = ([f"zemin {f['fill']}"] if f.get("fill") else []) + ([f"yazı {f['color']}"] if f.get("color") else [])         + (["kalın"] if f.get("bold") else []) + ([f"ikon {ICON_NAMES[f['icon']]}"] if f.get("icon") else [])         + (["rozet → hücre"] if f.get("paint") == "badge" else [])  # Excel'de rozet hücre boyamasıdır (K-211)
+    parts = ([f"zemin {f['fill']}"] if f.get("fill") else []) + ([f"yazı {f['color']}"] if f.get("color") else [])         + (["kalın"] if f.get("bold") else []) + ([f"ikon {ICON_NAMES[f['icon']]}"] if f.get("icon") else [])         + (["rozet → hücre"] if f.get("paint") == "badge" else []) + (["tüm satır"] if rule.get("target") == "row" else [])  # Excel'de rozet hücre boyamasıdır (K-211)
     return f"{label}: {cond} → {', '.join(parts)}"
 
 
@@ -93,3 +111,25 @@ def describe_aggregates(specs: dict[str, dict], labels: dict[str, str]) -> str:
             kind += f" (ağırlık: {labels.get(s.get('weight'), s.get('weight'))})"
         parts.append(f"{labels.get(f, f)}: {kind}")
     return ", ".join(parts)
+
+
+CARD_FNS = {"sum": "Toplam", "avg": "Ortalama", "wavg": "Ağırlıklı ortalama", "min": "En küçük", "max": "En büyük", "count": "Sayı"}   # K-222
+
+
+def card_value(v: float | None, fn: str, col: dict, unit_decimals: int | None = None) -> str:
+    """Özet kartın değeri ekrandaki biçimle (K-222): kolonun ondalığı (miktarda birimin), ortalamalarda bir fazla, Sayı ondalıksız; yüzde kolonda yüzde."""
+    if v is None:
+        return "—"
+    if fn == "count":
+        return tr_number(v, 0)
+    base = (2 if unit_decimals is None else unit_decimals) if col.get("decimals_from_unit") else (col.get("decimals") or 0)
+    digits = base + 1 if fn in ("avg", "wavg") else base
+    return tr_percent(v, digits) if col.get("percent") else tr_number(v, digits)
+
+
+def describe_card(card: dict, value: float | None, col: dict, unit_decimals: int | None = None) -> tuple[str, str]:
+    """Bilgi sayfasının kart satırı: ("Özet kartı · <başlık>", "<yöntem> · <değer>[ · Hedef <hedef>]")."""
+    text = f"{CARD_FNS[card['fn']]} · {card_value(value, card['fn'], col, unit_decimals)}"
+    if card.get("target") is not None:
+        text += f" · Hedef {card_value(card['target'], card['fn'] if card['fn'] == 'count' else 'sum', col, unit_decimals)}"
+    return f"Özet kartı · {card.get('title') or col.get('label') or card['field']}", text

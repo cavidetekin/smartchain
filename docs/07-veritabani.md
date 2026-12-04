@@ -142,11 +142,12 @@
 | `planning.PlanWarning` | Plan hesabının ürettiği uyarılar. | Plan |  | 14 |
 | `planning.PlanMetric` | Senaryo karşılaştırma metrikleri; senaryo silinse de özet kısa süre kalır. | Plan |  | 3 |
 
-## `adm` · Veri yönetimi ve sistem (SQL Server'da `sys` ayrılmış olduğu için `adm`) (40 tablo)
+## `adm` · Veri yönetimi ve sistem (SQL Server'da `sys` ayrılmış olduğu için `adm`) (44 tablo)
 
 | Tablo | Açıklama | Sınıf | Versiyonlu | Alan |
 |---|---|---|---|---|
-| `adm.FieldDefinition` | Veri sözlüğü: her alanın sınıfı ve değer davranışı. Yapısını System owner yönetir. | Veri yönetimi |  | 11 |
+| `adm.FieldDefinition` | Veri sözlüğü: her alanın sınıfı ve değer davranışı. Yapısını System owner yönetir. | Veri yönetimi |  | 12 |
+| `adm.CalculatedField` | Hesaplanan alan (K-221, fonksiyon 106): Admin ve System owner'ın tanımladığı, şirket genelindeki alan. Formül tablonun alanları ve ilişkili alanlarla yazılır, sunucuda satır düzeyinde hesaplanır; her alanın veri sözlüğünde satırı vardır (FieldKind Hesaplanan), etiketi oradan gelir. | Veri yönetimi |  | 16 |
 | `adm.DataRule` | Veri kuralı (K-141, ekran 04): tek tablo içinde "koşul ise hedef alan = sonuç". Staging'in işlenmiş katmanında tablo başına sırayla çalışır (K-140); varsayılan kural yoktur, kurulumda eklenir. | Veri yönetimi |  | 20 |
 | `adm.DataRuleCondition` | Kural koşulları: aynı GroupNo'daki koşullar VE, gruplar arası VEYA (K-136); koşul editörü validasyon kurallarıyla ortaktır. | Veri yönetimi |  | 7 |
 | `adm.DataRuleEffect` | Kural izi (K-140): işlenmiş katmanda hangi hücreyi hangi kuralın son değiştirdiği ve ham değer; her çalıştırmada tablo için yeniden yazılır. İpucu: "Kural 3 · Lokasyon bayrakları · ham değer: boş". | Veri yönetimi |  | 5 |
@@ -181,7 +182,10 @@
 | `adm.TableView` | Kayıtlı tablo görünümü (K-89): kolon seti ve sırası, genişlikler, sabitleme, sıralama, filtreler, gruplama. | Sistem |  | 8 |
 | `adm.TableViewDefault` | Kullanıcının bir liste için varsayılan görünümü (K-89). Satır yoksa liste tanımındaki "Standart" görünüm açılır. | Sistem |  | 3 |
 | `adm.TableViewStandard` | Şirket Standart görünümü (K-162): System owner ya da Admin'in kaydettiği Standart, liste başına tek satır. Satır yoksa liste tanımındaki Standart geçerlidir. | Sistem |  | 5 |
-| `adm.ViewPreset` | Hazır görünümün System owner'ın düzenlediği hâli (K-213; K-208'in hazır Gantt ayarı genelleşti, geçiş 0089): ürünle gelen hazır görünüm başına tek satır; bütün görünüm içeriği (kolonlar, süzgeç, sıralama, Gantt, pivot, grafik). Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz. 0087'den kalan satırın içeriği yalnız Gantt ayarıdır; okunurken ürün varsayılanının Gantt'ının yerine geçer. | Sistem |  | 5 |
+| `adm.ViewPreset` | Hazır görünümün System owner'ın düzenlediği hâli (K-213; K-208'in hazır Gantt ayarı genelleşti, geçiş 0089): ürünle gelen hazır görünüm başına tek satır; bütün görünüm içeriği (kolonlar, filtre, sıralama, Gantt, pivot, grafik). Eklenen sekmenin varsayılan görünümü de burada (K-223; ad `sekme-<sekme kimliği>`, kapsam `<liste>#sekme-<sekme kimliği>`); onun ürün varsayılanı listenin Standart'ıdır. Satır yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" satırı siler. Sürüm güncellemesi ürünün varsayılanını değiştirir, bu satıra dokunmaz. 0087'den kalan satırın içeriği yalnız Gantt ayarıdır; okunurken ürün varsayılanının Gantt'ının yerine geçer. | Sistem |  | 5 |
+| `adm.ScreenTab` | Ekran ve detay sekmesi (K-223, fonksiyon 104): ürünle gelen sekmenin System owner'ın değiştirdiği hâli (sıra, ad, gizli, kaldırılmış) ya da eklenen sekme (Tablo ya da Pano). Ürün sekmesinin satırı yoksa ürünün varsayılanı geçerlidir; "Ürün varsayılanına dön" ürün satırlarını siler, eklenen sekmelere dokunmaz. Ürün güncellemesinde korunur. | Sistem |  | 18 |
+| `adm.DashboardPart` | Pano parçası (K-224, fonksiyon 105): Pano sekmesindeki standart bileşen (Özet kartlar, Tablo, Pivot, Gantt, Grafik) ve 12 kolonlu ızgaradaki yeri. Parça kendi görünüm tanımını taşır. | Sistem |  | 12 |
+| `adm.DashboardFilter` | Panonun ortak filtre alanı (K-224): Admin ve System owner düzenleme kipinde seçer; değeri herkes seçer (kullanıcı başına tarayıcıda hatırlanır). | Sistem |  | 5 |
 | `adm.Flow` | Zamanlanmış iş (K-163, K-164): zaman, Veri çek kapsamı, aktarım türü, isteğe bağlı temizlik. Adımların sırası sabittir. | Sistem |  | 13 |
 | `adm.FlowRun` | Zamanlanmış işin her çalıştırması (K-163): zaman, adım, durum ve nedeni, işler, veri versiyonu. | Sistem |  | 16 |
 | `adm.FlowRunDismissal` | Kullanıcının kapattığı zamanlanmış iş bildirimi (K-163); kapatılan çip o kullanıcıda yeniden görünmez. | Sistem |  | 3 |

@@ -122,6 +122,15 @@ def upgrade_schema() -> None:
     command.upgrade(Config(str(ROOT / "db" / "alembic.ini")), "head")
 
 
+def sync_dictionary(engine: Engine) -> None:
+    """Veri sözlüğünü API başlangıcındaki gibi tamamlar (K-221: listelerin hesapladığı kolonlar); test istemcisi başlangıcı çalıştırmaz."""
+    from sqlalchemy.orm import Session
+
+    from app.api.services.field_definitions import sync_dictionary as sync
+    with Session(engine) as session:
+        sync(session)
+
+
 RUN_LOCK = "smartchain:pytest-run"
 
 
@@ -192,6 +201,12 @@ def clear_leftovers(engine: Engine) -> None:
         c.execute(sa.text("UPDATE adm.FieldDefinition SET Label = NULL WHERE Label LIKE N'pytest%'"))
         delete_users(c, [r[0] for r in c.execute(sa.text(
             "SELECT Id FROM adm.AppUser WHERE UserName LIKE N'pytest.%' OR UserName LIKE N'test.job.%'"))])
+        # Sentetik ek alan etiketleri (ör. Material.AdditionalText1 "Malzeme sınıfı"): yarıda kalan ya da hatalı bir test boş bırakırsa alan gizlenir ve
+        # sonraki koşular düşer; kalıcı işçi veritabanlarında (K-217) bu bir sonraki koşuya taşınıyordu. Boşsa sentetik yüklemenin yazacağı etiket yazılır.
+        from app.data.synthetic.dataset import FIELD_DEFINITIONS
+        for d in FIELD_DEFINITIONS:
+            c.execute(sa.text("UPDATE adm.FieldDefinition SET Label = :l WHERE TableName = :t AND FieldName = :f AND (Label IS NULL OR Label = N'')"),
+                      {"l": d["Label"], "t": d["TableName"], "f": d["FieldName"]})
 
 
 def _has_model_constraints(engine: Engine) -> bool:

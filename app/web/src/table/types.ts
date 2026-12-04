@@ -46,7 +46,26 @@ export interface ListColumn {
   pivot?: boolean;
   /** İki seviyeli ilişkili alanın kısa başlığı: son ilişki ve alan ("Üretilen malzeme · Malzeme adı"); label tam yoldur. */
   short_label?: string;
+  /** Hesaplanan alan (K-221): Admin ve System owner'ın formülü; formül güncel etiketlerle. */
+  calculated?: boolean;
+  formula?: string;
+  /** Karşılaştırma kipinin sanal alanı (K-225): ana alan ve parça (A · B · Fark · Fark %); anahtarsız listede "Taraf" kolonu (`side`). */
+  compare?: CompareMeta;
 }
+
+/** Karşılaştırma kipi (K-225, docs/08 "Karşılaştırma kipi"): B tarafı başka senaryonun en son biten planı ya da A'nın senaryosunun önceki biten
+ *  koşusu (göreli). `good`: alan → iyi yön (yalnız gösterim). */
+export type CompareKind = "scenario" | "previous";
+export type GoodDirection = "up" | "down";
+export interface CompareSpec {
+  kind: CompareKind;
+  scenario_id?: number | null;
+  good?: Record<string, GoodDirection>;
+}
+/** Kolonlar cevabında karşılaştırılabilen listenin bilgisi: satır düzeyinde eşleme (`rows`), "Önceki plan" kullanılabilir mi (`previous`). */
+export interface CompareInfo { rows: boolean; previous: boolean }
+export type ComparePart = "a" | "b" | "d" | "p";
+export interface CompareMeta { field?: string; part: ComparePart | "side" }
 
 /** İlişkili alanların başlığı (K-182): satırın bağlı olduğu kayıt (yol: ilişki alanları, "/" ile). */
 export interface RelationHeading {
@@ -89,6 +108,10 @@ export interface ColumnsResponse {
   calculated_values?: CalculatedValue[];
   /** Ağaç kipinin alan çiftleri (K-214): kayıt (`key`) ve üst kayıt (`parent`) alanı; çifti olmayan listede yok. */
   trees?: TreePair[];
+  /** Bu listeden eklenen hesaplanan alanın yeri (K-221): sözlük tablosu ya da liste adı; hesaplanan alan alamayan listede yok. */
+  calc_target?: { table: string; list: string };
+  /** Karşılaştırılabilen liste (K-225); yoksa kip yok. */
+  compare?: CompareInfo;
 }
 
 /** Ağaç kipinin alan çifti (K-214, docs/08 "Ağaç çiftleri"). */
@@ -115,6 +138,13 @@ export function setListScenario(list: string, scenarioId: number | undefined): v
   else LIST_SCENARIO.set(list, scenarioId);
 }
 
+// Karşılaştırma kipi (K-225): açıkken listenin bütün istekleri (dağılım noktaları hariç) görünümün `compare`'ini taşır. Tablo bileşeni yazar.
+const LIST_COMPARE = new Map<string, CompareSpec>();
+export function setListCompare(list: string, compare: CompareSpec | null | undefined): void {
+  if (compare) LIST_COMPARE.set(list, compare);
+  else LIST_COMPARE.delete(list);
+}
+
 /** Excel'e aktarım kapsamı (K-91, docs/08 "Dışa aktarım"). */
 export interface ExportScope {
   rows: "filtered" | "all";
@@ -137,6 +167,8 @@ export interface ExportRequest {
   chart_image?: string;
   /** Toplam satırı (K-210): son veri satırından sonra kalın "Toplam". */
   totals?: boolean;
+  /** Özet kartları (K-222): Bilgi sayfasında başlık, yöntem ve değer. */
+  cards?: SummaryCard[];
 }
 
 /** Anlık: dosya gövdede (200). Arka plan: iş (202), bitince bildirim. */
@@ -150,7 +182,7 @@ export type RelativeDate = "this_week" | "next_4_weeks";
 
 export interface ListFilter {
   field: string;
-  op: TextOp | NumberOp | "in" | "relative" | "empty";
+  op: TextOp | NumberOp | "in" | "relative" | "empty" | "groups" | "via";
   value?: string | number;
   values?: ListValue[];
   min?: number;
@@ -159,6 +191,10 @@ export interface ListFilter {
   to?: string;
   /** Liste filtresinde: değerler ya da boş (U-13). */
   empty?: boolean;
+  /** `groups` (sekmenin sabit filtresi, K-223): koşul grupları, grup içi VE, gruplar arası VEYA; field "*". */
+  groups?: { field: string; operator: string; value: string | null; compare_field: string | null }[][];
+  /** `via` (detay sekmesi, K-223): üst kayıttan yol; values üst kayıtların kimlikleri. Yolsuz `via`: alanın değeri values'tan biri. */
+  path?: { from: string; steps: { column: string; dir: "ref" | "child"; to: string }[] };
 }
 
 export interface SortItem {
@@ -199,14 +235,19 @@ export interface RuleFormat {
 }
 
 export interface RuleSpec {
+  /** Boyanan kolon (kuralın eklendiği kolon). */
   field: string;
   condition: RuleCondition;
+  /** Koşul alanı (K-219): koşul bu alanda değerlendirilir (ilişkili alan dahil); yoksa `field`'ın kendisinde. */
+  condition_field?: string;
 }
 
 export interface FormatRule extends RuleSpec {
   id: string;
   enabled: boolean;
   format: RuleFormat;
+  /** Boyanan (K-219): "row" satırın görünen bütün hücreleri (yalnız zemin, yazı rengi, kalın); yoksa bu kolon. Hücre kuralı üstündür. */
+  target?: "cell" | "row";
 }
 
 export interface GroupKey {
@@ -237,12 +278,68 @@ export interface GroupNode {
   children?: GroupNode[];
 }
 
-/** Toplam satırı (K-210): süzgeçten geçen bütün satırların ara toplamları. */
+/** Toplam satırı (K-210): filtreden geçen bütün satırların ara toplamları. */
 export interface TotalsResponse {
   count: number;
   aggregates: Record<string, number | null>;
   mixed_units: string[];
   unit_decimals: Record<string, number>;
+  /** Özet kart değerleri (K-222): kimlik → değer; yalnız `measures` istendiyse. */
+  measures?: Record<string, number | null>;
+  /** Birimi karışık kartlar (değer null). */
+  measure_mixed?: string[];
+  /** Tek birimli miktar kartının ondalığı. */
+  measure_decimals?: Record<string, number>;
+  /** Tek birimli miktar kartının birimi (demo düzeltmesi; ikinci değerin yanında). */
+  measure_units?: Record<string, string>;
+  /** Karşılaştırma kipinde kartın A, B, Fark ve Fark % değerleri (K-225; `measures` B'dir). */
+  compare_measures?: Record<string, CompareValues>;
+}
+
+/** Karşılaştırmalı değer (K-225): A, B, Fark (B − A), Fark % (oran; A boş ya da 0 ise null). */
+export interface CompareValues { a: number | null; b: number | null; d: number | null; p: number | null }
+
+/** Özet kartın yöntemi (K-222): Toplam · Ortalama · Ağırlıklı ortalama · En küçük · En büyük · Sayı (dolu satır). */
+export type CardFn = "sum" | "avg" | "wavg" | "min" | "max" | "count";
+export type CardOp = "gt" | "ge" | "lt" | "le" | "eq" | "ne";
+/** Eski renk kuralının rengi (yalnız okunur; demo düzeltmesinden önce kaydedilmiş kartlar). */
+export type CardColor = "red" | "orange" | "green";
+/** Kartın değeri: alan ve yöntem (toplam ucunun `measures`'ı). */
+export interface MeasureSpec {
+  id: string;
+  field: string;
+  fn: CardFn;
+  /** Yalnız wavg; boşsa alanın tanımındaki ağırlık. */
+  weight?: string | null;
+}
+/** Kartın renk kuralı: değer, sayıya (`value`) ya da hedefe göre koşul → zemin ve yazı rengi; sırayla, ilk tutan. `color` eski biçim (okunur). */
+export interface CardRule {
+  op: CardOp;
+  against: "value" | "target";
+  value?: number | null;
+  fill?: string | null;
+  text?: string | null;
+  color?: CardColor | null;
+}
+/** Kartın alt bilgisi: Yok · Hedef ve fark · İkinci değer (alan + yöntem) · Serbest metin. */
+export type CardFooterKind = "none" | "target" | "second" | "text";
+export interface CardFooter {
+  kind: CardFooterKind;
+  field?: string | null;
+  fn?: CardFn | null;
+  weight?: string | null;
+  text?: string | null;
+}
+/** Görünümle saklanan özet kart (K-222, docs/08 "Görünümler"). Yüzde alanda hedef ve kural değeri oran. fill, text: koşulsuz zemin ve yazı rengi;
+ *  good: hedef yön (Üstü iyi · Altı iyi; boşsa Üstü iyi). */
+export interface SummaryCard extends MeasureSpec {
+  title: string;
+  target?: number | null;
+  good?: GoodDirection | null;
+  fill?: string | null;
+  text?: string | null;
+  footer?: CardFooter | null;
+  rules?: CardRule[];
 }
 
 export interface GroupsResponse {
@@ -281,12 +378,16 @@ export interface ViewDefinition {
   pivot?: PivotConfig | null;
   /** Tablonun üstündeki bölme (ör. Geçerlilik zaman çubuğu, K-188): yükseklik oranı ve yakınlaştırma; yoksa varsayılan. */
   above?: AbovePane | null;
-  /** Gantt görünüm kipi (K-208): ayar, açık mı, dönem süzgeci; yoksa Gantt kurulmamış. */
+  /** Gantt görünüm kipi (K-208): ayar, açık mı, dönem filtresi; yoksa Gantt kurulmamış. */
   gantt?: GanttViewConfig | null;
   /** Toplam satırı (K-210): açıksa true; kapalıyken anahtar yok. */
   totals?: boolean;
   /** Ağaç kipi (K-214): seçilen alan çiftinin kimliği; yoksa düz tablo. */
   tree?: string | null;
+  /** Özet kartları (K-222): en çok 6; kartsızken anahtar yok. */
+  cards?: SummaryCard[];
+  /** Karşılaştırma kipi (K-225); kapalıyken anahtar yok. */
+  compare?: CompareSpec | null;
 }
 
 export interface SavedView {
@@ -354,10 +455,18 @@ export function listApi(list: string, viewScope?: string) {
   /** Dönem tablosunda isteğe senaryo eklenir; gövdede zaten varsa (haftalık dönem) o kalır. */
   const sc = <T extends object>(body: T): T => {
     const id = LIST_SCENARIO.get(list);
+    const compare = LIST_COMPARE.get(list);
+    // gövdenin senaryosu (haftalık dönem) kalır; karşılaştırma görünümünkidir (iyi yön dahil; istek anahtarına yalnız tür ve senaryo girer)
+    return { ...(id === undefined ? {} : { scenario_id: id }), ...body, ...(compare ? { compare } : {}) };
+  };
+  /** Dağılım noktaları karşılaştırmaz (K-225): yalnız senaryo. */
+  const scOnly = <T extends object>(body: T): T => {
+    const id = LIST_SCENARIO.get(list);
     return id === undefined ? body : { scenario_id: id, ...body };
   };
   return {
-    columns: (signal?: AbortSignal) => getJson<ColumnsResponse>(`${base}/columns`, signal),
+    /** compare: karşılaştırma kipinin sanal kolonları da (K-225). */
+    columns: (signal?: AbortSignal, compare?: boolean) => getJson<ColumnsResponse>(`${base}/columns${compare ? "?compare=1" : ""}`, signal),
     /** Bir ilişkinin alanları ve alt ilişkileri (İlişkili alanlar, K-182). */
     related: (path: string, signal?: AbortSignal) => getJson<RelatedCatalog>(`${base}/related?path=${encodeURIComponent(path)}`, signal),
     query: (body: QueryRequest, signal?: AbortSignal) => postJson<QueryResponse>(`${base}/query`, sc(body), signal),
@@ -370,7 +479,8 @@ export function listApi(list: string, viewScope?: string) {
                      sort: SortItem[]; chart_selection?: ChartSelection }, signal?: AbortSignal) =>
       postJson<GroupsResponse>(`${base}/groups`, sc(body), signal),
     /** Toplam satırı (K-210): gruplamanın isteği, gruplama alanı ve sıralama olmadan. */
-    totals: (body: { fields: string[]; aggregates: Record<string, AggSpec>; filters: ListFilter[]; chart_selection?: ChartSelection }, signal?: AbortSignal) =>
+    totals: (body: { fields: string[]; aggregates: Record<string, AggSpec>; filters: ListFilter[]; chart_selection?: ChartSelection; measures?: MeasureSpec[] },
+             signal?: AbortSignal) =>
       postJson<TotalsResponse>(`${base}/totals`, sc(body), signal),
     /** Tablonun grafiği için toplama (K-178): listeyle aynı filtre ve yetki. */
     chart: (body: ChartRequest, signal?: AbortSignal) => postJson<ChartData>(`${base}/chart`, sc(body), signal),
@@ -382,10 +492,11 @@ export function listApi(list: string, viewScope?: string) {
     /** Pivot (K-183): satır × sütun × değer; satırlar parça parça (offset, limit). */
     pivot: (body: PivotRequest, signal?: AbortSignal) => postJson<PivotData>(`${base}/pivot`, sc(body), signal),
     /** Dağılım grafiğinin noktaları (K-179): en çok 2.000; aşımda eşit aralıklı örnekleme. */
-    points: (body: PointsRequest, signal?: AbortSignal) => postJson<PointsData>(`${base}/chart/points`, sc(body), signal),
+    points: (body: PointsRequest, signal?: AbortSignal) => postJson<PointsData>(`${base}/chart/points`, scOnly(body), signal),
     /** Grafiğin verisi Excel'e (K-179): Veri, Bilgi ve Grafik sayfaları. */
     chartExport: async (body: { kind: ChartKind; chart?: ChartRequest; points?: PointsRequest; image?: string; title: string }) => {
-      const sent = { ...body, ...(body.chart ? { chart: sc(body.chart) } : {}), ...(body.points ? { points: sc(body.points) } : {}) };
+      const compare = body.chart ? LIST_COMPARE.get(list) : undefined;   // karşılaştırma (K-225): gövdenin kökünde ve grafik isteğinde
+      const sent = { ...(compare ? { compare } : {}), ...body, ...(body.chart ? { chart: sc(body.chart) } : {}), ...(body.points ? { points: scOnly(body.points) } : {}) };
       const r = await ensureOk(await fetch(`${base}/chart/export`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sent) }));
       return { blob: await r.blob(), fileName: fileNameFrom(r.headers.get("Content-Disposition"), "smartchain_grafik.xlsx") };
     },

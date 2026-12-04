@@ -1,7 +1,7 @@
-// Gantt süzgeci (huni; K-208, docs/12 "Gantt standardı"): dönem aralığı (başlangıç dönemi – bitiş dönemi; yalnız Gantt'a, görünümle saklanır,
-// bağlam çubuğundaki Dönem'den bağımsız) ve alan süzgeci (satır tablosunun alanları, ilişkili alanlar dahil; ortak açılır alan seçici `ui/FieldSelect`).
+// Gantt filtresi (huni; K-208, docs/12 "Gantt standardı"): dönem aralığı (başlangıç dönemi – bitiş dönemi; yalnız Gantt'a, görünümle saklanır,
+// bağlam çubuğundaki Dönem'den bağımsız) ve alan filtresi (satır tablosunun alanları, ilişkili alanlar dahil; ortak açılır alan seçici `ui/FieldSelect`).
 // Alan seçilince pencerenin başında
-// alanın adı ve listeye dönmek için "‹" yazar, altında tablonun süzgeç menüsü açılır: işleçler tablodakiyle aynıdır ve süzgeç tablonunkiyle
+// alanın adı ve listeye dönmek için "‹" yazar, altında tablonun filtre menüsü açılır: işleçler tablodakiyle aynıdır ve filtre tablonunkiyle
 // ortaktır (Gantt'ta süzülen satırlar Tablo'da da süzülü).
 import { ChevronLeft } from "lucide-react";
 import { type Ref, useState } from "react";
@@ -17,7 +17,7 @@ const T = tr.gantt.filter;
 
 export function GanttFilter({ ref, list, periods, range, onRange, columns, relations, used, loadRelated, onRelated, filterOf, others, onFilter }: {
   ref?: Ref<HTMLDivElement>;
-  /** Satır tablosu (süzgeç menüsünün değer listesi için). */
+  /** Satır tablosu (filtre menüsünün değer listesi için). */
   list: string;
   periods: readonly GanttPeriod[];
   range: GanttRange | null;
@@ -31,7 +31,7 @@ export function GanttFilter({ ref, list, periods, range, onRange, columns, relat
   /** Seçilen ilişkili alan tabloda tanınsın. */
   onRelated(column: ListColumn): void;
   filterOf(field: string): ListFilter | undefined;
-  /** Öteki alanların süzgeçleri (değer listesini daraltır), seçilen alanınki hariç. */
+  /** Öteki alanların filtreleri (değer listesini daraltır), seçilen alanınki hariç. */
   others(field: string): ListFilter[];
   onFilter(field: string, filter: ListFilter | null): void;
 }) {

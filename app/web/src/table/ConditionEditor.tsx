@@ -1,11 +1,11 @@
-// Koşul editörü (ortak bileşen; K-136, K-139, docs/12): validasyon kuralları ve veri kuralları (4.1, K-141) kullanır.
-// "Koşullar" bölümü; her grup "Koşul Grubu n" kartı, gruplar arası belirgin "VEYA". Her koşul tek satır: alan, operatör,
-// "Değer / Alan" anahtarı ve değer ya da öteki alan; ikinci satırdan itibaren solda "ve". Boş ve Boş değil'de değer yok.
+// Koşul editörü (ortak bileşen; K-136, K-139, docs/12 "Sekme yönetimi › Koşul editörü"): validasyon kuralları, veri kuralları (4.1, K-141) ve
+// sekmenin sabit filtresi (K-223) kullanır. "Koşullar" bölümü; her grup "Koşul Grubu n" kartı, gruplar arası belirgin "VEYA". Her koşul tek satır:
+// alan, işlem, "Değer / Alan" anahtarı ve değer ya da öteki alan; ikinci satırdan itibaren solda "ve". Boş ve Boş değil'de değer yok.
 import { Plus, X } from "lucide-react";
-import { Fragment, useId } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 
 import { tr } from "../i18n/tr";
-import { Button, DateField, SelectField, TextField } from "../ui";
+import { Button, DateField, MultiSelect, SearchSelect, SelectField, TextField } from "../ui";
 
 const T = tr.conditions;
 
@@ -20,6 +20,8 @@ export interface ConditionField {
   label: string;
   kind: "text" | "number" | "integer" | "date" | "bool";
   values: string[];
+  /** Alanın değer listesi var (araç çubuğunda liste filtresi): değerler okuyucudan (`loadValues`) da gelir. */
+  list?: boolean;
 }
 
 export interface ConditionRow {
@@ -52,14 +54,40 @@ export function groupsComplete(groups: ConditionRow[][]): boolean {
   return groups.length > 0 && groups.every((g) => g.length > 0 && g.every(rowComplete));
 }
 
+/** Değer listesi okuyucu: alanın kendi değerleri (araç çubuğu filtresinin değer listesiyle aynı kaynak, `/values`); aranan metinle. */
+export type ValuesLoader = (field: string, search: string, signal: AbortSignal) => Promise<string[]>;
+
+const PICKER_OPS = ["=", "≠", "Listede"];
+const splitList = (v: string | null) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
+/** Alanın değerleri: statik liste ya da okuyucudan (aranan metinle yeniden). */
+function useFieldValues(field: ConditionField | undefined, load: ValuesLoader | undefined, active: boolean) {
+  const [loaded, setLoaded] = useState<string[] | null>(null);
+  const [query, setQuery] = useState("");
+  const name = field?.name ?? "";
+  const remote = Boolean(load && active && field?.kind === "text" && field.list);
+  useEffect(() => {
+    if (!remote || !load) return undefined;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => { load(name, query.trim(), ctrl.signal).then(setLoaded).catch(() => { if (!ctrl.signal.aborted) setLoaded([]); }); }, query ? 300 : 0);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [remote, name, query]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const values = remote ? loaded ?? field?.values ?? [] : field?.values ?? [];
+  return { values, onQuery: remote ? setQuery : undefined };
+}
+
 /** Alan tipine göre değer girişi; veri kuralının Sonuç bölümü de kullanır (K-141).
- *  Koşulda değer serbest yazıdır, değer listesi öneri olarak çıkar: staging ERP'nin dilindedir (K-143). strict: Sonuç bölümünde
- *  Smartchain değeri yazılır, değer listesinden seçilir. */
-export function ValueInput({ field, row, onChange, disabled, label = T.value, strict = false }: {
+ *  Metin alanında "=", "≠" ve "Listede" işlemlerinde değer alanın kendi değerlerinden seçilir (standart aramalı seçim; Listede'de aramalı çoklu
+ *  seçim; 8.4A demo düzeltmesi). freeText: koşulda değer serbest yazıdır, liste öneridir (veri kuralları: staging ERP'nin dilindedir, K-143).
+ *  strict: Sonuç bölümünde Smartchain değeri yazılır, değer listesinden seçilir. Tarayıcının otomatik tamamlaması kapalıdır. */
+export function ValueInput({ field, row, onChange, disabled, label = T.value, strict = false, freeText = false, loadValues }: {
   field: ConditionField | undefined; row: ConditionRow; onChange(v: string | null): void; disabled?: boolean; label?: string; strict?: boolean;
+  freeText?: boolean; loadValues?: ValuesLoader;
 }) {
   const listId = useId();
   const value = row.value ?? "";
+  const picker = !strict && !freeText && field?.kind === "text" && PICKER_OPS.includes(row.operator) && (Boolean(loadValues && field.list) || field.values.length > 0);
+  const { values, onQuery } = useFieldValues(field, loadValues, picker);
   if (field?.kind === "bool") {
     return <SelectField label={label} value={value} disabled={disabled} onChange={(v) => onChange(v || null)}
                         options={[{ value: "", label: "—" }, { value: "1", label: T.yes }, { value: "0", label: T.no }]} />;
@@ -73,12 +101,23 @@ export function ValueInput({ field, row, onChange, disabled, label = T.value, st
     return <SelectField label={label} value={value} disabled={disabled} onChange={(v) => onChange(v || null)}
                         options={[{ value: "", label: "—" }, ...field.values.map((v) => ({ value: v, label: v }))]} />;
   }
-  const suggest = !strict && field?.kind === "text" && field.values.length > 0;
+  if (picker && row.operator === "Listede") {
+    const chosen = splitList(row.value);
+    const options = [...chosen.filter((c) => !values.includes(c)), ...values];
+    return <MultiSelect<string> label={label} options={options} value={chosen} disabled={disabled} placeholder={T.choose} emptyText={T.noValues}
+                                onQuery={onQuery} onChange={(next) => onChange(next.length ? next.join(", ") : null)} />;
+  }
+  if (picker) {
+    const options = [...(value && !values.includes(value) ? [value] : []), ...values].map((v) => ({ value: v, code: v }));
+    return <SearchSelect label={label} value={value} options={options} disabled={disabled} emptyText={T.noValues} onQuery={onQuery}
+                         onChange={(v) => onChange(v || null)} />;
+  }
+  const suggest = !strict && field?.kind === "text" && (field?.values.length ?? 0) > 0;
   return (
     <>
       <TextField label={label} value={value} disabled={disabled} placeholder={row.operator === "Listede" ? T.listHint : undefined} list={suggest ? listId : undefined}
-                 inputMode={field?.kind === "number" || field?.kind === "integer" ? "decimal" : undefined} onChange={(v) => onChange(v || null)} />
-      {suggest && <datalist id={listId}>{field.values.map((v) => <option key={v} value={v} />)}</datalist>}
+                 autoComplete="off" inputMode={field?.kind === "number" || field?.kind === "integer" ? "decimal" : undefined} onChange={(v) => onChange(v || null)} />
+      {suggest && <datalist id={listId}>{field!.values.map((v) => <option key={v} value={v} />)}</datalist>}
     </>
   );
 }
@@ -95,8 +134,16 @@ function SourceSwitch({ comparing, disabled, onChange }: { comparing: boolean; d
   );
 }
 
-export function ConditionEditor({ fields, groups, onChange, disabled }: {
+/** Koşul editörü. Boşken yalnız "+ Koşul ekle"; ilk koşuldan sonra grubun altında "+ Koşul ekle" (ve), editörün altında "+ VEYA grubu ekle".
+ *  Koşul tek satır: Alan · İşlem · Değer/Alan · Değer · ✕ (8.4A demo düzeltmesi). */
+export function ConditionEditor({ fields, groups, onChange, disabled, loadValues, freeText = false, hideTitle = false }: {
   fields: ConditionField[]; groups: ConditionRow[][]; onChange(next: ConditionRow[][]): void; disabled?: boolean;
+  /** Metin alanının değer listesi sunucudan (alanın kendi değerleri; verilmezse alanın statik listesi). */
+  loadValues?: ValuesLoader;
+  /** Değer serbest yazılır, liste öneridir (veri kuralları, K-143). */
+  freeText?: boolean;
+  /** "Koşullar" başlığı yazmaz (başlığı dışarıda olan form; ör. sekmenin sabit filtresi). */
+  hideTitle?: boolean;
 }) {
   const byName = new Map(fields.map((f) => [f.name, f]));
   const setRow = (gi: number, ri: number, patch: Partial<ConditionRow>) =>
@@ -108,8 +155,7 @@ export function ConditionEditor({ fields, groups, onChange, disabled }: {
 
   return (
     <section className="sc-condition-editor" aria-label={T.title}>
-      <h3 className="sc-condition-title">{T.title}</h3>
-      {groups.length === 0 && <p className="sc-muted">{T.empty}</p>}
+      {!hideTitle && <h3 className="sc-condition-title">{T.title}</h3>}
       {groups.map((group, gi) => (
         <Fragment key={gi}>
           {gi > 0 && <div className="sc-condition-or" aria-hidden="true"><span>{T.or}</span></div>}
@@ -133,6 +179,7 @@ export function ConditionEditor({ fields, groups, onChange, disabled }: {
                                onChange={(v) => setRow(gi, ri, {
                                  operator: v,
                                  ...(NO_VALUE.includes(v) ? { value: null, compare_field: null } : !canCompare(v) ? { compare_field: null } : {}),
+                                 ...((v === "Listede") !== (row.operator === "Listede") ? { value: null } : {}),
                                })} />
                   {noValue ? <span className="sc-condition-source-slot" /> : canCompare(row.operator) ? (
                     <SourceSwitch comparing={comparing} disabled={disabled}
@@ -142,16 +189,22 @@ export function ConditionEditor({ fields, groups, onChange, disabled }: {
                     <SelectField label={T.compareField} value={row.compare_field ?? ""} disabled={disabled}
                                  options={[{ value: "", label: "—" }, ...fields.filter((f) => f.name !== row.field).map((f) => ({ value: f.name, label: f.label }))]}
                                  onChange={(v) => setRow(gi, ri, { compare_field: v || "" })} />
-                  ) : <ValueInput field={field} row={row} disabled={disabled} onChange={(v) => setRow(gi, ri, { value: v })} />}
-                  <Button variant="ghost" size="sm" aria-label={T.removeRow} disabled={disabled} onClick={() => removeRow(gi, ri)}><X aria-hidden /></Button>
+                  ) : <ValueInput key={`${row.field}:${row.operator === "Listede"}`} field={field} row={row} disabled={disabled} freeText={freeText}
+                                  loadValues={loadValues} onChange={(v) => setRow(gi, ri, { value: v })} />}
+                  <Button variant="ghost" size="sm" className="sc-condition-remove" aria-label={T.removeRow} title={T.removeRow} disabled={disabled}
+                          onClick={() => removeRow(gi, ri)}><X aria-hidden /></Button>
                 </div>
               );
             })}
-            <div><Button variant="ghost" size="sm" disabled={disabled} onClick={() => addRow(gi)}><Plus aria-hidden />{T.addAnd}</Button></div>
+            <div><Button variant="ghost" size="sm" icon={Plus} disabled={disabled} onClick={() => addRow(gi)}>{T.addAnd}</Button></div>
           </section>
         </Fragment>
       ))}
-      <div><Button variant="secondary" size="sm" disabled={disabled} onClick={addGroup}><Plus aria-hidden />{T.addOr}</Button></div>
+      <div>
+        {groups.length === 0
+          ? <Button variant="ghost" size="sm" icon={Plus} disabled={disabled} onClick={addGroup}>{T.addAnd}</Button>
+          : <Button variant="secondary" size="sm" icon={Plus} disabled={disabled} onClick={addGroup}>{T.addOr}</Button>}
+      </div>
     </section>
   );
 }

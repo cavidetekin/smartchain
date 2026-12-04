@@ -19,6 +19,9 @@ import { type DetailTab, MasterDetail, OverflowTabs } from "../ui";
 import { MenuActions, RowPopMenu } from "../ui/PopMenu";
 import { ganttApi } from "../ui/gantt/GanttView";
 import { type GanttSelection, GanttWorkspace } from "../ui/gantt/GanttWorkspace";
+import { AddedTab } from "../tabs/AddedTab";
+import { TabsMenuContext } from "../tabs/TabsMenu";
+import { contentKey, useScreenTabs } from "../tabs/useScreenTabs";
 import { type ChainStart, PeggingChain, usePeggingMenu } from "./PeggingChain";
 
 const T = tr.materialPlan;
@@ -27,15 +30,16 @@ const PERIOD_LIST = "plan-material-period";
 const NO_ITEMS = () => [];
 type Tab = "stock" | "status" | "summary";
 type DetailKind = "chart" | "periods" | "movements" | "supply" | "pegging";
-const TABS: { value: Tab; label: string }[] = [
+/** Ürün sekmeleri (anahtarlar `app/shared/screen-tabs.json` "15" ile aynı; K-223). */
+export const TABS: { value: Tab; label: string }[] = [
   { value: "stock", label: T.tabs.stock }, { value: "status", label: T.tabs.status }, { value: "summary", label: T.tabs.summary }];
-const DETAIL_TABS: DetailTab<DetailKind>[] = [
+export const DETAIL_TABS: DetailTab<DetailKind>[] = [
   { value: "chart", label: T.detail.chart, count: 1 }, { value: "periods", label: T.detail.periods, count: 1 },
   { value: "movements", label: T.detail.movements, count: 1 }, { value: "supply", label: T.detail.supply, count: 1 },
   { value: "pegging", label: T.detail.pegging, count: 1 }];
 
 interface PeriodPick { label: string; start?: string }
-/** Detayın konusu: malzeme ve seçilen dönemler (null: malzemenin tamamı, süzgeçsiz). */
+/** Detayın konusu: malzeme ve seçilen dönemler (null: malzemenin tamamı, filtresiz). */
 interface Picked { id: number; code: string; name: string; periods: PeriodPick[] | null }
 
 /** Planın malzemeleri (Özet listesinin satırları): pivotun satır anahtarı koddur, detay kimlikle süzer. */
@@ -54,7 +58,7 @@ function useMaterials() {
   }), [rows]);
 }
 
-/** Seçilen dönemlerin başlangıçları: pivottan yalnız Period değeri gelir, başlangıç malzemenin dönem satırlarından okunur. null: süzgeç yok; undefined: okunuyor. */
+/** Seçilen dönemlerin başlangıçları: pivottan yalnız Period değeri gelir, başlangıç malzemenin dönem satırlarından okunur. null: filtre yok; undefined: okunuyor. */
 function usePeriodStarts(pick: Picked | null): string[] | null | undefined {
   const missing = pick?.periods?.filter((p) => !p.start).map((p) => p.label) ?? [];
   const [read, setRead] = useState<{ key: string; starts: Map<string, string> } | null>(null);
@@ -76,9 +80,12 @@ function usePeriodStarts(pick: Picked | null): string[] | null | undefined {
 const titleOf = (p: Picked) => [`${p.code} · ${p.name}`, ...(!p.periods?.length ? [] : p.periods.length === 1 ? [p.periods[0].label] : [T.periodsPicked(p.periods.length)])].join(" · ");
 
 export function MaterialPlan() {
-  const [tab, setTab] = useState<Tab>("stock");
+  const [tab, setTab] = useState<string>("stock");
   const [pick, setPick] = useState<Picked | null>(null);
-  const [detailTab, setDetailTab] = useState<DetailKind>("chart");
+  const [detailTab, setDetailTab] = useState<string>("chart");
+  const tabs = useScreenTabs("15", TABS);   // sekme yönetimi (K-223)
+  const current = tabs.current(tab);
+  const extra = tabs.added(current);
   const [chain, setChain] = useState<ChainStart | null>(null);
   const [menu, setMenu] = useState<{ target: Picked; anchor: HTMLElement } | null>(null);
   const materials = useMaterials();
@@ -106,11 +113,11 @@ export function MaterialPlan() {
   const supplyMenu = useRowMenu((r) => T.rowActions(String(r.SupplyNo ?? "")), (r) => [{ label: T.chainShow, onClick: () => showChain({ kind: "supply", id: Number(r.Id) }) }]);
   const peggingMenu = usePeggingMenu(showChain);
 
-  const lead = <OverflowTabs<Tab> label={T.sections} value={tab} options={TABS} onChange={setTab} />;
-  const master = tab === "stock"
+  const lead = <OverflowTabs<string> label={T.sections} value={current} options={tabs.options} onChange={setTab} />;
+  const master = extra ? <AddedTab key={extra.key} tab={extra} lead={lead} /> : current === "stock"
     ? <GanttWorkspace rowList={ROW_LIST} viewScope="stok-haritasi" imageTitle={`${T.title} · ${T.tabs.stock}`} toolbarLead={lead}
                       onDetail={(p) => open(fromGantt(p))} onPick={(p) => { if (pick) open(fromGantt(p)); }} />
-    : tab === "status"
+    : current === "status"
       ? <DataTable key="status" list={PERIOD_LIST} viewScope="malzeme-durumu" toolbarLead={lead}
                    pivotMenu={(t, anchor) => { const p = fromPivot(t); if (p) setMenu({ target: p, anchor }); }}
                    pivotSelect={(t) => { if (pick) open(fromPivot(t)); }} />
@@ -126,8 +133,14 @@ export function MaterialPlan() {
   const periodKeys: ListFilter[] = starts ? [{ field: "PeriodKey", op: "in", values: starts }] : [];
   // Pegging: malzemenin kendi tarafındaki dönem (tedarik tarafında tedarik dönemi, ihtiyaç tarafında ihtiyaç dönemi; K-214 madde 8)
   const sides: ListFilter[] = pick ? [{ field: "SideKeys", op: "contains", values: starts ? starts.map((s) => `|${pick.id}@${s}|`) : [`|${pick.id}@`] }] : [];
+  const detailMaster = pick ? { table: "core.Material", list: "materials", ids: [pick.id] } : null;
+  const detailTabs = tabs.detailTabs(DETAIL_TABS, detailMaster);
+  const detailCurrent = detailTabs.some((t) => t.value === detailTab) ? detailTab : detailTabs[0]?.value ?? "chart";
   const renderBody = ({ tabs: strip, controls }: { tabs: ReactNode; controls: ReactNode }) => {
     if (!pick) return null;
+    const added = tabs.added(detailCurrent);
+    if (added) return <AddedTab key={contentKey(added, detailMaster)} tab={added} lead={strip} end={controls} compact master={detailMaster} />;
+    const detailTab = detailCurrent as DetailKind;
     // yalnız içeriği değişen sekme yenilenir: Grafik ve Dönem özeti malzemeyle, öteki sekmeler seçilen dönemlerle anahtarlanır (K-213 madde 12)
     const at = `${detailTab}:${pick.id}`;
     const byPeriods = `${at}:${starts?.join(",") ?? "*"}`;
@@ -169,11 +182,13 @@ export function MaterialPlan() {
   return (
     <section className="sc-page--fill">
       <header className="sc-page-head"><h1>{T.title}</h1></header>
-      <MasterDetail<DetailKind> id="malzeme-plani" onClose={() => setPick(null)} hideTitle master={master}
-        detail={pick ? {
-          title: titleOf(pick), tabsLabel: T.detail.tabs, tabs: DETAIL_TABS, tab: detailTab,
-          onTab: setDetailTab, renderBody,
+      <MasterDetail<string> id="malzeme-plani" onClose={() => setPick(null)} hideTitle
+        master={<TabsMenuContext.Provider value={tabs.menu}>{master}</TabsMenuContext.Provider>}
+        detail={pick && extra?.type !== "Pano" ? {
+          title: titleOf(pick), tabsLabel: T.detail.tabs, tabs: detailTabs, tab: detailCurrent,
+          onTab: setDetailTab, renderBody, menu: tabs.detailMenu(detailMaster),
         } : null} />
+      {tabs.panel}
       {menu && (
         <RowPopMenu label={T.rowActions(menu.target.code)} anchor={menu.anchor} onClose={() => setMenu(null)}>
           <MenuActions items={[{ label: T.detailShow, onClick: () => open(menu.target) }]} onDone={() => setMenu(null)} end={false} />

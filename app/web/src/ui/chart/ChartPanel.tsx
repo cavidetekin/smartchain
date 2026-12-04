@@ -13,7 +13,7 @@ import { SettingsAside } from "../SettingsAside";
 import { NumberField, Segment, SelectField, TextField } from "../fields";
 import {
   type AxisSide, type BarMode, type BarWidth, BUCKETS, CATEGORY_LIMITS, type ChartBucket, type ChartConfig, type ChartFn, type ChartKind, type ChartSeries, colorFields,
-  facetFields, type FacetScale, FNS, isDateField, isPie, KINDS, type LegendPosition, type LineStyle, MAX_DISTINCT, MAX_REF_LINES, MAX_SERIES, newSeries, nextId, numericFields,
+  COMPARE_KINDS, facetFields, type FacetScale, FNS, isCompareKind, isDateField, isPie, KINDS, type LegendPosition, type LineStyle, MAX_DISTINCT, MAX_REF_LINES, MAX_SERIES, newSeries, nextId, numericFields,
   type PieLabel, type RefKind, type RefLine, SERIES_TYPES, type SeriesType, splitFields, type TitleAlign, type TitleSize, type ValueAxis, withKind, withSeriesFn, withXField, xFields,
 } from "./chartModel";
 import { PALETTE, seriesLabel, THRESHOLD_COLOR } from "./chartOption";
@@ -46,12 +46,14 @@ function Toggle({ label, checked, onToggle }: { label: string; checked: boolean;
   );
 }
 
-function SeriesEditor({ s, auto, columns, distinctFull, pie, onChange }: {
+function SeriesEditor({ s, auto, columns, distinctFull, pie, compare = false, onChange }: {
   s: ChartSeries; auto: string; columns: ListColumn[];
   /** Pasta ve halkada seri yalnız hesaplama, alan ve etiket ayarı taşır (tip, eksen, renk ve eşik çubuk ve çizgi grafiğine aittir). */
   pie?: boolean;
   /** Grafikte en çok üç "Benzersiz say" serisi olur: dolduysa başka seride seçilemez. */
   distinctFull: boolean;
+  /** Karşılaştırma kipi (K-225): "Benzersiz say" karşılaştırılmaz; seçenek soluk, nedeni ipucunda. */
+  compare?: boolean;
   onChange(next: ChartSeries): void;
 }) {
   const numeric = numericFields(columns);
@@ -59,7 +61,8 @@ function SeriesEditor({ s, auto, columns, distinctFull, pie, onChange }: {
   return (
     <div className="sc-chart-series-body">
       <SelectField label={T.aggregate} value={s.fn} onChange={(fn) => onChange(withSeriesFn(s, fn as ChartFn, columns))}
-                   options={fns.map((fn) => ({ value: fn, label: T.fn[fn] }))} />
+                   tip={compare && fns.includes("distinct") ? tr.compare.distinctNoCompare : undefined}
+                   options={fns.map((fn) => ({ value: fn, label: T.fn[fn], disabled: compare && fn === "distinct" && s.fn !== "distinct" }))} />
       {s.fn !== "count" && (
         <SelectField label={T.field} value={s.field ?? ""} onChange={(field) => onChange({ ...s, field })}
                      options={(s.fn === "distinct" ? columns : numeric).map((c) => ({ value: c.field, label: c.label }))} />
@@ -109,7 +112,11 @@ function AxisEditor({ title, axis, onChange }: { title: string; axis: ValueAxis;
   );
 }
 
-export function ChartPanel({ chart, columns, onChange }: { chart: ChartConfig; columns: ListColumn[]; onChange(next: ChartConfig): void }) {
+export function ChartPanel({ chart, columns, onChange, compare = false }: {
+  chart: ChartConfig; columns: ListColumn[]; onChange(next: ChartConfig): void;
+  /** Karşılaştırma kipi (K-225): dört karşılaştırma görseli türlerde, "İyi yön" ayarı. */
+  compare?: boolean;
+}) {
   const base = useId();
   const [open, setOpen] = useState<Record<SectionKey, boolean>>(CLOSED);  // panel açıldığında bütün bölümler kapalı
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -118,10 +125,12 @@ export function ChartPanel({ chart, columns, onChange }: { chart: ChartConfig; c
   const xCol = byField.get(chart.x.field);
   const pie = isPie(chart);
   const scatter = chart.kind === "scatter" && chart.scatter !== null;
-  const xy = !pie && !scatter;
+  const comparing = compare && isCompareKind(chart.kind);   // karşılaştırma görseli: ilk seri, kırılım ve küçük grafik yok
+  const xy = !pie && !scatter && !comparing;
   const numeric = numericFields(columns);
   const setScatter = (patch: Partial<NonNullable<ChartConfig["scatter"]>>) => onChange({ ...chart, scatter: { ...chart.scatter!, ...patch } });
-  const kindTip = [isDateField(xCol) ? T.pieOnlyCategory : null, numeric.length ? null : T.scatterNeedsNumbers].filter(Boolean).join(" ") || undefined;
+  const kindTip = [isDateField(xCol) ? T.pieOnlyCategory : null, numeric.length ? null : T.scatterNeedsNumbers, compare ? tr.compare.scatterNoCompare : null,
+                   !compare && isCompareKind(chart.kind) ? T.compareOnly : null].filter(Boolean).join(" ") || undefined;
   const hasBars = chart.series.some((s) => s.type === "bar");
   const hasSecondary = chart.series.some((s) => s.axis === "secondary");
   const section = (key: SectionKey) => ({ id: `${base}-${key}`, open: open[key], onToggle: () => setOpen((o) => ({ ...o, [key]: !o[key] })) });
@@ -151,8 +160,15 @@ export function ChartPanel({ chart, columns, onChange }: { chart: ChartConfig; c
     <SettingsAside label={T.settings}>
       <Section title={T.sections.data} {...section("data")}>
         <SelectField label={T.kind} value={chart.kind} tip={kindTip} onChange={(k) => onChange(withKind(chart, k as ChartKind, columns))}
-                     options={KINDS.map((k) => ({ value: k, label: T.kinds[k],
-                                                  disabled: k === "scatter" ? numeric.length === 0 : (k === "pie" || k === "donut") && isDateField(xCol) }))} />
+                     options={[...KINDS.map((k) => ({ value: k, label: T.kinds[k],
+                                                  disabled: k === "scatter" ? numeric.length === 0 || (compare && chart.kind !== "scatter") : (k === "pie" || k === "donut") && isDateField(xCol) })),
+                               ...(compare || isCompareKind(chart.kind) ? COMPARE_KINDS.map((k) => ({ value: k, label: T.kinds[k], disabled: !compare })) : [])]} />
+        {compare && (xy || comparing) && (
+          <Segment<"up" | "down" | "none"> label={T.good} value={chart.good ?? "none"}
+                                           onChange={(g) => { const { good: _old, ...rest } = chart; void _old; onChange(g === "none" ? rest : { ...rest, good: g }); }}
+                                           options={[{ value: "up", label: tr.compare.goodUp }, { value: "down", label: tr.compare.goodDown }, { value: "none", label: tr.compare.goodNone }]} />
+        )}
+        {comparing && <p className="sc-chart-note">{T.compareFirstSeries}</p>}
         {scatter && (
           <>
             <SelectField label={T.scatterX} value={chart.scatter!.x} options={numeric.map((c) => ({ value: c.field, label: c.label }))} onChange={(x) => setScatter({ x })} />
@@ -181,7 +197,7 @@ export function ChartPanel({ chart, columns, onChange }: { chart: ChartConfig; c
         )}
         {xy && <SelectField label={T.split} value={chart.split ?? ""} onChange={(f) => onChange({ ...chart, split: f || null, facet: chart.facet === f ? null : chart.facet })}
                             options={[{ value: "", label: T.none }, ...splitFields(columns, chart.x.field).map((c) => ({ value: c.field, label: c.label }))]} />}
-        {!scatter && (
+        {!scatter && !comparing && (
           <SelectField label={T.facet} value={chart.facet ?? ""} onChange={(f) => onChange({ ...chart, facet: f || null })}
                        options={[{ value: "", label: T.none }, ...facetFields(columns, chart.x.field, pie ? null : chart.split).map((c) => ({ value: c.field, label: c.label }))]} />
         )}
@@ -213,7 +229,7 @@ export function ChartPanel({ chart, columns, onChange }: { chart: ChartConfig; c
                   <button type="button" className="sc-tool-btn" aria-label={T.removeSeries(name)} title={T.removeSeries(name)} disabled={chart.series.length === 1}
                           onClick={() => setSeries(chart.series.filter((x) => x.id !== s.id))}><Trash2 aria-hidden="true" /></button>
                 </div>
-                {isOpen && <SeriesEditor s={s} auto={PALETTE[i % PALETTE.length]} columns={columns} pie={pie} distinctFull={chart.series.filter((x) => x.fn === "distinct").length >= MAX_DISTINCT} onChange={(next) => setSeries(chart.series.map((x) => (x.id === s.id ? next : x)))} />}
+                {isOpen && <SeriesEditor s={s} auto={PALETTE[i % PALETTE.length]} columns={columns} pie={pie} distinctFull={chart.series.filter((x) => x.fn === "distinct").length >= MAX_DISTINCT} compare={compare} onChange={(next) => setSeries(chart.series.map((x) => (x.id === s.id ? next : x)))} />}
               </li>
             );
           })}
